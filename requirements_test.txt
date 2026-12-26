@@ -1,5 +1,7 @@
 # Home Assistant's own test package. It pulls in the matching Home Assistant
 # release, pytest and pytest-asyncio; upgrade it together with Home Assistant.
-pytest-homeassistant==2026.12.3
+# The "bluetooth" extra is needed although SiloHA uses no Bluetooth: the
+# package patches the Bluetooth stack at the start of every test session.
+pytest-homeassistant[bluetooth]==2026.12.3
 pytest-cov>=7.0.0
 ruff==0.17.8

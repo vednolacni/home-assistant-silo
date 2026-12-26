@@ -28,6 +28,8 @@ jobs:
 
   hacs:
     name: HACS validation
+    # The HACS action can only read public repositories.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
