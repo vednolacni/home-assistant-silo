@@ -528,10 +528,10 @@ async def _async_refresh_metadata(call: ServiceCall) -> ServiceResponse:
 async def _async_mark_watched(call: ServiceCall) -> None:
     """Handle the action that marks an item watched or unwatched."""
     entry = _async_get_entry(call)
-    client, profile_id = _catalog(entry, call)
+    _, profile_id = _catalog(entry, call)
     content_id: str = call.data[ATTR_CONTENT_ID]
     try:
-        await client.set_watched(profile_id, content_id, call.data[ATTR_WATCHED])
+        await entry.runtime_data.hub.set_watched(profile_id, content_id, call.data[ATTR_WATCHED])
     except SiloError as err:
         raise _request_error(err, content_id=content_id) from err
 
@@ -539,10 +539,10 @@ async def _async_mark_watched(call: ServiceCall) -> None:
 async def _async_set_favorite(call: ServiceCall) -> None:
     """Handle the action that adds an item to the favorites or removes it."""
     entry = _async_get_entry(call)
-    client, profile_id = _catalog(entry, call)
+    _, profile_id = _catalog(entry, call)
     content_id: str = call.data[ATTR_CONTENT_ID]
     try:
-        await client.set_favorite(profile_id, content_id, call.data[ATTR_FAVORITE])
+        await entry.runtime_data.hub.set_favorite(profile_id, content_id, call.data[ATTR_FAVORITE])
     except SiloError as err:
         raise _request_error(err, content_id=content_id) from err
 

@@ -1295,3 +1295,70 @@ async def test_build_hub_gives_every_client_the_user_agent_and_the_preferred_pro
 
     assert hub.profile_id == guest["id"]
     assert {sent.headers["User-Agent"] for sent in silo.requests} == {"SiloHA (Home Assistant)"}
+
+
+async def test_a_written_state_reaches_the_server_and_the_listeners(
+    silo: FakeSilo, admin_client: SiloClient, owner_profile: str
+) -> None:
+    """Whoever shows watched and favorite hears of a change at once."""
+    hub = SiloHub([admin_client], [await probe_key(admin_client)], info={}, server_id=None)
+    item = silo.add_item("Northern Lights")["content_id"]
+    heard: list[tuple[str, str]] = []
+    remove = hub.add_state_listener(lambda profile, content: heard.append((profile, content)))
+
+    assert hub.can_write_state
+    await hub.set_watched(owner_profile, item, True)
+    await hub.set_favorite(owner_profile, item, True)
+
+    who = (silo.owner["id"], owner_profile, item)
+    assert who in silo.watched
+    assert who in silo.favorites
+    assert heard == [(owner_profile, item), (owner_profile, item)]
+
+    remove()
+    remove()
+    await hub.set_watched(owner_profile, item, False)
+
+    assert who not in silo.watched
+    assert len(heard) == 2
+
+
+async def test_a_refused_write_is_not_announced(
+    silo: FakeSilo, admin_client: SiloClient, owner_profile: str
+) -> None:
+    """Listeners read the server again, so they are told of real changes only."""
+    hub = SiloHub([admin_client], [await probe_key(admin_client)], info={}, server_id=None)
+    heard: list[tuple[str, str]] = []
+    hub.add_state_listener(lambda profile, content: heard.append((profile, content)))
+
+    with pytest.raises(SiloError):
+        await hub.set_favorite(owner_profile, "movie-that-is-gone", True)
+
+    assert heard == []
+
+
+async def test_a_failing_listener_does_not_undo_the_write(
+    silo: FakeSilo, admin_client: SiloClient, owner_profile: str
+) -> None:
+    """One broken listener neither fails the action nor silences the others."""
+    hub = SiloHub([admin_client], [await probe_key(admin_client)], info={}, server_id=None)
+    item = silo.add_item("Orchard")["content_id"]
+    heard: list[str] = []
+
+    def broken(profile: str, content: str) -> None:
+        raise RuntimeError("listener")
+
+    hub.add_state_listener(broken)
+    hub.add_state_listener(lambda profile, content: heard.append(content))
+
+    await hub.set_watched(owner_profile, item, True)
+
+    assert (silo.owner["id"], owner_profile, item) in silo.watched
+    assert heard == [item]
+
+
+def test_a_hub_that_cannot_browse_cannot_write_state() -> None:
+    """Watched and favorite belong to a profile, which only a browsing key has."""
+    hub = SiloHub([cast(SiloClient, object())], [KeyAccess()], info={}, server_id=None)
+
+    assert not hub.can_write_state

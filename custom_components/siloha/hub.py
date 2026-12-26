@@ -250,6 +250,7 @@ class SiloHub:
         self._access = tuple(access)
         self.info = info
         self.server_id = server_id
+        self._state_listeners: list[Callable[[str, str], None]] = []
 
     @property
     def url(self) -> str:
@@ -320,6 +321,42 @@ class SiloHub:
         if not self.has(Capability.CATALOG):
             return []
         return self.access(Capability.CATALOG).profiles
+
+    @property
+    def can_write_state(self) -> bool:
+        """Whether watched and favorite can be set for the profiles the hub browses as."""
+        return self.has(Capability.CATALOG)
+
+    def add_state_listener(self, listener: Callable[[str, str], None]) -> Callable[[], None]:
+        """Call ``listener(profile_id, content_id)`` after watched or favorite was written.
+
+        Returns a function that removes the listener again.
+        """
+        self._state_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._state_listeners:
+                self._state_listeners.remove(listener)
+
+        return remove
+
+    async def set_watched(self, profile_id: str, content_id: str, watched: bool) -> None:
+        """Mark an item watched or unwatched as a profile."""
+        await self.client(Capability.CATALOG).set_watched(profile_id, content_id, watched)
+        self._state_written(profile_id, content_id)
+
+    async def set_favorite(self, profile_id: str, content_id: str, favorite: bool) -> None:
+        """Add an item to the favorites of a profile or remove it."""
+        await self.client(Capability.CATALOG).set_favorite(profile_id, content_id, favorite)
+        self._state_written(profile_id, content_id)
+
+    def _state_written(self, profile_id: str, content_id: str) -> None:
+        for listener in tuple(self._state_listeners):
+            try:
+                listener(profile_id, content_id)
+            except Exception:
+                # The write is done; a listener that fails must not undo it.
+                _LOGGER.exception("A listener for watch state failed")
 
     @property
     def control_actions(self) -> tuple[str, ...]:
