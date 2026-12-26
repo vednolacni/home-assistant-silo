@@ -1,0 +1,155 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "realtime": {
+        "default": "mdi:access-point-network-off",
+        "state": {
+          "on": "mdi:access-point-network"
+        }
+      },
+      "restart_required": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "on": "mdi:restart-alert"
+        }
+      }
+    },
+    "button": {
+      "scan_libraries": {
+        "default": "mdi:folder-sync"
+      },
+      "scan_library": {
+        "default": "mdi:folder-search"
+      }
+    },
+    "event": {
+      "playback": {
+        "default": "mdi:play-pause",
+        "state_attributes": {
+          "event_type": {
+            "default": "mdi:play-pause",
+            "state": {
+              "playback_started": "mdi:play",
+              "playback_paused": "mdi:pause",
+              "playback_resumed": "mdi:play-circle-outline",
+              "playback_stopped": "mdi:stop"
+            }
+          }
+        }
+      },
+      "library": {
+        "default": "mdi:filmstrip-box-multiple",
+        "state_attributes": {
+          "event_type": {
+            "default": "mdi:filmstrip-box-multiple",
+            "state": {
+              "library_item_added": "mdi:movie-plus",
+              "library_items_added": "mdi:plus-box-multiple",
+              "library_item_removed": "mdi:movie-minus",
+              "library_items_removed": "mdi:minus-box-multiple"
+            }
+          }
+        }
+      }
+    },
+    "notify": {
+      "all_screens": {
+        "default": "mdi:monitor-multiple"
+      },
+      "profile_message": {
+        "default": "mdi:message-text"
+      },
+      "device_message": {
+        "default": "mdi:message-text"
+      }
+    },
+    "sensor": {
+      "active_streams": {
+        "default": "mdi:play-box-multiple"
+      },
+      "transcoding_streams": {
+        "default": "mdi:cog-play"
+      },
+      "remote_streams": {
+        "default": "mdi:earth"
+      },
+      "cpu_usage": {
+        "default": "mdi:cpu-64-bit"
+      },
+      "memory_usage": {
+        "default": "mdi:memory"
+      },
+      "disk_usage": {
+        "default": "mdi:harddisk"
+      },
+      "network_in": {
+        "default": "mdi:download-network"
+      },
+      "network_out": {
+        "default": "mdi:upload-network"
+      },
+      "errors_24h": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "warnings_24h": {
+        "default": "mdi:alert-outline"
+      },
+      "pending_requests": {
+        "default": "mdi:clipboard-clock-outline"
+      },
+      "requests_in_progress": {
+        "default": "mdi:progress-download"
+      },
+      "failed_requests": {
+        "default": "mdi:clipboard-alert-outline"
+      },
+      "users": {
+        "default": "mdi:account-multiple"
+      },
+      "server_version": {
+        "default": "mdi:tag-outline"
+      },
+      "movies": {
+        "default": "mdi:movie"
+      },
+      "series": {
+        "default": "mdi:television-classic"
+      },
+      "episodes": {
+        "default": "mdi:television-play"
+      },
+      "latest_movie": {
+        "default": "mdi:movie-open-star"
+      },
+      "latest_episode": {
+        "default": "mdi:television-shimmer"
+      }
+    }
+  },
+  "services": {
+    "send_message": {
+      "service": "mdi:message-text"
+    },
+    "terminate_session": {
+      "service": "mdi:close-octagon"
+    },
+    "scan_library": {
+      "service": "mdi:folder-search"
+    },
+    "refresh_metadata": {
+      "service": "mdi:database-refresh"
+    },
+    "mark_watched": {
+      "service": "mdi:eye-check"
+    },
+    "set_favorite": {
+      "service": "mdi:heart"
+    },
+    "search": {
+      "service": "mdi:magnify"
+    },
+    "get_item": {
+      "service": "mdi:information-outline"
+    }
+  }
+}

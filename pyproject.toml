@@ -1,7 +1,6 @@
 [tool.ruff]
 target-version = "py313"
 line-length = 100
-extend-exclude = ["custom_components/siloha/frontend/vendor"]
 
 [tool.ruff.lint]
 select = [
