@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local secrets and scratch files: never commit keys
+.env
+*.env
+!.env.example
+secrets.yaml
+
+# Home Assistant development config
+/config/
+
+# Node (only used for optional frontend tooling)
+node_modules/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

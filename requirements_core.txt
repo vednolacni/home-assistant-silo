@@ -1,0 +1,4 @@
+# The core tests (tests/core) run without Home Assistant.
+aiohttp==3.14.5
+pytest==9.2.0
+pytest-asyncio==1.5.0

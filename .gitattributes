@@ -1,0 +1,8 @@
+# Keep line endings the same on every platform.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.webp binary

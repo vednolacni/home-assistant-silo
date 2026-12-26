@@ -1,0 +1,45 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["custom_components/siloha/frontend/vendor"]
+
+[tool.ruff.lint]
+select = [
+  "E",    # pycodestyle
+  "F",    # pyflakes
+  "W",    # pycodestyle warnings
+  "I",    # isort
+  "UP",   # pyupgrade
+  "B",    # bugbear
+  "C4",   # comprehensions
+  "SIM",  # simplify
+  "RET",  # returns
+  "PIE",  # misc
+  "ASYNC",
+  "S",    # security (bandit)
+  "T20",  # no print
+  "RUF",
+]
+ignore = [
+  "E501",   # line length is handled by the formatter
+  "S101",   # asserts are fine in tests
+  "RUF012", # Home Assistant entity classes use mutable class attributes by design
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311"]
+"scripts/**" = ["T20"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["custom_components.siloha"]
+combine-as-imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# pytest-homeassistant asks for respx's own pytest plugin to stay off, so that
+# Home Assistant installs its httpx alias before respx is imported.
+addopts = "-ra -p no:respx"

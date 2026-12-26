@@ -1,0 +1,7 @@
+# Tests against the oldest supported Home Assistant (2026.6).
+#
+# The official test package, pytest-homeassistant, exists from 2026.11 on.
+# For older releases the community plugin it replaced still works: this is its
+# last release for Home Assistant 2026.6 (it pins homeassistant==2026.6.4).
+pytest-homeassistant-custom-component==0.13.340
+pytest-cov
