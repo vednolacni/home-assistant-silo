@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import Platform
 from homeassistant.core import (
@@ -69,9 +69,10 @@ from .coordinator import SilohaConfigEntry, catalog_card
 from .hub import Capability, usable_profiles
 from .models import SiloLibrary
 
-#: Length limits of the message and terminate operations in the API contract.
-MAX_MESSAGE_LENGTH = 2048
-MAX_TITLE_LENGTH = 256
+if TYPE_CHECKING:
+    from .media_player import SiloPlayer
+
+#: Length limit of the terminate operation in the API contract.
 MAX_REASON_LENGTH = 1024
 
 MODE_QUICK = "quick"
@@ -130,13 +131,11 @@ def normalize_library_type(word: str | None) -> str | None:
     return _LIBRARY_TYPES.get(key, key) or None
 
 
-def _text(limit: int, *, blank: bool = True) -> Callable[[Any], str]:
+def _text(limit: int) -> Callable[[Any], str]:
     """Build a validator for text of at most ``limit`` characters."""
 
     def validate(value: Any) -> str:
         text = cv.string(value)
-        if not blank and not text.strip():
-            raise vol.Invalid("must not be empty")
         if len(text) > limit:
             raise vol.Invalid(f"must be at most {limit} characters long")
         return text
@@ -152,9 +151,10 @@ def _required_text(value: Any) -> str:
     return text
 
 
+# The text is checked where it is sent, which gives a translated error.
 SEND_MESSAGE_SCHEMA = {
-    vol.Required(ATTR_MESSAGE): _text(MAX_MESSAGE_LENGTH, blank=False),
-    vol.Optional(ATTR_TITLE): _text(MAX_TITLE_LENGTH),
+    vol.Required(ATTR_MESSAGE): cv.string,
+    vol.Optional(ATTR_TITLE): cv.string,
 }
 TERMINATE_SESSION_SCHEMA = {vol.Optional(ATTR_REASON): _text(MAX_REASON_LENGTH)}
 
@@ -418,8 +418,7 @@ async def async_scan_libraries(
 def _profile_id(entry: SilohaConfigEntry, requested: str | None) -> str:
     """Return the id of the profile a catalog action acts as.
 
-    A profile is named by its id or by its name. A profile with a PIN cannot
-    be used, apart from the default one: the setup proved that one to work.
+    A profile is named by its id or by its name.
     """
     hub = entry.runtime_data.hub
     default = hub.profile_id
@@ -427,13 +426,10 @@ def _profile_id(entry: SilohaConfigEntry, requested: str | None) -> str:
         raise _capability_error(entry, Capability.CATALOG)
     if requested is None or requested == default:
         return default
-    usable = usable_profiles(hub.profiles)
-    usable += [
-        profile
-        for profile in hub.profiles
-        if str(profile.get("id")) == default and profile not in usable
-    ]
-    names = {str(profile["id"]): str(profile.get("name") or "").strip() for profile in usable}
+    names = {
+        str(profile["id"]): str(profile.get("name") or "").strip()
+        for profile in usable_profiles(hub.profiles)
+    }
     if requested in names:
         return requested
     folded = requested.casefold()
@@ -573,8 +569,9 @@ async def _async_search(call: ServiceCall) -> ServiceResponse:
     items = [catalog_card(item) for item in _dicts(page.get("items"))]
     total = page.get("total")
     if isinstance(total, bool) or not isinstance(total, int):
-        total = len(items)
-    return {"items": items, "total": total}
+        return {"items": items, "total": len(items), "total_exact": False}
+    # The server may estimate the number, and says so.
+    return {"items": items, "total": total, "total_exact": page.get("total_exact") is True}
 
 
 async def _async_get_item(call: ServiceCall) -> ServiceResponse:
@@ -591,6 +588,19 @@ async def _async_get_item(call: ServiceCall) -> ServiceResponse:
     return summary
 
 
+async def _async_send_message(player: SiloPlayer, call: ServiceCall) -> ServiceResponse:
+    """Handle the action that shows a message, for one of the targeted players.
+
+    A function instead of the name of the method, because only the call tells
+    whether a response was asked for.
+    """
+    return await player.async_send_message(
+        call.data[ATTR_MESSAGE],
+        call.data.get(ATTR_TITLE),
+        return_response=call.return_response,
+    )
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions of the integration. Called once, from ``async_setup``."""
@@ -600,7 +610,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_SEND_MESSAGE,
         entity_domain=Platform.MEDIA_PLAYER,
         schema=SEND_MESSAGE_SCHEMA,
-        func="async_send_message",
+        func=_async_send_message,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     async_register_platform_entity_service(
         hass,

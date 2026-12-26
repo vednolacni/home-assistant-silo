@@ -6,7 +6,7 @@ A profile player answers "what is this person watching", a device player
 
 from __future__ import annotations
 
-from collections import Counter
+from datetime import datetime
 import hashlib
 import logging
 from typing import Any
@@ -19,20 +19,21 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
     MediaType,
 )
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.core import HomeAssistant, ServiceResponse, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util, slugify
 
-from .api import COMMAND_ACTIONS, SiloError
-from .const import DOMAIN, OPT_DEVICE_PLAYERS, OPT_PROFILE_PLAYERS
+from .api import COMMAND_ACTIONS, MAX_DEADLINE_MS, SiloError
+from .const import DOMAIN
 from .coordinator import SilohaConfigEntry, SilohaRuntime, SiloSessionsCoordinator
-from .entity import object_prefix, server_device_info, server_identifier
+from .entity import object_prefix, server_device_info
 from .hub import Capability
+from .messaging import async_send_message, async_send_to_target, command_error, no_session_error
 from .models import SiloProfile, SiloSession, select_session
+from .players import PlayerRoster, device_unique_id, profile_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,7 +42,8 @@ PARALLEL_UPDATES = 0
 #: Seconds the reported position may differ from the expected one before the
 #: state is rewritten. Below it the frontend's own clock is still right.
 POSITION_TOLERANCE = 3.0
-DEVICE_SUFFIX = " (Silo)"
+#: Failed poster downloads that give the picture a new address.
+MAX_POSTER_RETRIES = 5
 
 _MEDIA_TYPES: dict[str, MediaType] = {
     "movie": MediaType.MOVIE,
@@ -54,6 +56,9 @@ _FEATURES: dict[str, MediaPlayerEntityFeature] = {
     "resume": MediaPlayerEntityFeature.PLAY,
     "stop": MediaPlayerEntityFeature.STOP,
 }
+#: Commands only the player itself can carry out. The server ends a session
+#: without the player's help, so stop needs no live connection.
+_LANE_ACTIONS = frozenset({"pause", "resume"})
 
 
 async def async_setup_entry(
@@ -65,126 +70,14 @@ async def async_setup_entry(
     runtime = entry.runtime_data
     if not runtime.sessions.enabled:
         return
-    manager = _PlayerManager(hass, entry, async_add_entities)
-    manager.async_prepare()
-    manager.async_sync()
-    entry.async_on_unload(runtime.server.async_add_directory_listener(manager.async_sync))
-    entry.async_on_unload(runtime.sessions.async_add_listener(manager.async_sync))
-
-
-class _PlayerManager:
-    """Decide which players exist."""
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        entry: SilohaConfigEntry,
-        async_add_entities: AddConfigEntryEntitiesCallback,
-    ) -> None:
-        self._hass = hass
-        self._entry = entry
-        self._runtime: SilohaRuntime = entry.runtime_data
-        self._async_add_entities = async_add_entities
-        self._profile_players = bool(entry.options.get(OPT_PROFILE_PLAYERS, True))
-        self._device_players = bool(entry.options.get(OPT_DEVICE_PLAYERS, True))
-        self._profiles: set[tuple[str, str]] = set()
-        self._devices: set[str] = set()
-        server = server_identifier(entry)
-        self._profile_prefix = f"{server}_profile_"
-        self._device_prefix = f"{server}_device_"
-
-    @callback
-    def async_prepare(self) -> None:
-        """Tidy the registry and bring back the device players seen before."""
-        entities = er.async_get(self._hass)
-        devices = dr.async_get(self._hass)
-        server = self._runtime.server
-        # Profiles that were deleted on the server are only known to be gone
-        # when the whole directory was read.
-        valid_profiles: set[str] | None = None
-        if self._runtime.hub.has(Capability.DIRECTORY) and server.directory_complete:
-            valid_profiles = {
-                f"{self._profile_prefix}{user_id}_{profile_id}"
-                for user_id, profile_id in server.profiles
-            }
-        restored: list[SiloPlayer] = []
-        for entity in er.async_entries_for_config_entry(entities, self._entry.entry_id):
-            if entity.domain != MEDIA_PLAYER_DOMAIN:
-                continue
-            unique_id = entity.unique_id
-            if unique_id.startswith(self._profile_prefix):
-                if not self._profile_players or (
-                    valid_profiles is not None and unique_id not in valid_profiles
-                ):
-                    entities.async_remove(entity.entity_id)
-            elif unique_id.startswith(self._device_prefix):
-                if not self._device_players:
-                    entities.async_remove(entity.entity_id)
-                    continue
-                device_id = unique_id[len(self._device_prefix) :]
-                device = devices.async_get(entity.device_id) if entity.device_id else None
-                name = server.device_name(device_id) or (
-                    (device.name or "").removesuffix(DEVICE_SUFFIX) if device else ""
-                )
-                self._devices.add(device_id)
-                restored.append(
-                    SiloDevicePlayer(
-                        self._entry,
-                        device_id,
-                        name or _fallback_device_name(device_id),
-                        model=device.model if device else None,
-                    )
-                )
-        if restored:
-            self._async_add_entities(restored)
-
-    @callback
-    def async_sync(self) -> None:
-        """Add players for profiles and devices that have none yet."""
-        runtime = self._runtime
-        sessions = list((runtime.sessions.data or {}).values())
-        new: list[SiloPlayer] = []
-        if self._profile_players:
-            profiles = dict(runtime.server.profiles)
-            for session in sessions:
-                # Without directory access a profile is first known when it plays.
-                if session.profile_id and session.profile_key not in profiles:
-                    profiles[session.profile_key] = SiloProfile(
-                        user_id=session.user_id,
-                        username=session.username,
-                        profile_id=session.profile_id,
-                        name=session.profile_name or session.username or session.profile_id,
-                    )
-            names = Counter(profile.name.casefold() for profile in profiles.values())
-            for key, profile in profiles.items():
-                if key in self._profiles:
-                    continue
-                self._profiles.add(key)
-                name = profile.name
-                if names[name.casefold()] > 1 and profile.username:
-                    name = f"{name} ({profile.username})"
-                new.append(SiloProfilePlayer(self._entry, profile, name))
-        if self._device_players:
-            for session in sessions:
-                device_id = session.device_id
-                if not device_id or device_id in self._devices:
-                    continue
-                self._devices.add(device_id)
-                name = (
-                    runtime.server.device_name(device_id)
-                    or session.client_label
-                    or session.client_name
-                    or _fallback_device_name(device_id)
-                )
-                new.append(
-                    SiloDevicePlayer(self._entry, device_id, name, model=session.device_platform)
-                )
-        if new:
-            self._async_add_entities(new)
-
-
-def _fallback_device_name(device_id: str) -> str:
-    return f"Device {device_id[:8]}"
+    PlayerRoster(
+        hass,
+        entry,
+        async_add_entities,
+        MEDIA_PLAYER_DOMAIN,
+        lambda profile, name: SiloProfilePlayer(entry, profile, name),
+        lambda device_id, name, info: SiloDevicePlayer(entry, device_id, name, info),
+    ).async_start()
 
 
 class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
@@ -201,7 +94,13 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         self._entry = entry
         self._session: SiloSession | None = None
         self._tracked: tuple[str, str | None, bool] | None = None
-        self._image: tuple[str, bytes, str] | None = None
+        #: Session and pause state seen last, and when that state changed.
+        self._pause_seen: tuple[str, bool] | None = None
+        self._pause_changed_at: datetime | None = None
+        #: Item of the poster, failed downloads of it, and its picture.
+        self._poster_item: str | None = None
+        self._poster_failures = 0
+        self._image: tuple[bytes, str] | None = None
         self._attr_media_image_hash = None
         self._refresh()
 
@@ -226,7 +125,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         self._session = session
         if session is None:
             self._tracked = None
-            self._image = None
+            self._pause_seen = None
             self._attr_state = MediaPlayerState.IDLE
             self._attr_supported_features = MediaPlayerEntityFeature(0)
             self._attr_media_content_id = None
@@ -238,7 +137,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             self._attr_media_duration = None
             self._attr_media_position = None
             self._attr_media_position_updated_at = None
-            self._attr_media_image_hash = None
+            self._refresh_poster(None)
             self._attr_app_name = None
             self._attr_extra_state_attributes = {}
             return
@@ -248,9 +147,10 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         )
         features = MediaPlayerEntityFeature(0)
         hub = self._runtime.hub
-        if hub.has(Capability.CONTROL) and session.has_playback_control:
+        if hub.has(Capability.CONTROL):
             for action in hub.control_actions or COMMAND_ACTIONS:
-                features |= _FEATURES.get(action, MediaPlayerEntityFeature(0))
+                if action not in _LANE_ACTIONS or session.has_playback_control:
+                    features |= _FEATURES.get(action, MediaPlayerEntityFeature(0))
         self._attr_supported_features = features
         self._attr_media_content_id = session.media_item_id or session.media_file_id
         media_type = (session.media_type or "").lower()
@@ -268,17 +168,17 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         self._attr_media_duration = int(session.duration) if session.duration else None
         self._refresh_position(session)
         self._attr_app_name = session.client_name or session.client_label
-        if session.poster_url:
-            # The link is signed and changes; the item it shows does not.
-            stable = session.media_item_id or session.media_file_id or session.session_id
-            self._attr_media_image_hash = hashlib.sha256(stable.encode()).hexdigest()[:16]
-        else:
-            self._attr_media_image_hash = None
+        # The link is signed and changes; the item it shows does not.
+        self._refresh_poster(
+            session.media_item_id or session.media_file_id or session.session_id
+            if session.poster_url
+            else None
+        )
         attributes = {
             "session_id": session.session_id,
             "user": session.username,
             "profile": session.profile_name,
-            "device": self._runtime.server.device_name(session.device_id),
+            "device": self._runtime.server.device_name(session.device_id, session.user_id),
             "device_platform": session.device_platform,
             "client": session.client_label,
             "client_version": session.client_version,
@@ -303,12 +203,22 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
 
     def _refresh_position(self, session: SiloSession) -> None:
         """Update the position only when it left the expected course."""
+        now = dt_util.utcnow()
+        if self._pause_seen is None or self._pause_seen[0] != session.session_id:
+            self._pause_changed_at = None
+        elif self._pause_seen[1] != session.is_paused:
+            self._pause_changed_at = now
+        self._pause_seen = (session.session_id, session.is_paused)
         if session.position is None:
             self._tracked = None
             self._attr_media_position = None
             self._attr_media_position_updated_at = None
             return
-        measured_at = min(session.position_updated_at or dt_util.utcnow(), dt_util.utcnow())
+        measured_at = min(session.position_updated_at or now, now)
+        if self._pause_changed_at is not None:
+            # A row can be older than the pause or resume it is shown with.
+            # Counting from the row would count the pause as playback.
+            measured_at = max(measured_at, self._pause_changed_at)
         tracked = (session.session_id, session.media_file_id, session.is_paused)
         position = self._attr_media_position
         position_at = self._attr_media_position_updated_at
@@ -322,31 +232,47 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         self._attr_media_position = int(session.position)
         self._attr_media_position_updated_at = measured_at
 
+    def _refresh_poster(self, item: str | None) -> None:
+        """Give the picture an address that lasts as long as the item it shows.
+
+        The frontend asks once per address, so a download that failed gets a
+        new one with the next update.
+        """
+        if item != self._poster_item:
+            self._poster_item = item
+            self._poster_failures = 0
+            self._image = None
+        if item is None:
+            self._attr_media_image_hash = None
+            return
+        if self._image is not None:
+            return
+        stable = f"{item}#{self._poster_failures}" if self._poster_failures else item
+        self._attr_media_image_hash = hashlib.sha256(stable.encode()).hexdigest()[:16]
+
     async def async_get_media_image(self) -> tuple[bytes | None, str | None]:
         """Fetch the poster of the playing item through the server's signed link."""
-        session = self._session
-        image_hash = self.media_image_hash
-        if session is None or image_hash is None:
+        session, item = self._session, self._poster_item
+        if session is None or item is None:
             return None, None
-        if self._image is not None and self._image[0] == image_hash:
-            return self._image[1], self._image[2]
+        if self._image is not None:
+            return self._image
         try:
             fetched = await self._runtime.hub.any_client.fetch_image(session.poster_url)
         except SiloError as err:
             _LOGGER.debug("Fetching the poster for %s failed: %s", self.entity_id, err)
+            if item == self._poster_item and self._poster_failures < MAX_POSTER_RETRIES:
+                self._poster_failures += 1
             return None, None
         if fetched is None:
             return None, None
-        self._image = (image_hash, *fetched)
+        if item == self._poster_item:
+            self._image = fetched
         return fetched
 
     def _require_session(self) -> SiloSession:
         if self._session is None:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="no_session",
-                translation_placeholders={"entity": self.entity_id},
-            )
+            raise no_session_error(self.entity_id)
         if not self._runtime.hub.has(Capability.CONTROL):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="control_unavailable"
@@ -362,28 +288,40 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             else:
                 await client.session_command(session.session_id, action, **kwargs)
         except SiloError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise command_error(err) from err
         await self.coordinator.async_request_refresh()
 
     async def async_media_pause(self) -> None:
         """Pause playback."""
-        await self._async_command("pause")
+        # The server ends a session whose player does not confirm a pause or a
+        # resume before the deadline, so both get the longest there is.
+        await self._async_command("pause", deadline_ms=MAX_DEADLINE_MS)
 
     async def async_media_play(self) -> None:
         """Resume playback."""
-        await self._async_command("resume")
+        await self._async_command("resume", deadline_ms=MAX_DEADLINE_MS)
 
     async def async_media_stop(self) -> None:
         """Stop playback."""
         await self._async_command("stop")
 
-    async def async_send_message(self, message: str, title: str | None = None) -> None:
-        """Show a message on the screen that is playing."""
-        await self._async_command("message", message=message, title=title)
+    async def async_send_message(
+        self, message: str, title: str | None = None, *, return_response: bool = False
+    ) -> ServiceResponse:
+        """Show a message in every live session of this player.
+
+        A caller that wants the response is told what happened there. That
+        keeps one idle player from hiding the receipts of the others.
+        """
+        if return_response:
+            result = await async_send_message(
+                self.hass, self._entry, self._sessions(), message, title
+            )
+            return result.as_response()
+        await async_send_to_target(
+            self.hass, self._entry, self.entity_id, self._sessions(), message, title
+        )
+        return None
 
     async def async_terminate_session(self, reason: str | None = None) -> None:
         """End the session and revoke its right to keep streaming."""
@@ -397,8 +335,7 @@ class SiloProfilePlayer(SiloPlayer):
         """Create the player of one profile under the server device."""
         self._key = profile.key
         super().__init__(entry)
-        server = server_identifier(entry)
-        self._attr_unique_id = f"{server}_profile_{profile.user_id}_{profile.profile_id}"
+        self._attr_unique_id = profile_unique_id(entry, profile.key, MEDIA_PLAYER_DOMAIN)
         self._attr_name = name
         self._attr_device_info = server_device_info(entry)
         self.entity_id = (
@@ -415,24 +352,13 @@ class SiloDevicePlayer(SiloPlayer):
     _attr_name = None
 
     def __init__(
-        self,
-        entry: SilohaConfigEntry,
-        device_id: str,
-        name: str,
-        *,
-        model: str | None = None,
+        self, entry: SilohaConfigEntry, device_id: str, name: str, device_info: DeviceInfo
     ) -> None:
         """Create the player of one playback device as a device of its own."""
         self._device_id = device_id
         super().__init__(entry)
-        server = server_identifier(entry)
-        self._attr_unique_id = f"{server}_device_{device_id}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{server}_device_{device_id}")},
-            name=f"{name}{DEVICE_SUFFIX}",
-            model=model,
-            via_device=(DOMAIN, server),
-        )
+        self._attr_unique_id = device_unique_id(entry, device_id, MEDIA_PLAYER_DOMAIN)
+        self._attr_device_info = device_info
         self.entity_id = f"{MEDIA_PLAYER_DOMAIN}.{object_prefix(entry)}_{slugify(name) or 'device'}"
 
     def _sessions(self) -> list[SiloSession]:

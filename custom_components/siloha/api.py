@@ -8,7 +8,8 @@ refused, so each method sends only what its operation declares.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from asyncio import sleep as _sleep
+from collections.abc import Iterable, Mapping, Sequence
 import time
 from typing import Any, Final
 from urllib.parse import quote
@@ -26,6 +27,16 @@ HEADER_LATEST_SEQUENCE: Final = "X-Silo-Latest-Sequence"
 EVENTS_PROTOCOL: Final = "silo.events.v2"
 EVENTS_HEARTBEAT: Final = 30.0
 MAX_IMAGE_BYTES: Final = 16 * 1024 * 1024
+#: Ids asked for in one catalog listing. Keeps the query string short.
+MAX_CATALOG_IDS: Final = 50
+
+#: A throttled request is repeated when the server asks for at most this wait.
+RATE_LIMIT_MAX_WAIT: Final = 5
+#: Wait after a 429 that does not say how long.
+RATE_LIMIT_DEFAULT_WAIT: Final = 1
+RATE_LIMIT_RETRIES: Final = 3
+
+_REDIRECTS: Final = frozenset({301, 302, 303, 307, 308})
 
 #: Sequenced session commands. Terminate has its own contract.
 COMMAND_ACTIONS: Final = ("pause", "resume", "stop", "message")
@@ -42,6 +53,15 @@ class SiloConnectionError(SiloError):
 
 class SiloResponseError(SiloConnectionError):
     """Something answered, but not with the JSON a Silo server sends."""
+
+
+class SiloRedirectError(SiloConnectionError):
+    """The server sent the request elsewhere. The client never follows."""
+
+    def __init__(self, message: str, location: str | None = None) -> None:
+        """Keep the target as an absolute address, when the answer named one."""
+        self.location = location
+        super().__init__(message)
 
 
 class SiloApiError(SiloError):
@@ -94,15 +114,21 @@ class SiloRateLimitError(SiloApiError):
 
 
 class SiloUnavailableError(SiloApiError):
-    """The server failed or a dependency is down (5xx)."""
+    """The server failed, or a dependency is down (5xx except 501, and 408).
+
+    It says nothing about what the credential may do.
+    """
 
 
 _ERRORS_BY_STATUS: Final[dict[int, type[SiloApiError]]] = {
     401: SiloAuthError,
     403: SiloPermissionError,
     404: SiloNotFoundError,
+    408: SiloUnavailableError,
     409: SiloConflictError,
     429: SiloRateLimitError,
+    # This server build does not have the feature: a lasting answer, no outage.
+    501: SiloApiError,
 }
 
 
@@ -185,6 +211,20 @@ async def _error_from_response(response: aiohttp.ClientResponse) -> SiloApiError
     )
 
 
+def _redirect_error(method: str, path: str, response: aiohttp.ClientResponse) -> SiloRedirectError:
+    """Build the error for an answer that points at another address."""
+    location = response.headers.get("Location")
+    if not location:
+        return SiloRedirectError(f"{method} {path} was redirected without a target")
+    try:
+        target = response.url.join(URL(location))
+        # A login proxy puts state into the query, which no log needs.
+        shown = str(target.with_user(None).with_query(None).with_fragment(None))
+    except ValueError:
+        return SiloRedirectError(f"{method} {path} was redirected to a malformed address", location)
+    return SiloRedirectError(f"{method} {path} was redirected to {shown}", str(target))
+
+
 class SiloClient:
     """One credential talking to one Silo server."""
 
@@ -244,7 +284,13 @@ class SiloClient:
         authenticated: bool = True,
         request_timeout: float = DEFAULT_TIMEOUT,
     ) -> Any:
-        """Call one operation and return its decoded JSON body, or None."""
+        """Call one operation and return its decoded JSON body, or None.
+
+        A redirect is an error, never followed: the key goes only to the
+        address this client was given. A short rate limit is waited out. That
+        is safe for every method, because the limiter refuses a request before
+        the operation runs.
+        """
         headers = {"Accept": "application/json", "User-Agent": self._user_agent}
         if authenticated:
             if not self._api_key:
@@ -257,6 +303,7 @@ class SiloClient:
         kwargs: dict[str, Any] = {
             "headers": headers,
             "timeout": aiohttp.ClientTimeout(total=request_timeout),
+            "allow_redirects": False,
         }
         query = _query(params)
         if query:
@@ -265,6 +312,19 @@ class SiloClient:
             kwargs["json"] = json
         if not self._verify_ssl:
             kwargs["ssl"] = False
+        retries = 0
+        while True:
+            try:
+                return await self._send(method, path, kwargs)
+            except SiloRateLimitError as err:
+                wait = RATE_LIMIT_DEFAULT_WAIT if err.retry_after is None else err.retry_after
+                if retries >= RATE_LIMIT_RETRIES or wait > RATE_LIMIT_MAX_WAIT:
+                    raise
+            retries += 1
+            await _sleep(max(0, wait))
+
+    async def _send(self, method: str, path: str, kwargs: Mapping[str, Any]) -> Any:
+        """Send one prepared request and decode the answer."""
         url = f"{self._base}{API_PREFIX}{path}"
         try:
             async with self._session.request(method, url, **kwargs) as response:
@@ -275,6 +335,8 @@ class SiloClient:
                     if not body:
                         return None
                     return await response.json(content_type=None)
+                if response.status in _REDIRECTS:
+                    raise _redirect_error(method, path, response)
                 raise await _error_from_response(response)
         except SiloError:
             raise
@@ -431,6 +493,11 @@ class SiloClient:
         refused with the latest applied one, above which a new identity is
         issued. An unknown outcome (no answer or a 5xx) replays the same
         identity, which the server answers from its ledger.
+
+        A new identity is issued only for a first transmission that no later
+        command of this client overtook. Otherwise the refusal means that
+        something newer was applied, and repeating the old command would
+        revert it.
         """
         if action not in COMMAND_ACTIONS:
             raise ValueError(f"unknown session command: {action}")
@@ -461,13 +528,17 @@ class SiloClient:
             try:
                 return _mapping(await self.request("POST", path, json=body))
             except SiloConflictError as err:
-                if err.latest_sequence is None or raised_floor:
+                overtaken = self._sequences.get(session_id) != body["sequence"]
+                if err.latest_sequence is None or raised_floor or replayed or overtaken:
                     raise
                 raised_floor = True
                 self._sequences[session_id] = max(
                     self._sequences.get(session_id, 0), err.latest_sequence
                 )
                 body = identity()
+            except SiloRedirectError:
+                # Nothing was applied, and the replay would meet the same answer.
+                raise
             except (SiloUnavailableError, SiloConnectionError):
                 if replayed:
                     raise
@@ -476,10 +547,22 @@ class SiloClient:
     async def terminate_session(
         self, session_id: str, *, reason: str | None = None
     ) -> dict[str, Any]:
-        """Revoke a session's authority, then tell its player."""
+        """Revoke a session's authority, then tell its player.
+
+        A 5xx can follow a revocation that did complete. Repeating it is safe
+        and converges on the same outcome, so it is sent once more.
+        """
         body = {"reason": reason} if reason else {}
         path = f"/admin/sessions/{quote(session_id, safe='')}/terminate"
-        return _mapping(await self.request("POST", path, json=body))
+        try:
+            return _mapping(await self.request("POST", path, json=body))
+        except SiloUnavailableError:
+            return _mapping(await self.request("POST", path, json=body))
+
+    async def playback_history_entry(self, session_id: str) -> dict[str, Any]:
+        """Record of a playback that ended. ``SiloNotFoundError`` until there is one."""
+        path = f"/admin/playback-history/{quote(session_id, safe='')}"
+        return _mapping(await self.request("GET", path))
 
     # ---------------------------------------------------------------- events
 
@@ -572,6 +655,21 @@ class SiloClient:
 
     # --------------------------------------------------------------- catalog
 
+    async def admin_catalog_items(self, content_ids: Sequence[str]) -> list[dict[str, Any]]:
+        """Movies, series and episodes among ``content_ids`` that enabled libraries hold.
+
+        An id the server does not hold is absent from the answer.
+        """
+        ids = list(dict.fromkeys(content_ids))
+        if len(ids) > MAX_CATALOG_IDS:
+            raise ValueError(f"at most {MAX_CATALOG_IDS} catalog ids can be read at once")
+        if not ids:
+            # Without the parameter the server would list its whole catalog.
+            return []
+        return await self.paged(
+            "/admin/catalog/items", params={"content_ids": ids}, max_items=len(ids)
+        )
+
     async def catalog(self, profile_id: str, **params: Any) -> dict[str, Any]:
         """One page of the catalog as the profile sees it."""
         return _mapping(await self.request("GET", "/catalog", params=params, profile_id=profile_id))
@@ -612,6 +710,7 @@ def _items(data: Any) -> list[dict[str, Any]]:
 __all__ = [
     "COMMAND_ACTIONS",
     "EVENTS_PROTOCOL",
+    "MAX_CATALOG_IDS",
     "SiloApiError",
     "SiloAuthError",
     "SiloClient",
@@ -621,6 +720,7 @@ __all__ = [
     "SiloNotFoundError",
     "SiloPermissionError",
     "SiloRateLimitError",
+    "SiloRedirectError",
     "SiloResponseError",
     "SiloUnavailableError",
     "normalize_url",

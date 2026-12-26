@@ -102,6 +102,7 @@ ATTR_REASON: Final = "reason"
 LIBRARY_TYPE_ALIASES: Final[dict[str, tuple[str, ...]]] = {
     "movies": ("movie", "movies"),
     "series": ("series", "tv", "tvshows", "shows", "show"),
+    "mixed": ("mixed",),
     "audiobooks": ("audiobook", "audiobooks"),
     "ebooks": ("ebook", "ebooks", "book", "books"),
     "manga": ("manga",),

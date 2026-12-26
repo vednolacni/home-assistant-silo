@@ -51,6 +51,7 @@ FULL_ROW: dict[str, Any] = {
     "effective_play_method": "transcode",
     "video_decision": "transcode",
     "audio_decision": "copy",
+    "transcode_audio": True,
     "stream_location": "remote",
     "stream_bitrate_kbps": 8200,
     "source_video_codec": "hevc",
@@ -102,6 +103,7 @@ EMPTY_SESSION = SiloSession(
     play_method=None,
     video_decision=None,
     audio_decision=None,
+    transcode_audio=False,
     stream_location=None,
     stream_bitrate_kbps=None,
     source_video_codec=None,
@@ -207,6 +209,7 @@ def test_session_from_a_full_row_reads_every_member() -> None:
         play_method="transcode",
         video_decision="transcode",
         audio_decision="copy",
+        transcode_audio=True,
         stream_location="remote",
         stream_bitrate_kbps=8200,
         source_video_codec="hevc",
@@ -405,13 +408,14 @@ def test_profile_key_pairs_the_account_with_the_profile() -> None:
     [
         ("transcode", True),
         ("Transcode", True),
+        ("direct_stream", True),
         ("direct", False),
         ("remux", False),
         (None, False),
     ],
 )
 def test_is_transcoding_follows_the_play_method(method: str | None, expected: bool) -> None:
-    """Only a transcode counts as converting the stream."""
+    """A transcode converts the stream, and a direct stream converts its audio."""
     assert session(effective_play_method=method).is_transcoding is expected
 
 
@@ -421,13 +425,13 @@ def test_is_transcoding_uses_the_effective_method_over_the_requested_one() -> No
     assert session(play_method="transcode", effective_play_method="direct").is_transcoding is False
 
 
-def test_is_transcoding_is_false_for_direct_stream_which_converts_audio() -> None:
-    """Today's behavior, at odds with the docstring's "video or audio".
-
-    The contract describes ``direct_stream`` as copied video with converted
-    audio. The property reports it as not transcoding.
-    """
-    assert session(effective_play_method="direct_stream").is_transcoding is False
+def test_is_transcoding_counts_converted_audio_whatever_the_method() -> None:
+    """A remux that converts the audio is work for the server, too."""
+    remux = session(effective_play_method="remux", transcode_audio=True)
+    assert (remux.transcode_audio, remux.is_transcoding) == (True, True)
+    untouched = session(effective_play_method="remux", transcode_audio=False)
+    assert (untouched.transcode_audio, untouched.is_transcoding) == (False, False)
+    assert session(transcode_audio=None).transcode_audio is False
 
 
 @pytest.mark.parametrize(
@@ -651,6 +655,16 @@ def test_profile_from_an_odd_row() -> None:
         user_id="17", username=None, profile_id="42", name="42", is_child=True
     )
     assert SiloProfile.from_api({}, user_id="17", username=None).key == ("17", "")
+
+
+def test_a_profile_is_enabled_unless_its_account_is_not() -> None:
+    """The row does not say it; whoever read the account does."""
+    row = {"id": "p-1", "name": "Ines"}
+
+    assert SiloProfile.from_api(row, user_id="17", username="ines").enabled is True
+    disabled = SiloProfile.from_api(row, user_id="17", username="ines", enabled=False)
+    assert disabled.enabled is False
+    assert disabled.key == ("17", "p-1")
 
 
 # ------------------------------------------------------------------ SiloLibrary

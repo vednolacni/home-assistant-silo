@@ -24,6 +24,7 @@ from custom_components.siloha.api import (
     SiloNotFoundError,
     SiloPermissionError,
     SiloRateLimitError,
+    SiloRedirectError,
     SiloResponseError,
     SiloUnavailableError,
     normalize_url,
@@ -304,26 +305,122 @@ async def test_requests_and_downloads_are_bounded_by_a_timeout(
     assert [sent["timeout"].total for sent in spy.options] == [15.0, 3, 15.0]
 
 
-async def test_the_key_does_not_follow_a_redirect_to_another_origin(
-    silo: FakeSilo, admin_client: SiloClient
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+async def test_a_redirect_is_an_error_and_is_never_followed(
+    silo: FakeSilo, admin_client: SiloClient, status: int
 ) -> None:
-    """A redirect elsewhere is followed without the key.
-
-    The other server then answers 401, which is what the caller sees.
-    """
+    """The key goes to the address the client was given and to no other."""
     async with FakeSilo() as elsewhere:
-        silo.respond(
-            "/account/me",
-            status=307,
-            headers={"Location": f"{elsewhere.url}/api/v2/account/me"},
-        )
+        silo.redirect_to = elsewhere.url
+        silo.redirect_status = status
 
-        with pytest.raises(SiloAuthError):
-            await admin_client.account()
+        with pytest.raises(SiloRedirectError) as raised:
+            await admin_client.request("GET", "/admin/users", params={"limit": 1})
 
-        (redirected,) = elsewhere.requests
-    assert redirected.path == "/account/me"
-    assert "Authorization" not in redirected.headers
+        assert elsewhere.requests == []
+        target = f"{elsewhere.url}/api/v2/admin/users"
+    assert raised.value.location == f"{target}?limit=1"
+    # The query may hold the state of a login page, so the message leaves it out.
+    assert str(raised.value) == f"GET /admin/users was redirected to {target}"
+    assert isinstance(raised.value, SiloConnectionError)
+    assert len(silo.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("location", "expected"),
+    [("/login?next=1", "{url}/login?next=1"), (None, None), ("http://[bad", "http://[bad")],
+)
+async def test_the_target_of_a_redirect_is_kept_as_an_absolute_address(
+    silo: FakeSilo, admin_client: SiloClient, location: str | None, expected: str | None
+) -> None:
+    """A relative target is resolved; a missing or malformed one is still an error."""
+    headers = {} if location is None else {"Location": location}
+    silo.respond("/account/me", status=302, headers=headers)
+
+    with pytest.raises(SiloRedirectError) as raised:
+        await admin_client.account()
+
+    assert raised.value.location == (expected and expected.format(url=silo.url))
+
+
+async def test_a_redirected_command_is_not_repeated(
+    silo: FakeSilo, monitor_client: SiloClient
+) -> None:
+    """It was not applied, and the same address would answer the same."""
+    silo.redirect_to = "https://silo.test"
+
+    with pytest.raises(SiloRedirectError):
+        await monitor_client.session_command("s-1", "pause")
+
+    assert len(silo.requests) == 1
+
+
+# ------------------------------------------------------------------ rate limits
+
+
+@pytest.mark.parametrize(("retry_after", "wait"), [(None, 1), (0, 0), (1, 1), (5, 5)])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+async def test_a_short_rate_limit_is_waited_out(
+    silo: FakeSilo,
+    monitor_client: SiloClient,
+    naps: list[float],
+    method: str,
+    retry_after: int | None,
+    wait: int,
+) -> None:
+    """The limiter refuses before the operation runs, so every method may be repeated."""
+    path = "/events/ws-ticket" if method == "POST" else "/admin/server/status"
+    silo.rate_limit(path, retry_after, times=3)
+
+    assert await monitor_client.request(method, path)
+
+    assert naps == [wait] * 3
+    assert [sent.status for sent in silo.requests] == [429, 429, 429, 200]
+
+
+async def test_a_fourth_rate_limit_in_a_row_is_raised(
+    silo: FakeSilo, admin_client: SiloClient, naps: list[float]
+) -> None:
+    """Three waits are enough to tell a burst from a server that stays closed."""
+    silo.rate_limit("/account/me", 2)
+
+    with pytest.raises(SiloRateLimitError) as raised:
+        await admin_client.account()
+
+    assert raised.value.retry_after == 2
+    assert naps == [2, 2, 2]
+    assert len(silo.requests) == 4
+
+
+async def test_a_long_rate_limit_is_raised_at_once(
+    silo: FakeSilo, admin_client: SiloClient, naps: list[float]
+) -> None:
+    """Nobody should stand still that long; the caller decides what to do."""
+    silo.rate_limit("/account/me", 6)
+
+    with pytest.raises(SiloRateLimitError) as raised:
+        await admin_client.account()
+
+    assert raised.value.retry_after == 6
+    assert naps == []
+    assert len(silo.requests) == 1
+
+
+async def test_a_burst_over_the_budget_of_a_key_succeeds(
+    silo: FakeSilo, admin_client: SiloClient, monitor_client: SiloClient, naps: list[float]
+) -> None:
+    """Forty requests in a row against a budget of twenty, as a setup makes them."""
+    silo.key_budget = 20
+    silo.clock = lambda: sum(naps)
+
+    for _ in range(40):
+        await admin_client.account()
+
+    assert naps == [1]
+    assert [sent.status for sent in silo.requests].count(429) == 1
+    # Another key has its own budget.
+    await monitor_client.server_status()
+    assert naps == [1]
 
 
 # ---------------------------------------------------------------------- answers
@@ -386,13 +483,14 @@ async def test_an_answer_that_is_not_json_is_a_response_error(
         (401, SiloAuthError, "unauthorized"),
         (403, SiloPermissionError, "permission_denied"),
         (404, SiloNotFoundError, "not_found"),
+        (408, SiloUnavailableError, "error"),
         (409, SiloConflictError, "conflict"),
         (412, SiloApiError, "precondition_failed"),
         (422, SiloApiError, "validation_failed"),
         (428, SiloApiError, "precondition_required"),
         (429, SiloRateLimitError, "rate_limited"),
         (500, SiloUnavailableError, "internal_error"),
-        (501, SiloUnavailableError, "capability_unsupported"),
+        (501, SiloApiError, "capability_unsupported"),
         (503, SiloUnavailableError, "dependency_unavailable"),
     ],
 )
@@ -1001,7 +1099,59 @@ async def test_forget_session_starts_the_sequence_from_the_clock_again(
     assert (second.status, second.body["sequence"]) == (202, FROZEN_MS + 2)
 
 
+async def test_a_command_that_a_later_one_overtook_is_not_issued_again(
+    silo: FakeSilo, monitor_client: SiloClient, playing: str, clock: list[float]
+) -> None:
+    """A pause that was held up must not undo the resume that came after it."""
+    path = f"/admin/sessions/{playing}/pause"
+    silo.stall(path, times=1)
+    pause = asyncio.create_task(monitor_client.session_command(playing, "pause"))
+    await silo.wait_until(lambda: bool(silo.requests_to(path)))
+    await monitor_client.session_command(playing, "resume")
+    silo.release()
+
+    with pytest.raises(SiloConflictError):
+        await pause
+
+    assert len(silo.requests_to(path)) == 1
+    assert [sent["action"] for sent in silo.commands] == ["resume"]
+    assert silo.sessions[playing]["is_paused"] is False
+
+
+async def test_a_stale_answer_to_a_replay_is_raised(
+    silo: FakeSilo, monitor_client: SiloClient, playing: str, clock: list[float]
+) -> None:
+    """Another controller's newer command won while this one's outcome was unknown."""
+    path = f"/admin/sessions/{playing}/pause"
+    silo.fail(path, 503, times=1)
+    silo.fail(path, 409, headers={"X-Silo-Latest-Sequence": str(FROZEN_MS + 5)})
+
+    with pytest.raises(SiloConflictError):
+        await monitor_client.session_command(playing, "pause")
+
+    first, replay = silo.requests
+    assert first.body == replay.body
+
+
 # -------------------------------------------------------------------- terminate
+
+
+async def test_terminate_session_is_repeated_once_after_a_server_error(
+    silo: FakeSilo, monitor_client: SiloClient, playing: str
+) -> None:
+    """The error may follow a revocation that completed; repeating it converges."""
+    silo.fail(f"/admin/sessions/{playing}/terminate", 503, times=1, after=True)
+
+    receipt = await monitor_client.terminate_session(playing, reason="Bedtime")
+
+    first, second = silo.requests
+    assert first.body == second.body == {"reason": "Bedtime"}
+    assert (receipt["authority_revoked"], receipt["already_revoked"]) == (True, True)
+
+    silo.fail(f"/admin/sessions/{playing}/terminate", 503)
+    with pytest.raises(SiloUnavailableError):
+        await monitor_client.terminate_session(playing)
+    assert len(silo.requests) == 4
 
 
 async def test_terminate_session_posts_the_reason_and_returns_the_receipt(
@@ -1048,6 +1198,91 @@ async def test_terminate_session_needs_the_control_scope(
         await watcher.terminate_session(playing)
 
     assert playing in silo.sessions
+
+
+# ------------------------------------------------------- history and catalog ids
+
+
+async def test_playback_history_entry_reads_how_a_session_ended(
+    silo: FakeSilo, monitor_client: SiloClient, playing: str
+) -> None:
+    """There is no entry until the server has written one."""
+    with pytest.raises(SiloNotFoundError):
+        await monitor_client.playback_history_entry(playing)
+
+    silo.add_history(silo.sessions[playing], end_reason=None)
+    assert (await monitor_client.playback_history_entry(playing))["end_reason"] is None
+    silo.add_history(playing, end_reason="terminated")
+    entry = await monitor_client.playback_history_entry(playing)
+
+    assert (entry["session_id"], entry["end_reason"]) == (playing, "terminated")
+    assert silo.requests[-1].raw_path == f"/api/v2/admin/playback-history/{playing}"
+
+
+async def test_playback_history_entry_escapes_the_id(
+    silo: FakeSilo, monitor_client: SiloClient
+) -> None:
+    """An id stays one path segment."""
+    with pytest.raises(SiloApiError):
+        await monitor_client.playback_history_entry("a/b")
+
+    assert silo.requests[-1].raw_path == "/api/v2/admin/playback-history/a%2Fb"
+
+
+async def test_admin_catalog_items_returns_the_items_a_library_still_holds(
+    silo: FakeSilo, monitor_client: SiloClient
+) -> None:
+    """One ``content_ids`` parameter per id; what the server does not hold is absent."""
+    films, more = silo.add_library("Films"), silo.add_library("More films")
+    hidden = silo.add_library("Hidden", enabled=False)
+    kept = silo.add_item("Granite Tide", library=films, year=2024)
+    silo.put_in_library(kept, more)
+    silo.take_from_library(kept, films)
+    gone = silo.add_item("Low Water", library=films)
+    silo.take_from_library(gone, films)
+    unseen = silo.add_item("Undertow", library=hidden)
+    silo.add_item("Not asked for", library=films)
+    ids = [kept["content_id"], gone["content_id"], unseen["content_id"], "no-such-id"]
+
+    rows = await monitor_client.admin_catalog_items([*ids, kept["content_id"]])
+
+    assert [row["content_id"] for row in rows] == [kept["content_id"]]
+    assert rows[0]["library_ids"] == [more["id"]]
+    assert (rows[0]["added_at"], rows[0]["year"]) == (kept["added_at"], 2024)
+    (sent,) = silo.requests
+    assert [value for name, value in sent.query_items if name == "content_ids"] == ids
+
+
+async def test_admin_catalog_items_follows_the_pages(
+    silo: FakeSilo, monitor_client: SiloClient
+) -> None:
+    """A server that serves smaller pages still gives every row."""
+    films = silo.add_library("Films")
+    ids = [silo.add_item(f"Film {number}", library=films)["content_id"] for number in range(5)]
+    silo.max_page_size = 2
+
+    rows = await monitor_client.admin_catalog_items(ids)
+
+    assert [row["content_id"] for row in rows] == ids
+
+
+async def test_admin_catalog_items_bounds_what_it_asks_for(
+    silo: FakeSilo, monitor_client: SiloClient
+) -> None:
+    """No ids must not list the whole catalog, and too many are refused."""
+    assert await monitor_client.admin_catalog_items([]) == []
+    with pytest.raises(ValueError, match="at most 50"):
+        await monitor_client.admin_catalog_items([str(number) for number in range(51)])
+    assert silo.requests == []
+
+    assert await monitor_client.admin_catalog_items([str(number) for number in range(50)]) == []
+    assert len(silo.requests) == 1
+
+
+async def test_admin_catalog_items_needs_the_monitoring_scope(user_client: SiloClient) -> None:
+    """A key that only browses is refused."""
+    with pytest.raises(SiloPermissionError):
+        await user_client.admin_catalog_items(["c-1"])
 
 
 # --------------------------------------------------------------------- API keys
@@ -1288,7 +1523,9 @@ async def test_fetch_image_follows_a_redirect_to_storage_elsewhere(
 
         fetched = await admin_client.fetch_image("/api/v2/artwork/posters/x.jpg?exp=1&sig=2")
 
-        assert "Authorization" not in storage.requests[-1].headers
+        hops = [*silo.requests, *storage.requests]
+        assert len(hops) == 2
+        assert not any("Authorization" in sent.headers for sent in hops)
     assert fetched == (b"stored", "image/jpeg")
 
 

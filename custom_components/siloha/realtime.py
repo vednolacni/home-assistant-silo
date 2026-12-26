@@ -34,6 +34,7 @@ from .api import (
     SiloError,
     SiloPermissionError,
     SiloRateLimitError,
+    SiloUnavailableError,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,12 +56,16 @@ class RealtimeStop(StrEnum):
     """Why the client gave up for good."""
 
     CREDENTIAL = "credential"
+    #: The server refused to mint a ticket for this key.
     FORBIDDEN = "forbidden"
+    #: The key opens the socket, but none of the wanted channels is for it.
+    NO_CHANNELS = "no_channels"
 
 
 FrameHandler = Callable[[dict[str, Any]], None]
 StateHandler = Callable[[bool, frozenset[str]], None]
 StopHandler = Callable[[RealtimeStop], None]
+AccessHandler = Callable[[], None]
 
 
 @dataclass(slots=True)
@@ -89,15 +94,23 @@ class SiloRealtime:
         on_frame: FrameHandler,
         on_state: StateHandler,
         on_stopped: StopHandler | None = None,
+        on_access_changed: AccessHandler | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """Prepare a socket for the given channels."""
+        """Prepare a socket for the given channels.
+
+        ``on_access_changed`` is called once for every connection the server
+        ends because the access of the key changed. The loop itself goes on.
+        """
         self._client = client
         self._channels = tuple(dict.fromkeys(channels))
         self._on_frame = on_frame
         self._on_state = on_state
         self._on_stopped = on_stopped
+        self._on_access_changed = on_access_changed
         self._sleep = sleep
+        self._clock = clock
         self._connected = False
         self._accepted: frozenset[str] = frozenset()
         self.stopped: RealtimeStop | None = None
@@ -127,8 +140,12 @@ class SiloRealtime:
                 return self._stop(RealtimeStop.CREDENTIAL)
             except SiloPermissionError:
                 return self._stop(RealtimeStop.FORBIDDEN)
-            except SiloRateLimitError as err:
-                wait = max(backoff, min(float(err.retry_after or 0), RETRY_AFTER_CAP))
+            except (SiloRateLimitError, SiloUnavailableError) as err:
+                _LOGGER.debug("Silo refused an events ticket: %s", err)
+                if err.retry_after is not None:
+                    # Never sooner than the server asks for, within reason.
+                    wait = max(backoff_delay(backoff), min(float(err.retry_after), RETRY_AFTER_CAP))
+                    backoff = min(backoff * 2, BACKOFF_MAX)
             except (SiloError, aiohttp.ClientError, TimeoutError, OSError) as err:
                 _LOGGER.debug("Silo events socket failed: %s", str(err) or type(err).__name__)
             except BaseException:
@@ -142,16 +159,16 @@ class SiloRealtime:
             if outcome.close_code == CLOSE_CREDENTIAL_INVALID:
                 return self._stop(RealtimeStop.CREDENTIAL)
             if outcome.no_channels:
-                return self._stop(RealtimeStop.FORBIDDEN)
+                return self._stop(RealtimeStop.NO_CHANNELS)
+            access_changed = outcome.access_changed or outcome.close_code == CLOSE_ACCESS_CHANGED
+            if access_changed:
+                self._report_access_changed()
             lived = 0.0
             if outcome.greeted_at is not None:
                 # A connection that was greeted starts the next backoff afresh.
                 backoff = BACKOFF_MIN
-                lived = time.monotonic() - outcome.greeted_at
-            replace_now = outcome.access_changed or outcome.close_code in (
-                CLOSE_ACCESS_CHANGED,
-                CLOSE_LIFETIME_ENDED,
-            )
+                lived = self._clock() - outcome.greeted_at
+            replace_now = access_changed or outcome.close_code == CLOSE_LIFETIME_ENDED
             if replace_now and lived >= STABLE_SECONDS:
                 continue
             if outcome.close_code == CLOSE_AUTHORITY_UNAVAILABLE:
@@ -190,7 +207,7 @@ class SiloRealtime:
             return False
         kind = frame.get("type")
         if kind == "hello":
-            outcome.greeted_at = time.monotonic()
+            outcome.greeted_at = self._clock()
             available = frame.get("available_channels")
             wanted = list(self._channels)
             if isinstance(available, list):
@@ -241,6 +258,14 @@ class SiloRealtime:
             self._on_state(connected, channels)
         except Exception:
             _LOGGER.exception("Unhandled error while reporting the Silo events socket state")
+
+    def _report_access_changed(self) -> None:
+        if self._on_access_changed is None:
+            return
+        try:
+            self._on_access_changed()
+        except Exception:
+            _LOGGER.exception("Unhandled error while reporting changed Silo access")
 
     def _stop(self, reason: RealtimeStop) -> None:
         self.stopped = reason

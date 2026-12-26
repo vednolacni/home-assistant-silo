@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import json
 from typing import Any, cast
+import uuid
 
 import aiohttp
 import pytest
@@ -16,9 +17,10 @@ from custom_components.siloha.api import (
     SiloClient,
     SiloConnectionError,
     SiloError,
-    SiloPermissionError,
     SiloRateLimitError,
+    SiloRedirectError,
     SiloResponseError,
+    SiloUnavailableError,
 )
 from custom_components.siloha.hub import (
     MAX_PROFILE_PROBES,
@@ -94,15 +96,26 @@ async def test_a_monitoring_key_watches_and_controls_playback(
     assert (access.account, access.profiles, access.profile_id) == ({}, [], None)
 
 
-async def test_the_probe_only_reads_and_mints_one_ticket(
+async def test_the_probe_changes_nothing_and_mints_one_ticket(
     silo: FakeSilo, monitor_client: SiloClient
 ) -> None:
     """Every request of a probe, in order. The unused ticket just expires."""
+    playing = silo.add_session()["session_id"]
+
     await probe_key(monitor_client)
+
+    # The one command names no live session and lacks both members a command needs.
+    (command,) = silo.requests_to("/admin/sessions/*/pause")
+    session_id = command.path.split("/")[3]
+    assert str(uuid.UUID(session_id)) == session_id != playing
+    assert (command.body, command.status) == ({}, 422)
+    assert silo.commands == []
 
     assert [(sent.method, sent.path, sent.query) for sent in silo.requests] == [
         ("GET", "/admin/sessions/capabilities", {}),
+        ("GET", "/admin/sessions", {"limit": "1"}),
         ("GET", "/admin/sessions/command-capabilities", {}),
+        ("POST", command.path, {}),
         ("GET", "/events/capabilities", {}),
         ("POST", "/events/ws-ticket", {}),
         ("GET", "/account/me", {}),
@@ -115,7 +128,7 @@ async def test_the_probe_only_reads_and_mints_one_ticket(
         ("GET", "/libraries", {}),
         ("GET", "/scan/capabilities", {}),
     ]
-    assert all(sent.text == "" for sent in silo.requests)
+    assert all(sent.text == "" for sent in silo.requests if sent is not command)
     assert len(silo.tickets) == 1
     assert silo.sockets == []
 
@@ -211,21 +224,67 @@ async def test_a_monitoring_key_of_an_account_that_is_no_administrator_is_good_f
     assert silo.requests_to("/events/ws-ticket") == []
 
 
-async def test_control_is_read_from_the_document_not_from_a_command(
-    silo: FakeSilo, make_client: Callable[..., SiloClient]
+async def test_a_key_that_only_watches_has_no_control(
+    silo: FakeSilo, http: aiohttp.ClientSession, admin_key: str
 ) -> None:
-    """Today's behavior: a key that only watches gets control, and its commands are refused."""
-    client = make_client(silo.add_key(scopes=(MONITOR,)))
+    """The command document answers it with ``allowed: true``; only a command tells."""
+    watching = silo.add_key(scopes=(MONITOR,))
+
+    hub = await build_hub(http, silo.url, [watching])
+
+    assert hub.capabilities == MONITOR_CAPABILITIES - {Capability.CONTROL}
+    assert hub.control_actions == ()
+
+    # Beside a key that may command, each does its part.
+    both = await build_hub(http, silo.url, [watching, admin_key])
+    await both.client(Capability.SESSIONS).sessions()
+    assert silo.requests[-1].bearer == watching
     session_id = silo.add_session()["session_id"]
+    await both.client(Capability.CONTROL).session_command(session_id, "pause")
+    assert (silo.requests[-1].bearer, silo.requests[-1].status) == (admin_key, 202)
 
-    access = await probe_key(client)
 
-    # The monitoring scope admits the read of the command document, and the
-    # probe sends no command, so it cannot tell that the scope is missing.
-    assert access.capabilities == MONITOR_CAPABILITIES
-    assert access.control_actions == ACTIONS
-    with pytest.raises(SiloPermissionError):
-        await client.session_command(session_id, "pause")
+@pytest.mark.parametrize(
+    ("status", "granted"),
+    [(400, True), (404, True), (409, True), (422, True), (403, False), (405, False), (501, False)],
+)
+async def test_the_answer_to_an_empty_command_tells_who_may_send_one(
+    silo: FakeSilo, monitor_client: SiloClient, status: int, granted: bool
+) -> None:
+    """Whatever the server finds wrong with the command, it admitted the key first."""
+    silo.fail("/admin/sessions/*/pause", status)
+
+    access = await probe_key(monitor_client)
+
+    assert (Capability.CONTROL in access.capabilities) is granted
+    assert access.control_actions == (ACTIONS if granted else ())
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(401, SiloAuthError), (429, SiloRateLimitError), (503, SiloUnavailableError)],
+)
+async def test_an_empty_command_that_settles_nothing_ends_the_probe(
+    silo: FakeSilo, monitor_client: SiloClient, status: int, error: type[SiloApiError]
+) -> None:
+    """These answers do not say whether the key may command."""
+    silo.fail("/admin/sessions/*/pause", status)
+
+    with pytest.raises(error):
+        await probe_key(monitor_client)
+
+
+async def test_a_key_that_reads_session_summaries_only_does_not_watch(
+    silo: FakeSilo, http: aiohttp.ClientSession, monitor_key: str
+) -> None:
+    """The narrow scope reads the capability document but not the sessions."""
+    narrow = silo.add_key(scopes=("admin:sessions:summary:read", "catalog:read"))
+
+    hub = await build_hub(http, silo.url, [narrow, monitor_key])
+
+    assert hub.access(Capability.CATALOG).capabilities == USER_CAPABILITIES
+    await hub.client(Capability.SESSIONS).sessions()
+    assert (silo.requests[-1].bearer, silo.requests[-1].status) == (monitor_key, 200)
 
 
 async def test_a_command_document_that_does_not_allow_the_caller_is_no_control(
@@ -392,17 +451,17 @@ async def test_a_preferred_profile_that_is_gone_gives_way_to_the_primary_one(
     assert catalog_probes(silo) == [main["id"]]
 
 
-async def test_a_profile_with_a_pin_is_tried_after_those_without(
+async def test_a_pin_does_not_change_the_order_of_the_profiles(
     silo: FakeSilo, make_client: Callable[..., SiloClient], family: dict[str, Any]
 ) -> None:
-    """A locked primary profile stands behind an open one."""
-    silo.add_profile("Parents", user=family, has_pin=True)
-    kids = silo.add_profile("Kids", user=family)
+    """A key skips every PIN, so a locked primary profile is still the default."""
+    silo.add_profile("Kids", user=family, is_primary=False)
+    parents = silo.add_profile("Parents", user=family, has_pin=True, is_primary=True)
 
     access = await probe_key(make_client(silo.add_key(user=family)))
 
-    assert access.profile_id == kids["id"]
-    assert catalog_probes(silo) == [kids["id"]]
+    assert access.profile_id == parents["id"]
+    assert catalog_probes(silo) == [parents["id"]]
 
 
 async def test_a_locked_profile_is_used_where_the_key_may_act_as_it(
@@ -415,9 +474,22 @@ async def test_a_locked_profile_is_used_where_the_key_may_act_as_it(
 
     assert Capability.CATALOG in access.capabilities
     assert access.profile_id == parents["id"]
-    # Today's behavior: the profile the probe just proved to work is not
-    # among the ones the options offer.
-    assert usable_profiles(access.profiles) == []
+    assert usable_profiles(access.profiles) == [parents]
+
+
+async def test_a_key_bound_to_a_profile_uses_that_profile_only(
+    silo: FakeSilo, make_client: Callable[..., SiloClient], family: dict[str, Any]
+) -> None:
+    """The server lists such a key its own profile, whatever was preferred before."""
+    parents = silo.add_profile("Parents", user=family)
+    kids = silo.add_profile("Kids", user=family, has_pin=True)
+    key = silo.add_key(user=family, scopes=("catalog:read",), profile=kids)
+
+    access = await probe_key(make_client(key), preferred_profile=parents["id"])
+
+    assert access.profile_id == kids["id"]
+    assert usable_profiles(access.profiles) == [kids]
+    assert catalog_probes(silo) == [kids["id"]]
 
 
 async def test_a_server_that_asks_for_the_pin_leaves_a_locked_account_without_catalog(
@@ -497,13 +569,14 @@ async def test_profile_rows_without_an_id_are_not_tried(
     assert catalog_probes(silo) == [owner_profile]
 
 
-def test_usable_profiles_leaves_out_locked_profiles_and_rows_without_an_id() -> None:
-    """The profiles offered for selection: those with an id and without a PIN."""
+def test_usable_profiles_leaves_out_rows_without_an_id() -> None:
+    """The profiles offered for selection: a PIN does not keep a key out."""
     opened = {"id": "p-1", "name": "Kids", "has_pin": False}
+    locked = {"id": "p-2", "name": "Parents", "has_pin": True}
     unmarked = {"id": "p-3", "name": "Guest"}
-    profiles = [opened, {"id": "p-2", "has_pin": True}, {"name": "Ghost"}, {"id": ""}, unmarked]
+    profiles = [opened, locked, {"name": "Ghost"}, {"id": ""}, unmarked]
 
-    assert usable_profiles(profiles) == [opened, unmarked]
+    assert usable_profiles(profiles) == [opened, locked, unmarked]
     assert usable_profiles([]) == []
 
 
@@ -550,16 +623,99 @@ async def test_a_rate_limit_ends_the_probe_and_is_passed_on(
     assert silo.requests[-1].path == path
 
 
-@pytest.mark.parametrize("status", [400, 403, 404, 409, 422, 500, 503])
-async def test_any_other_error_costs_only_the_capability_that_was_asked_for(
-    silo: FakeSilo, admin_client: SiloClient, status: int
+#: Reads a hub can do without, with the capability each one decides.
+OPTIONAL_READS = [
+    ("/admin/users", Capability.DIRECTORY),
+    ("/admin/system/resources", Capability.RESOURCES),
+    ("/admin/server/status", Capability.STATUS),
+    ("/admin/requests/counts", Capability.REQUESTS),
+    ("/admin/stats", Capability.STATS),
+    ("/libraries", Capability.LIBRARIES),
+]
+#: Reads that decide what the integration sets up.
+CORE_READS = [
+    "/admin/sessions/capabilities",
+    "/admin/sessions",
+    "/admin/sessions/command-capabilities",
+    "/admin/sessions/*/pause",
+    "/events/capabilities",
+    "/account/me",
+    "/profiles",
+    "/catalog",
+    "/scan/capabilities",
+]
+
+
+@pytest.mark.parametrize("status", [400, 403, 404, 409, 422, 501])
+@pytest.mark.parametrize(("path", "capability"), OPTIONAL_READS)
+async def test_a_refusal_costs_only_the_capability_that_was_asked_for(
+    silo: FakeSilo, admin_client: SiloClient, path: str, capability: Capability, status: int
 ) -> None:
-    """A refusal, a missing operation and a server error all mean "not available"."""
-    silo.fail("/admin/system/resources", status)
+    """A missing permission and a missing operation both mean "not available"."""
+    silo.fail(path, status)
 
     access = await probe_key(admin_client)
 
-    assert access.capabilities == ADMIN_CAPABILITIES - {Capability.RESOURCES}
+    assert access.capabilities == ADMIN_CAPABILITIES - {capability}
+
+
+@pytest.mark.parametrize("status", [408, 500, 502, 503, 504])
+@pytest.mark.parametrize("path", [path for path, _ in OPTIONAL_READS])
+async def test_a_service_that_is_down_keeps_its_capability(
+    silo: FakeSilo, admin_client: SiloClient, path: str, status: int
+) -> None:
+    """Scope and role are checked before the operation runs, so the key was admitted."""
+    silo.fail(path, status)
+
+    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES
+
+
+@pytest.mark.parametrize("status", [500, 503])
+async def test_a_ticket_that_cannot_be_minted_right_now_keeps_events(
+    silo: FakeSilo, monitor_client: SiloClient, status: int
+) -> None:
+    """The document allowed the key, and the socket loop tries again by itself."""
+    silo.fail("/events/ws-ticket", status)
+
+    assert (await probe_key(monitor_client)).capabilities == MONITOR_CAPABILITIES
+
+
+@pytest.mark.parametrize("status", [408, 500, 503])
+@pytest.mark.parametrize("path", CORE_READS)
+async def test_a_server_failure_in_a_core_read_ends_the_probe(
+    silo: FakeSilo, make_client: Callable[..., SiloClient], path: str, status: int
+) -> None:
+    """It decides nothing about the key, so the caller has to come back later."""
+    silo.add_profile("Second")
+    # The events document answers an unscoped key too, so one key meets them all.
+    silo.fail(path, status)
+
+    with pytest.raises(SiloUnavailableError) as raised:
+        await probe_key(make_client(silo.add_key()))
+
+    assert raised.value.status == status
+    # No second profile is tried behind a failing one.
+    assert len(silo.requests_to(path)) == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "capability"),
+    [
+        ("/admin/sessions/capabilities", Capability.SESSIONS),
+        ("/admin/sessions", Capability.SESSIONS),
+        ("/admin/sessions/command-capabilities", Capability.CONTROL),
+        ("/catalog", Capability.CATALOG),
+        ("/scan/capabilities", Capability.SCAN),
+    ],
+)
+@pytest.mark.parametrize("status", [403, 409, 501])
+async def test_a_refused_core_read_costs_its_capability(
+    silo: FakeSilo, admin_client: SiloClient, path: str, capability: Capability, status: int
+) -> None:
+    """An answer about the key or the server build is believed."""
+    silo.fail(path, status)
+
+    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES - {capability}
 
 
 async def test_a_connection_that_fails_ends_the_probe(
@@ -778,11 +934,11 @@ async def test_an_address_that_answers_with_a_web_page_is_not_a_silo_server(
     assert [(sent.path, sent.bearer) for sent in silo.requests] == [("/system/info", None)]
 
 
-@pytest.mark.parametrize("status", [401, 403, 404, 429, 500, 503])
+@pytest.mark.parametrize("status", [401, 403, 404, 501])
 async def test_an_address_that_refuses_the_server_document_is_not_a_silo_server(
     silo: FakeSilo, http: aiohttp.ClientSession, admin_key: str, status: int
 ) -> None:
-    """Today every error status reads as "not Silo", a 503 of a starting server included."""
+    """The document needs no key, so a Silo server does not refuse it."""
     silo.fail("/system/info", status)
 
     with pytest.raises(SiloUnsupportedError) as raised:
@@ -793,6 +949,108 @@ async def test_an_address_that_refuses_the_server_document_is_not_a_silo_server(
     assert cause.status == status
     assert str(raised.value) == f"The address did not answer like a Silo server ({cause})"
     assert len(silo.requests) == 1
+
+
+@pytest.mark.parametrize("path", ["/system/info", "/system/identity"])
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (408, SiloUnavailableError),
+        (429, SiloRateLimitError),
+        (500, SiloUnavailableError),
+        (503, SiloUnavailableError),
+    ],
+)
+async def test_a_server_that_is_starting_or_overloaded_is_not_judged(
+    silo: FakeSilo,
+    http: aiohttp.ClientSession,
+    admin_key: str,
+    path: str,
+    status: int,
+    error: type[SiloApiError],
+) -> None:
+    """Neither "not Silo" nor a server without an id: the caller tries again later."""
+    silo.fail(path, status)
+
+    with pytest.raises(error):
+        await build_hub(http, silo.url, [admin_key])
+
+    assert all(sent.bearer is None for sent in silo.requests)
+
+
+class TlsSession:
+    """Reach the fake over https addresses, which it cannot serve itself.
+
+    Stands in for ``ClientSession.request``: an https address is asked for over
+    plain http, and both forms are noted.
+    """
+
+    def __init__(self, session: aiohttp.ClientSession) -> None:
+        """Wrap a real session."""
+        self._session = session
+        self.urls: list[str] = []
+
+    def request(self, method: str, url: str, **options: Any) -> Any:
+        """Note the address and make the call."""
+        self.urls.append(url)
+        return self._session.request(method, url.replace("https://", "http://", 1), **options)
+
+
+@pytest.mark.parametrize("base_path", ["", "/silo"])
+async def test_a_redirect_to_https_on_the_same_host_is_adopted(
+    http: aiohttp.ClientSession, base_path: str
+) -> None:
+    """The keys go to the https address, and the first address never sees one."""
+    async with FakeSilo(base_path=base_path) as plain, FakeSilo(base_path=base_path) as secure:
+        key = secure.add_key()
+        address = secure.url.replace("http://", "https://", 1)
+        plain.redirect_to = address
+        session = TlsSession(http)
+
+        hub = await build_hub(cast(aiohttp.ClientSession, session), plain.url, [key])
+
+        assert hub.url == address
+        assert hub.capabilities == ADMIN_CAPABILITIES
+        assert [(sent.path, sent.bearer) for sent in plain.requests] == [("/system/info", None)]
+        assert all(url.startswith("https://") for url in session.urls[1:])
+        assert (secure.requests[0].path, secure.requests[0].bearer) == ("/system/info", None)
+
+
+async def test_a_second_redirect_is_not_adopted(http: aiohttp.ClientSession) -> None:
+    """One step is a proxy that wants https; a chain is something else."""
+    async with FakeSilo() as silo:
+        silo.redirect_to = silo.url.replace("http://", "https://", 1)
+        session = cast(aiohttp.ClientSession, TlsSession(http))
+
+        with pytest.raises(SiloRedirectError):
+            await build_hub(session, silo.url, [silo.add_key()])
+
+        assert [sent.bearer for sent in silo.requests] == [None, None]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        # Another host, plain http, another path, a login page, nothing at all.
+        "https://silo.test/api/v2/system/info",
+        "http://127.0.0.1:1/api/v2/system/info",
+        "https://127.0.0.1/silo/api/v2/system/info",
+        "https://127.0.0.1/login?next=/api/v2/system/info",
+        "https://127.0.0.1/api/v2/system/info?ticket=1",
+        "",
+    ],
+)
+async def test_any_other_redirect_is_passed_on_before_a_key_is_sent(
+    silo: FakeSilo, http: aiohttp.ClientSession, admin_key: str, location: str
+) -> None:
+    """The user has to say where the server really is."""
+    silo.respond("/system/info", status=302, headers={"Location": location})
+
+    with pytest.raises(SiloRedirectError) as raised:
+        await build_hub(http, silo.url, [admin_key])
+
+    assert (raised.value.location or "") == location
+    assert [(sent.path, sent.bearer) for sent in silo.requests] == [("/system/info", None)]
 
 
 @pytest.mark.parametrize("major", [1, 3, "2", 2.5, None])
@@ -831,7 +1089,7 @@ async def test_a_server_that_cannot_be_reached_is_a_connection_error(
     assert type(raised.value) is SiloConnectionError
 
 
-@pytest.mark.parametrize("status", [403, 404, 500])
+@pytest.mark.parametrize("status", [403, 404, 501])
 async def test_a_server_without_an_identity_document_still_gets_a_hub(
     silo: FakeSilo, http: aiohttp.ClientSession, monitor_key: str, status: int
 ) -> None:
@@ -861,7 +1119,9 @@ async def test_the_server_id_is_text_or_nothing(
     assert (await build_hub(http, silo.url, [monitor_key])).server_id == expected
 
 
-@pytest.mark.parametrize(("version", "expected"), [("", None), (None, None), (7, "7")])
+@pytest.mark.parametrize(
+    ("version", "expected"), [("", None), (None, None), ("unavailable", None), (7, "7")]
+)
 async def test_the_server_version_is_text_or_nothing(
     silo: FakeSilo,
     http: aiohttp.ClientSession,
@@ -873,6 +1133,41 @@ async def test_the_server_version_is_text_or_nothing(
     silo.system_info["server_version"] = version
 
     assert (await build_hub(http, silo.url, [monitor_key])).server_version == expected
+
+
+async def test_refresh_info_tells_whether_the_version_changed(
+    silo: FakeSilo, http: aiohttp.ClientSession, monitor_key: str
+) -> None:
+    """The version read at setup goes stale when the server is updated."""
+    hub = await build_hub(http, silo.url, [monitor_key])
+
+    assert await hub.refresh_info() is False
+    silo.system_info["server_version"] = "1.1.0-fake"
+    assert await hub.refresh_info() is True
+    assert hub.server_version == "1.1.0-fake"
+    silo.system_info["server_version"] = "unavailable"
+    assert await hub.refresh_info() is True
+    assert hub.server_version is None
+    silo.system_info["contract_digest"] = "sha256:other"
+    assert await hub.refresh_info() is False
+    assert hub.info["contract_digest"] == "sha256:other"
+    assert silo.requests[-1].bearer is None
+
+
+async def test_refresh_info_keeps_what_it_knew_when_the_read_fails(
+    silo: FakeSilo, http: aiohttp.ClientSession, monitor_key: str
+) -> None:
+    """An outage, or something else answering in between, changes nothing."""
+    hub = await build_hub(http, silo.url, [monitor_key])
+
+    silo.fail("/system/info", 503, times=1)
+    with pytest.raises(SiloUnavailableError):
+        await hub.refresh_info()
+    silo.respond("/system/info", {"message": "updating"})
+    with pytest.raises(SiloResponseError):
+        await hub.refresh_info()
+
+    assert (hub.info, hub.server_version) == (silo.system_info, "1.0.0-fake")
 
 
 async def test_build_hub_with_an_unknown_key_is_an_auth_error(
@@ -897,6 +1192,25 @@ async def test_build_hub_passes_a_rate_limit_on(
         await build_hub(http, silo.url, [admin_key])
 
     assert raised.value.retry_after == 12
+
+
+async def test_two_setups_in_a_row_fit_into_the_budget_of_a_key(
+    silo: FakeSilo, http: aiohttp.ClientSession, admin_key: str, naps: list[float]
+) -> None:
+    """The config flow and the setup right after it, then a directory of thirty accounts."""
+    for number in range(30):
+        silo.add_user(f"user{number}", profiles=("Main",))
+    silo.key_budget = 20
+    silo.clock = lambda: sum(naps)
+
+    await build_hub(http, silo.url, [admin_key])
+    hub = await build_hub(http, silo.url, [admin_key])
+    client = hub.client(Capability.DIRECTORY)
+    for user in await client.admin_users():
+        await client.admin_user_profiles(user["id"])
+
+    assert hub.capabilities == ADMIN_CAPABILITIES
+    assert 0 < sum(naps) <= 5
 
 
 async def test_a_hub_whose_key_is_good_for_nothing_has_no_capabilities(

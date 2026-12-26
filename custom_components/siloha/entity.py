@@ -4,12 +4,22 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.util import slugify
 
 from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER
 from .coordinator import SilohaConfigEntry, SilohaRuntime
+
+#: Ending of the name of a playback device, which sets it apart from the same
+#: device in another integration.
+DEVICE_SUFFIX = " (Silo)"
+
+#: Home Assistant links a device to its parent by ``via_device_id`` and has
+#: deprecated ``via_device``. The oldest supported release knows only the latter.
+_LINKS_BY_ID = "via_device_id" in (dr.DeviceRegistry.async_get_or_create.__kwdefaults__ or {})
 
 
 def server_identifier(entry: SilohaConfigEntry) -> str:
@@ -29,17 +39,54 @@ def object_prefix(entry: SilohaConfigEntry) -> str:
     return f"{DOMAIN}_{slug}"
 
 
-def server_device_info(entry: SilohaConfigEntry) -> DeviceInfo:
-    """Device registry entry of the server."""
+def _server_device_fields(entry: SilohaConfigEntry) -> dict[str, Any]:
     hub = entry.runtime_data.hub
+    return {
+        "identifiers": {(DOMAIN, server_identifier(entry))},
+        "name": entry.title,
+        "manufacturer": MANUFACTURER,
+        "model": "Media server",
+        "sw_version": hub.server_version,
+        "configuration_url": hub.url,
+        "entry_type": DeviceEntryType.SERVICE,
+    }
+
+
+def server_device_info(entry: SilohaConfigEntry) -> DeviceInfo:
+    """Describe the server's device to the entities on it."""
+    return DeviceInfo(**_server_device_fields(entry))
+
+
+@callback
+def async_ensure_server_device(hass: HomeAssistant, entry: SilohaConfigEntry) -> dr.DeviceEntry:
+    """Create the server's device registry entry, or bring it up to date."""
+    # The fields are passed one by one: newer releases report a ``DeviceInfo``
+    # that is unpacked like a mapping.
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, **_server_device_fields(entry)
+    )
+
+
+@callback
+def playback_device_info(
+    hass: HomeAssistant,
+    entry: SilohaConfigEntry,
+    device_id: str,
+    name: str,
+    model: str | None,
+) -> DeviceInfo:
+    """Describe a playback device, which hangs below the server's device."""
+    server = server_identifier(entry)
+    link: dict[str, Any] = (
+        {"via_device_id": async_ensure_server_device(hass, entry).id}
+        if _LINKS_BY_ID
+        else {"via_device": (DOMAIN, server)}
+    )
     return DeviceInfo(
-        identifiers={(DOMAIN, server_identifier(entry))},
-        name=entry.title,
-        manufacturer=MANUFACTURER,
-        model="Media server",
-        sw_version=hub.server_version,
-        configuration_url=hub.url,
-        entry_type=DeviceEntryType.SERVICE,
+        identifiers={(DOMAIN, f"{server}_device_{device_id}")},
+        name=f"{name}{DEVICE_SUFFIX}",
+        model=model,
+        **link,
     )
 
 

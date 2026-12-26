@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import logging
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -31,7 +31,14 @@ from homeassistant.helpers.selector import (
 )
 import voluptuous as vol
 
-from .api import SiloAuthError, SiloConnectionError, SiloError, normalize_url
+from .api import (
+    SiloAuthError,
+    SiloConnectionError,
+    SiloError,
+    SiloRateLimitError,
+    SiloRedirectError,
+    SiloUnavailableError,
+)
 from .const import (
     CONF_CREATE_MONITOR_KEY,
     CONF_CREATED_KEY_ID,
@@ -53,6 +60,9 @@ from .const import (
 from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub, usable_profiles
 
 _LOGGER = logging.getLogger(__name__)
+
+#: Form field that drops the stored second key. It is not stored itself.
+CONF_REMOVE_SECONDARY_API_KEY: Final = "remove_secondary_api_key"
 
 _KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 _URL_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
@@ -85,7 +95,13 @@ async def async_probe(
         return None, "not_silo"
     except SiloAuthError:
         return None, "invalid_auth"
-    except SiloConnectionError:
+    except SiloRedirectError as err:
+        # The form cannot name the target, so it is kept for the log.
+        _LOGGER.debug("The address of the Silo server leads elsewhere: %s", err)
+        return None, "redirected"
+    except (SiloConnectionError, SiloUnavailableError, SiloRateLimitError) as err:
+        # A server that is down or overloaded says nothing about address or key.
+        _LOGGER.debug("The Silo server could not be checked: %s", err)
         return None, "cannot_connect"
     except SiloError:
         _LOGGER.exception("Unexpected answer while checking the Silo server")
@@ -105,6 +121,19 @@ def _profile_options(profiles: list[dict[str, Any]]) -> list[SelectOptionDict]:
         SelectOptionDict(value=str(profile["id"]), label=str(profile.get("name") or profile["id"]))
         for profile in usable_profiles(profiles)
     ]
+
+
+def _key_fields(entry: ConfigEntry) -> dict[Any, Any]:
+    """Fields that change the keys of an existing entry."""
+    fields: dict[Any, Any] = {
+        vol.Optional(CONF_API_KEY): _KEY_SELECTOR,
+        vol.Optional(CONF_SECONDARY_API_KEY): _KEY_SELECTOR,
+    }
+    if entry.data.get(CONF_SECONDARY_API_KEY):
+        # An empty key field keeps the stored key, so dropping one that no
+        # longer works needs a field of its own.
+        fields[vol.Optional(CONF_REMOVE_SECONDARY_API_KEY, default=False)] = BooleanSelector()
+    return fields
 
 
 def _is_full_admin(hub: SiloHub) -> bool:
@@ -144,7 +173,7 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
             if hub is None or api_key is None:
                 errors["base"] = error or "invalid_auth"
             else:
-                await self.async_set_unique_id(hub.server_id or normalize_url(user_input[CONF_URL]))
+                await self.async_set_unique_id(hub.server_id or hub.url)
                 self._abort_if_unique_id_configured()
                 self._hub = hub
                 self._name = (user_input.get(CONF_NAME) or "").strip() or DEFAULT_NAME
@@ -185,7 +214,32 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
         if combined is None:
             return error or "unknown"
         self._hub = combined
+        self._data[CONF_URL] = combined.url
         self._data[CONF_SECONDARY_API_KEY] = second
+        return None
+
+    async def _async_create_monitor_key(self, hub: SiloHub) -> str | None:
+        """Create the monitoring key on the server. Returns an error key, or None."""
+        try:
+            created = await hub.any_client.create_admin_api_key(
+                MONITOR_KEY_LABEL, MONITOR_KEY_SCOPES
+            )
+        except (SiloConnectionError, SiloUnavailableError) as err:
+            _LOGGER.warning("Silo did not confirm the new monitoring key: %s", err)
+            # A redirect reached no Silo operation. After any other of these
+            # errors the key may exist, and its secret is lost.
+            if isinstance(err, SiloRedirectError):
+                return "create_key_failed"
+            return "create_key_unknown"
+        except SiloError as err:
+            _LOGGER.warning("Silo refused to create a monitoring key: %s", err)
+            return "create_key_failed"
+        key = _clean(created.get("key"))
+        if key is None:
+            _LOGGER.warning("Silo answered without the monitoring key it was asked to create")
+            return "create_key_unknown"
+        # Kept for a retry, so a failed check creates no second key.
+        self._created = (key, _clean(created.get("id")))
         return None
 
     async def async_step_monitor_key(
@@ -200,20 +254,9 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
             second = _clean(user_input.get(CONF_SECONDARY_API_KEY))
             created_id: str | None = None
             if second is None and user_input.get(CONF_CREATE_MONITOR_KEY):
-                if self._created is None:
-                    try:
-                        created = await hub.any_client.create_admin_api_key(
-                            MONITOR_KEY_LABEL, MONITOR_KEY_SCOPES
-                        )
-                    except SiloError as err:
-                        _LOGGER.warning("Silo refused to create a monitoring key: %s", err)
-                        created = {}
-                    if key := _clean(created.get("key")):
-                        # Kept for a retry, so a failed check creates no second key.
-                        self._created = (key, _clean(created.get("id")))
-                if self._created is None:
-                    errors["base"] = "create_key_failed"
-                else:
+                if self._created is None and (error := await self._async_create_monitor_key(hub)):
+                    errors["base"] = error
+                if self._created is not None:
                     second, created_id = self._created
             if second is not None:
                 error = await self._async_add_second_key(second)
@@ -291,13 +334,13 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> tuple[dict[str, Any] | None, str | None]:
         """Probe changed credentials of an existing entry.
 
-        An empty key field keeps the stored key. Returns the data to store, or
-        an error key.
+        An empty key field keeps the stored key, unless the second one is to be
+        removed. Returns the data to store, or an error key.
         """
         api_key = _clean(user_input.get(CONF_API_KEY)) or entry.data[CONF_API_KEY]
-        second = _clean(user_input.get(CONF_SECONDARY_API_KEY)) or entry.data.get(
-            CONF_SECONDARY_API_KEY
-        )
+        second = _clean(user_input.get(CONF_SECONDARY_API_KEY))
+        if second is None and not user_input.get(CONF_REMOVE_SECONDARY_API_KEY):
+            second = entry.data.get(CONF_SECONDARY_API_KEY)
         hub, error = await async_probe(self.hass, url, [api_key, second], verify_ssl)
         if hub is None:
             return None, error or "unknown"
@@ -328,15 +371,11 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = error or "unknown"
             else:
                 return self.async_update_reload_and_abort(entry, data_updates=updates)
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_API_KEY): _KEY_SELECTOR,
-                vol.Optional(CONF_SECONDARY_API_KEY): _KEY_SELECTOR,
-            }
-        )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=schema,
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(_key_fields(entry)), user_input
+            ),
             errors=errors,
             description_placeholders={"name": entry.title},
         )
@@ -358,8 +397,7 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_URL): _URL_SELECTOR,
-                vol.Optional(CONF_API_KEY): _KEY_SELECTOR,
-                vol.Optional(CONF_SECONDARY_API_KEY): _KEY_SELECTOR,
+                **_key_fields(entry),
                 vol.Optional(CONF_VERIFY_SSL, default=True): BooleanSelector(),
             }
         )

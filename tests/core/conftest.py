@@ -1,10 +1,11 @@
 """Setup and fixtures of the tests that run without Home Assistant.
 
-The API client, the models, the hub and the events socket do not import Home
-Assistant, but the package they live in does. Where Home Assistant is not
-installed, this file registers empty stand-ins for ``custom_components`` and
-``custom_components.siloha`` whose ``__path__`` is the real folder, so those
-four modules import without the package's ``__init__`` being run. Where Home
+The API client, the models, the hub, the events socket and the modules that
+decide what a change means (``tracking``, ``catalog``, ``directory``) do not
+import Home Assistant, but the package they live in does. Where Home Assistant
+is not installed, this file registers empty stand-ins for ``custom_components``
+and ``custom_components.siloha`` whose ``__path__`` is the real folder, so those
+modules import without the package's ``__init__`` being run. Where Home
 Assistant is installed, nothing is registered and the real package is used.
 
 The fixtures give each test a fake Silo server (see ``tests/fake_silo.py``), an
@@ -64,6 +65,24 @@ async def silo() -> AsyncIterator[FakeSilo]:
     async with FakeSilo() as server:
         yield server
     assert not server.crashes, f"the fake Silo server failed: {server.crashes!r}"
+
+
+@pytest.fixture(autouse=True)
+def naps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Seconds the client waited out rate limits, one entry per wait.
+
+    It never really sleeps in these tests. ``silo.clock = lambda: sum(naps)``
+    lets the fake's request budget see the time that would have passed.
+    """
+    from custom_components.siloha import api
+
+    waited: list[float] = []
+
+    async def nap(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr(api, "_sleep", nap)
+    return waited
 
 
 @pytest.fixture

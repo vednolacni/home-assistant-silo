@@ -14,10 +14,13 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 import logging
 from typing import Any
+import uuid
 
 import aiohttp
+from yarl import URL
 
 from .api import (
+    API_PREFIX,
     SiloApiError,
     SiloAuthError,
     SiloClient,
@@ -25,7 +28,9 @@ from .api import (
     SiloNotFoundError,
     SiloPermissionError,
     SiloRateLimitError,
+    SiloRedirectError,
     SiloResponseError,
+    SiloUnavailableError,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,6 +38,10 @@ _LOGGER = logging.getLogger(__name__)
 SUPPORTED_API_MAJOR = 2
 #: Profiles tried before concluding that a key cannot browse the catalog.
 MAX_PROFILE_PROBES = 4
+#: What the server reports as its version when the build carries none.
+NO_VERSION = "unavailable"
+#: Answers to an empty command that only a key which may send commands gets.
+_COMMAND_ADMITTED = frozenset({400, 404, 409, 422})
 
 
 class Capability(StrEnum):
@@ -81,17 +90,52 @@ async def _attempt(call: Awaitable[Any]) -> Any | None:
 
     A missing permission, an operation this server build does not have and a
     refused request all mean "not available". An invalid credential and a rate
-    limit are raised, because they concern the key as a whole.
+    limit are raised, because they concern the key as a whole, and so is a
+    server failure, because it says nothing about the key.
     """
     try:
         return await call
-    except (SiloAuthError, SiloRateLimitError):
+    except (SiloAuthError, SiloRateLimitError, SiloUnavailableError):
         raise
     except (SiloPermissionError, SiloNotFoundError):
         return None
     except SiloApiError as err:
         _LOGGER.debug("Silo capability probe answered %s", err)
         return None
+
+
+async def _admitted(call: Awaitable[Any]) -> bool:
+    """Whether this key may use an operation, even while the operation fails.
+
+    The server refuses a missing scope or role before the operation runs, so a
+    5xx comes from an operation the key was admitted to. Reads that a hub can
+    do without use this: one broken service must not keep the rest from
+    loading, and its entities recover by themselves once it works again.
+    """
+    try:
+        return await _attempt(call) is not None
+    except SiloUnavailableError as err:
+        _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
+        return True
+
+
+async def _may_control(client: SiloClient) -> bool:
+    """Whether this key may command sessions.
+
+    The command document does not tell, because it also answers a key that may
+    only watch. So an empty command is sent to a session that does not exist.
+    It lacks both members the operation requires, ``command_id`` and
+    ``sequence``, and must never carry them: this way nothing can be dispatched.
+    """
+    try:
+        await client.request("POST", f"/admin/sessions/{uuid.uuid4()}/pause", json={})
+    except (SiloAuthError, SiloRateLimitError, SiloUnavailableError):
+        raise
+    except SiloApiError as err:
+        return err.status in _COMMAND_ADMITTED
+    # The contract has no success for an empty command. A server that gives one
+    # did admit the key.
+    return True
 
 
 def _feature_on(document: Any) -> bool:
@@ -104,36 +148,46 @@ def _feature_on(document: Any) -> bool:
 
 
 def usable_profiles(profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Profiles an API key can act as: a PIN-locked one needs a proof it cannot give."""
-    return [profile for profile in profiles if profile.get("id") and not profile.get("has_pin")]
+    """Profiles an API key can act as: every one the server lists to it.
+
+    An account key acts as any profile of its account and skips a profile's
+    PIN. A key bound to one profile is shown that profile only.
+    """
+    return [profile for profile in profiles if profile.get("id")]
 
 
 def _profile_order(profiles: list[dict[str, Any]], preferred: str | None) -> list[str]:
     """Profiles to try for catalog requests, best first."""
 
-    def rank(profile: dict[str, Any]) -> tuple[bool, bool, bool]:
-        return (
-            str(profile.get("id")) != preferred,
-            bool(profile.get("has_pin")),
-            not profile.get("is_primary"),
-        )
+    def rank(profile: dict[str, Any]) -> tuple[bool, bool]:
+        return (str(profile["id"]) != preferred, not profile.get("is_primary"))
 
-    known = [profile for profile in profiles if profile.get("id")]
-    return [str(profile["id"]) for profile in sorted(known, key=rank)]
+    return [str(profile["id"]) for profile in sorted(usable_profiles(profiles), key=rank)]
 
 
 async def probe_key(client: SiloClient, *, preferred_profile: str | None = None) -> KeyAccess:
-    """Find out what a key can do. Raises on an invalid key or no connection."""
+    """Find out what a key can do.
+
+    Raises when the key is invalid, when the server cannot be reached, and when
+    a read that decides what the integration sets up fails with a server error.
+    """
     access = KeyAccess()
     found = access.capabilities
 
+    # The document also answers a key that may read session summaries only, so
+    # the list itself has to answer. The document comes first: a server without
+    # the feature says so there, while its list fails.
     features = await _attempt(client.sessions_capabilities())
-    if _feature_on(features):
+    if (
+        _feature_on(features)
+        and await _attempt(client.request("GET", "/admin/sessions", params={"limit": 1}))
+        is not None
+    ):
         found.add(Capability.SESSIONS)
         access.session_features = features
 
     commands = await _attempt(client.command_capabilities())
-    if _feature_on(commands):
+    if _feature_on(commands) and await _may_control(client):
         found.add(Capability.CONTROL)
         access.control_actions = tuple(
             action for action in commands.get("actions") or [] if isinstance(action, str)
@@ -142,9 +196,14 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
     # The capability document answers any owner, so only a minted ticket
     # proves that this key may open the socket. An unused ticket just expires.
     if _feature_on(await _attempt(client.events_capabilities())):
-        ticket = await _attempt(client.events_ticket())
-        if isinstance(ticket, dict) and ticket.get("ticket"):
+        try:
+            ticket = await _attempt(client.events_ticket())
+        except SiloUnavailableError:
+            # The key was admitted. The socket loop tries again until it opens.
             found.add(Capability.EVENTS)
+        else:
+            if isinstance(ticket, dict) and ticket.get("ticket"):
+                found.add(Capability.EVENTS)
 
     access.account = await _attempt(client.account()) or {}
     access.profiles = await _attempt(client.profiles()) or []
@@ -166,7 +225,7 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
         (Capability.LIBRARIES, lambda: client.request("GET", "/libraries")),
     )
     for capability, call in optional:
-        if await _attempt(call()) is not None:
+        if await _admitted(call()):
             found.add(capability)
 
     if _feature_on(await _attempt(client.scan_capabilities())):
@@ -194,14 +253,23 @@ class SiloHub:
 
     @property
     def url(self) -> str:
-        """Base URL of the server."""
+        """Address the server answers on, which may differ from the one entered."""
         return self._clients[0].url
 
     @property
     def server_version(self) -> str | None:
         """Server build identifier."""
         version = self.info.get("server_version")
-        return str(version) if version else None
+        return str(version) if version and version != NO_VERSION else None
+
+    async def refresh_info(self) -> bool:
+        """Read the server document again. True when the server's version changed."""
+        info = await self.any_client.system_info()
+        if "api_major" not in info:
+            raise SiloResponseError("GET /system/info did not answer like a Silo server")
+        before = self.server_version
+        self.info = info
+        return self.server_version != before
 
     @property
     def capabilities(self) -> frozenset[Capability]:
@@ -285,6 +353,46 @@ class SiloHub:
         }
 
 
+def _adoptable(url: str, location: str | None) -> str | None:
+    """Base address to go on with after ``/system/info`` was redirected.
+
+    Only the step a reverse proxy makes from http to https is taken: same host,
+    same path. Anything else could lead a key to a server the user did not name.
+    """
+    if not location:
+        return None
+    base = URL(url)
+    try:
+        target = URL(location)
+        origin = target.origin()
+    except ValueError:
+        return None
+    if (
+        target.scheme != "https"
+        or target.host != base.host
+        or target.raw_path != f"{base.raw_path.rstrip('/')}{API_PREFIX}/system/info"
+        or target.raw_query_string
+    ):
+        return None
+    return f"{origin}{base.raw_path.rstrip('/')}"
+
+
+async def _server_info(client: SiloClient) -> dict[str, Any]:
+    """Read the server document, or say that this is no supported server."""
+    try:
+        info = await client.system_info()
+    except (SiloRateLimitError, SiloUnavailableError):
+        # A server that is starting or overloaded is still a Silo server.
+        raise
+    except (SiloApiError, SiloResponseError) as err:
+        raise SiloUnsupportedError(
+            f"The address did not answer like a Silo server ({err})"
+        ) from err
+    if info.get("api_major") != SUPPORTED_API_MAJOR:
+        raise SiloUnsupportedError(f"Unsupported Silo API version: {info.get('api_major')!r}")
+    return info
+
+
 async def build_hub(
     session: aiohttp.ClientSession,
     url: str,
@@ -294,22 +402,32 @@ async def build_hub(
     preferred_profile: str | None = None,
     user_agent: str = "SiloHA",
 ) -> SiloHub:
-    """Check the server, probe every key and return a ready hub."""
+    """Check the server, probe every key and return a ready hub.
+
+    The server document is read without a key, so a redirect shows before any
+    key is sent. One from http to https on the same host is adopted, and the
+    keys go to the new address only.
+    """
     keys = [key.strip() for key in api_keys if key and key.strip()]
     if not keys:
         raise SiloAuthError(401, code="unauthorized", detail="No API key configured")
-    clients = [
-        SiloClient(session, url, key, verify_ssl=verify_ssl, user_agent=user_agent)
-        for key in dict.fromkeys(keys)
-    ]
+
+    def connect(address: str) -> list[SiloClient]:
+        return [
+            SiloClient(session, address, key, verify_ssl=verify_ssl, user_agent=user_agent)
+            for key in dict.fromkeys(keys)
+        ]
+
+    clients = connect(url)
     try:
-        info = await clients[0].system_info()
-    except (SiloApiError, SiloResponseError) as err:
-        raise SiloUnsupportedError(
-            f"The address did not answer like a Silo server ({err})"
-        ) from err
-    if info.get("api_major") != SUPPORTED_API_MAJOR:
-        raise SiloUnsupportedError(f"Unsupported Silo API version: {info.get('api_major')!r}")
+        info = await _server_info(clients[0])
+    except SiloRedirectError as err:
+        adopted = _adoptable(clients[0].url, err.location)
+        if adopted is None:
+            raise
+        _LOGGER.debug("Silo answers on %s; using that address", adopted)
+        clients = connect(adopted)
+        info = await _server_info(clients[0])
     identity = await _attempt(clients[0].server_identity()) or {}
     server_id = identity.get("server_id")
     access = [await probe_key(client, preferred_profile=preferred_profile) for client in clients]

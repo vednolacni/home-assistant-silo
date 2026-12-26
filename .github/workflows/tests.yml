@@ -36,9 +36,10 @@ jobs:
         run: ruff format --check .
 
   core:
-    # The API client, the models, the hub and the events socket do not need
-    # Home Assistant, so they are tested without it. This is also the suite
-    # that runs on a developer's machine.
+    # The API client, the models, the hub, the events socket and the modules
+    # that decide what a change means do not need Home Assistant, so they are
+    # tested without it. This is also the suite that runs on a developer's
+    # machine.
     name: Core tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     permissions:

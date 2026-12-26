@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import time
+from typing import Final
 
 from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant, callback
@@ -11,7 +13,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
-from .api import SiloAuthError, SiloClient, SiloError
+from .api import SiloAuthError, SiloClient, SiloError, SiloNotFoundError, SiloRedirectError
 from .const import (
     CONF_CREATED_KEY_ID,
     CONF_SECONDARY_API_KEY,
@@ -27,8 +29,8 @@ from .coordinator import (
     SiloServerCoordinator,
     SiloSessionsCoordinator,
 )
-from .entity import server_device_info
-from .hub import Capability, build_hub
+from .entity import async_ensure_server_device
+from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub
 from .realtime import RealtimeStop, SiloRealtime
 from .services import async_setup_services
 
@@ -39,8 +41,14 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.EVENT,
     Platform.MEDIA_PLAYER,
+    Platform.NOTIFY,
     Platform.SENSOR,
 ]
+
+#: Shortest time in seconds between two reloads after a change of access. A
+#: server that keeps refusing a key would otherwise reload its entry in a loop.
+ACCESS_RELOAD_INTERVAL: Final = 300.0
+_DATA_ACCESS_RELOADS: Final = "access_reloads"
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -51,27 +59,73 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bool:
-    """Set up one Silo server."""
+async def _async_connect(hass: HomeAssistant, entry: SilohaConfigEntry) -> SiloHub:
+    """Check the server and what the keys can do, or say why setup has to wait."""
     verify_ssl = entry.data.get(CONF_VERIFY_SSL, True)
-    session = async_get_clientsession(hass, verify_ssl=verify_ssl)
+    url = entry.data[CONF_URL]
     try:
         hub = await build_hub(
-            session,
-            entry.data[CONF_URL],
+            async_get_clientsession(hass, verify_ssl=verify_ssl),
+            url,
             [entry.data[CONF_API_KEY], entry.data.get(CONF_SECONDARY_API_KEY)],
             verify_ssl=verify_ssl,
             preferred_profile=entry.options.get(OPT_PROFILE_ID),
             user_agent=USER_AGENT,
         )
     except SiloAuthError as err:
-        raise ConfigEntryAuthFailed(str(err)) from err
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN,
+            translation_key="setup_invalid_auth",
+            translation_placeholders={"error": str(err)},
+        ) from err
     except (SiloError, ValueError) as err:
-        raise ConfigEntryNotReady(str(err)) from err
+        if isinstance(err, SiloRedirectError):
+            key = "setup_redirected"
+        elif isinstance(err, SiloUnsupportedError):
+            key = "setup_not_silo"
+        elif isinstance(err, SiloError):
+            key = "setup_cannot_connect"
+        else:
+            key = "setup_invalid_url"
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders={"url": url, "error": str(err)},
+        ) from err
     if not (hub.has(Capability.SESSIONS) or hub.has(Capability.CATALOG)):
         raise ConfigEntryAuthFailed(
-            "The API key grants neither session monitoring nor catalog access"
+            translation_domain=DOMAIN, translation_key="setup_insufficient_permissions"
         )
+    if hub.url != url:
+        # The server moved to https. Going there at once from now on spares the
+        # detour, and removing the entry reaches the server, too.
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_URL: hub.url})
+    return hub
+
+
+@callback
+def _async_reload_for_access(hass: HomeAssistant, entry: SilohaConfigEntry) -> None:
+    """Probe the keys again after the server changed what they may do."""
+    reloads: dict[str, float] = hass.data.setdefault(DOMAIN, {}).setdefault(
+        _DATA_ACCESS_RELOADS, {}
+    )
+    now = time.monotonic()
+    last = reloads.get(entry.entry_id)
+    if last is not None and now - last < ACCESS_RELOAD_INTERVAL:
+        _LOGGER.warning(
+            "Silo changed the access of an API key of %s again, shortly after the last "
+            "reload. Reload the integration if something is missing",
+            entry.title,
+        )
+        return
+    reloads[entry.entry_id] = now
+    _LOGGER.info("Silo changed the access of an API key; reloading %s", entry.title)
+    hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bool:
+    """Set up one Silo server."""
+    hub = await _async_connect(hass, entry)
 
     events = SilohaEventBus(hass, entry.entry_id)
     sessions = SiloSessionsCoordinator(hass, entry, hub, events)
@@ -100,11 +154,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bo
             if reason is RealtimeStop.CREDENTIAL:
                 entry.async_start_reauth(hass)
                 return
+            if reason is RealtimeStop.FORBIDDEN:
+                _async_reload_for_access(hass, entry)
+                return
             _LOGGER.warning(
                 "Silo does not give this API key live updates, so %s keeps polling. "
                 "Live updates need a key with the admin:monitor:read scope",
                 entry.title,
             )
+
+        @callback
+        def access_changed() -> None:
+            _async_reload_for_access(hass, entry)
 
         runtime.realtime = SiloRealtime(
             hub.client(Capability.EVENTS),
@@ -112,15 +173,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bo
             on_frame=runtime.async_handle_frame,
             on_state=runtime.async_handle_realtime_state,
             on_stopped=realtime_stopped,
+            on_access_changed=access_changed,
         )
         entry.async_create_background_task(
             hass, runtime.realtime.run(), name=f"{DOMAIN} events socket"
         )
 
     # Playback devices hang below the server device, so it has to exist first.
-    dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **server_device_info(entry)
-    )
+    async_ensure_server_device(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -132,6 +192,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> b
 
 async def async_remove_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> None:
     """Delete the monitoring key the integration created on the server, if any."""
+    hass.data.get(DOMAIN, {}).get(_DATA_ACCESS_RELOADS, {}).pop(entry.entry_id, None)
     key_id = entry.data.get(CONF_CREATED_KEY_ID)
     if not key_id:
         return
@@ -146,6 +207,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> N
             user_agent=USER_AGENT,
         )
         await client.delete_admin_api_key(key_id)
+    except SiloNotFoundError:
+        # Somebody deleted it already, which is what was wanted.
+        _LOGGER.debug("The API key that SiloHA created on %s is gone already", entry.title)
     except (SiloError, ValueError) as err:
         _LOGGER.warning(
             "The API key that SiloHA created on %s could not be deleted (%s). "

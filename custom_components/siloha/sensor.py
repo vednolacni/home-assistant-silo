@@ -183,7 +183,7 @@ def _session_attributes(runtime: SilohaRuntime) -> dict[str, Any]:
                 user=session.username,
                 profile=session.profile_name,
                 device=(
-                    runtime.server.device_name(session.device_id)
+                    runtime.server.device_name(session.device_id, session.user_id)
                     or session.client_label
                     or session.client_name
                 ),
@@ -272,7 +272,11 @@ def _memory_attributes(runtime: SilohaRuntime) -> dict[str, Any]:
 
 
 def _disks(runtime: SilohaRuntime) -> list[dict[str, Any]]:
-    """Mounts the host sample measured, in the server's order, with their usage."""
+    """Mounts the host sample measured, in the server's order, with their usage.
+
+    A mount is named by its role. Its path says how the host is laid out, which
+    is nobody's business in a state that is recorded and shown.
+    """
     disks = _host_sample(runtime).get("disks")
     rows: list[dict[str, Any]] = []
     for disk in disks if isinstance(disks, list) else []:
@@ -286,7 +290,6 @@ def _disks(runtime: SilohaRuntime) -> list[dict[str, Any]]:
         rows.append(
             _present(
                 role=_text(disk.get("role")),
-                path=_text(disk.get("path")),
                 used_gib=round(used, 1),
                 total_gib=round(total, 1),
                 usage_percent=usage,
@@ -307,7 +310,26 @@ def _disk_attributes(runtime: SilohaRuntime) -> dict[str, Any]:
     if not disks:
         return {}
     fullest = max(disks, key=lambda disk: disk["usage_percent"])
-    return _present(role=fullest.get("role"), path=fullest.get("path"), disks=disks)
+    return _present(role=fullest.get("role"), disks=disks)
+
+
+def _takes_requests(runtime: SilohaRuntime) -> bool:
+    """Whether media requests can be read and are switched on.
+
+    The server answers with its counters while the switch is off as well.
+    """
+    enabled = _dig(_document(runtime, "requests"), "requests_enabled")
+    return runtime.hub.has(Capability.REQUESTS) and enabled is not False
+
+
+def _counts_users(runtime: SilohaRuntime) -> bool:
+    return runtime.hub.has(Capability.STATS) or runtime.hub.has(Capability.DIRECTORY)
+
+
+def _users(runtime: SilohaRuntime) -> int | None:
+    """Accounts of the server; the directory counts them without the dashboard."""
+    total = _integer(_dig(_document(runtime, "stats"), "total_users"))
+    return total if total is not None else runtime.server.user_count
 
 
 # ------------------------------------------------------------------- library
@@ -376,6 +398,7 @@ SENSORS: tuple[SilohaSensorEntityDescription, ...] = (
         attributes_fn=_session_attributes,
         state_class=SensorStateClass.MEASUREMENT,
     ),
+    # Every stream the server converts, be it only the audio of a direct stream.
     SilohaSensorEntityDescription(
         key="transcoding_streams",
         source="sessions",
@@ -496,7 +519,7 @@ SENSORS: tuple[SilohaSensorEntityDescription, ...] = (
         key="pending_requests",
         source="server",
         document="requests",
-        exists_fn=_has(Capability.REQUESTS),
+        exists_fn=_takes_requests,
         value_fn=_counter("requests", "needs_approval"),
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
@@ -505,7 +528,7 @@ SENSORS: tuple[SilohaSensorEntityDescription, ...] = (
         key="requests_in_progress",
         source="server",
         document="requests",
-        exists_fn=_has(Capability.REQUESTS),
+        exists_fn=_takes_requests,
         value_fn=_counter("requests", "in_progress"),
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
@@ -514,7 +537,7 @@ SENSORS: tuple[SilohaSensorEntityDescription, ...] = (
         key="failed_requests",
         source="server",
         document="requests",
-        exists_fn=_has(Capability.REQUESTS),
+        exists_fn=_takes_requests,
         value_fn=_counter("requests", "failed"),
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
@@ -535,9 +558,8 @@ SENSORS: tuple[SilohaSensorEntityDescription, ...] = (
     SilohaSensorEntityDescription(
         key="users",
         source="server",
-        document="stats",
-        exists_fn=_has(Capability.STATS),
-        value_fn=_counter("stats", "total_users"),
+        exists_fn=_counts_users,
+        value_fn=_users,
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
     ),

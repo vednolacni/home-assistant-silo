@@ -88,6 +88,7 @@ class SiloSession:
     play_method: str | None
     video_decision: str | None
     audio_decision: str | None
+    transcode_audio: bool
     stream_location: str | None
     stream_bitrate_kbps: int | None
     source_video_codec: str | None
@@ -142,6 +143,7 @@ class SiloSession:
             play_method=_text(data, "effective_play_method") or _text(data, "play_method"),
             video_decision=_text(data, "video_decision"),
             audio_decision=_text(data, "audio_decision"),
+            transcode_audio=bool(data.get("transcode_audio")),
             stream_location=_text(data, "stream_location"),
             stream_bitrate_kbps=_int(data, "stream_bitrate_kbps"),
             source_video_codec=_text(data, "source_video_codec"),
@@ -166,7 +168,9 @@ class SiloSession:
     @property
     def is_transcoding(self) -> bool:
         """Whether the server converts video or audio for this session."""
-        return "transcode" in (self.play_method or "").lower()
+        method = (self.play_method or "").lower()
+        # A direct stream copies the video but converts the audio.
+        return method in ("transcode", "direct_stream") or self.transcode_audio
 
     @property
     def is_remote(self) -> bool:
@@ -209,6 +213,8 @@ class SiloProfile:
     is_primary: bool = False
     is_child: bool = False
     avatar_url: str | None = None
+    #: False when the login account it belongs to is disabled.
+    enabled: bool = True
 
     @property
     def key(self) -> tuple[str, str]:
@@ -217,7 +223,12 @@ class SiloProfile:
 
     @classmethod
     def from_api(
-        cls, data: Mapping[str, Any], *, user_id: str, username: str | None
+        cls,
+        data: Mapping[str, Any],
+        *,
+        user_id: str,
+        username: str | None,
+        enabled: bool = True,
     ) -> SiloProfile:
         """Build a profile from an administrator or account profile row."""
         profile_id = str(data.get("id") or data.get("profile_id") or "")
@@ -229,6 +240,7 @@ class SiloProfile:
             is_primary=bool(data.get("is_primary")),
             is_child=bool(data.get("is_child")),
             avatar_url=_text(data, "avatar_url"),
+            enabled=enabled,
         )
 
 

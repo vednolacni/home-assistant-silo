@@ -47,6 +47,7 @@ import inspect
 import itertools
 import json
 import secrets
+import time
 from typing import Any, Final, Self
 from urllib.parse import quote, unquote
 import uuid
@@ -146,6 +147,83 @@ _CATALOG_QUERY: Final = (
     "query_limit",
     "seek",
     *_IMAGE_QUERY,
+)
+#: Members of an item the administrator listing repeats when the item has them.
+_LISTING_MEMBERS: Final = (
+    "air_date",
+    "content_rating",
+    "episode_number",
+    "first_air_date",
+    "genres",
+    "imdb_id",
+    "last_air_date",
+    "poster_url",
+    "release_date",
+    "season_number",
+    "series_id",
+    "series_title",
+    "status",
+    "tmdb_id",
+    "tvdb_id",
+    "year",
+)
+#: Members a history entry takes over from the row of the session it records.
+_HISTORY_MEMBERS: Final = (
+    "session_id",
+    "user_id",
+    "username",
+    "profile_id",
+    "media_file_id",
+    "media_type",
+    "media_title",
+    "play_method",
+    "started_at",
+)
+#: Members of a history entry that are null unless a test gives them.
+_HISTORY_NULLS: Final = (
+    "audio_decision",
+    "client_ip",
+    "client_name",
+    "client_version",
+    "compat_origin",
+    "device_id",
+    "device_platform",
+    "episode_number",
+    "library_id",
+    "library_name",
+    "measured_since",
+    "measured_until",
+    "output_container",
+    "output_protocol",
+    "paused_seconds",
+    "played_seconds",
+    "reporting_node",
+    "routing_egress",
+    "routing_egress_node_id",
+    "routing_egress_node_name",
+    "routing_execution",
+    "routing_execution_node_id",
+    "routing_execution_node_name",
+    "season_number",
+    "source_audio_channels",
+    "source_audio_codec",
+    "source_bitrate_kbps",
+    "source_container",
+    "source_hdr",
+    "source_resolution",
+    "source_video_codec",
+    "source_video_range_type",
+    "start_position_seconds",
+    "stream_location",
+    "subtitle",
+    "target_audio_channels",
+    "target_audio_codec",
+    "target_bitrate_kbps",
+    "target_resolution",
+    "target_video_codec",
+    "tone_map_mode",
+    "transcode_hw_accel",
+    "video_decision",
 )
 #: Catalog sort fields, with the item member each one orders by.
 _SORT_FIELDS: Final = {
@@ -675,6 +753,35 @@ class FakeSilo:
     one profile, and no keys. The collections below are public: read and
     change them, or use the ``add_*`` methods, which fill in the members the
     contract requires.
+
+    Switches, all of them off in a new fake:
+
+    ``key_budget``
+        Requests one key may send in a burst; ``None`` counts nothing. Each key
+        has its own bucket, refilled with ``key_rate`` requests a second (20,
+        the server's default for both). A request over the budget gets 429 with
+        ``Retry-After`` before anything else is checked but the key itself.
+        ``clock`` is the bucket's time source, for tests that do not sleep.
+    ``redirect_to``
+        A base URL. Every request is then answered with ``redirect_status``
+        (308) and the same path and query below that URL, whoever sends it.
+    ``keys_skip_pin``
+        On, as in the contract. False asks for a proof of PIN-locked profiles.
+    ``playback_control``
+        On. False makes every well-formed session command answer 503.
+    ``max_page_size``
+        Rows per page at most, whatever ``limit`` says.
+    ``subscribe_frame_required``, ``hello_lists_channels``, ``socket_protocol``
+        How the events socket greets.
+
+    Per route, ``fail()``, ``rate_limit()``, ``respond()``, ``stall()`` and
+    ``drop()`` make matching requests misbehave, always or a number of times.
+
+    What a key may do is not a switch: ``add_key(scopes=...)`` makes a scoped
+    key, and a route its scopes do not admit answers 403 before the query or
+    the body is looked at. ``admin:monitor:read`` alone reads the sessions but
+    is refused every command; ``admin:sessions:summary:read`` alone reads the
+    session capability document but not ``GET /admin/sessions``.
     """
 
     def __init__(self, *, base_path: str = "", server_version: str = "1.0.0-fake") -> None:
@@ -688,7 +795,7 @@ class FakeSilo:
         self._tickets: dict[str, _Grant] = {}
         self._ledgers: dict[str, _Ledger] = {}
         self._terminated: set[str] = set()
-        self._item_library: dict[str, str] = {}
+        self._buckets: dict[str, tuple[float, float]] = {}
         self._artwork: dict[str, tuple[bytes, str | None, str]] = {}
 
         #: Every request received, oldest first.
@@ -832,6 +939,11 @@ class FakeSilo:
         self.libraries: list[dict[str, Any]] = []
         #: Catalog items by content id, shaped like ``GET /catalog`` items.
         self.items: dict[str, dict[str, Any]] = {}
+        #: Ids of the libraries that hold each item, by content id. An item
+        #: that no enabled library holds is missing from the administrator listing.
+        self.item_libraries: dict[str, set[str]] = {}
+        #: ``GET /admin/playback-history/{session_id}`` entries by session id.
+        self.history: dict[str, dict[str, Any]] = {}
         #: ``GET /home/sections`` rows.
         self.home: list[dict[str, Any]] = []
         #: Library jobs by id.
@@ -854,6 +966,15 @@ class FakeSilo:
         #: Serve at most this many rows per page, whatever ``limit`` asks for,
         #: so paging can be tested with a handful of rows.
         self.max_page_size: int | None = None
+        #: Requests a key may send at once, ``None`` for no limit.
+        self.key_budget: int | None = None
+        #: Requests a second that flow back into a key's budget.
+        self.key_rate: float = 20.0
+        #: Seconds on the clock the budget is measured with.
+        self.clock: Callable[[], float] = time.monotonic
+        #: Base URL every request is redirected to, ``None`` to serve it here.
+        self.redirect_to: str | None = None
+        self.redirect_status = 308
 
         #: Events sockets the fake accepted and greeted, oldest first.
         self.sockets: list[FakeSocket] = []
@@ -1154,8 +1275,51 @@ class FakeSilo:
         return session
 
     def end_session(self, session_id: str) -> dict[str, Any] | None:
-        """Remove a session as if its player stopped. Returns the row."""
+        """Remove a session as if its player stopped. Returns the row.
+
+        No history entry appears by itself: ``add_history()`` writes it, so a
+        test decides whether and when the server knows how the session ended.
+        """
         return self.sessions.pop(session_id, None)
+
+    def add_history(
+        self, session: Mapping[str, Any] | str, *, end_reason: str | None = "stopped", **fields: Any
+    ) -> dict[str, Any]:
+        """Record how a playback ended and return the entry.
+
+        ``session`` is the session's row, or only its id. ``end_reason`` is one
+        of ``stopped``, ``terminated``, ``expired``, ``aborted`` and
+        ``replaced``, or ``None`` where the server does not know.
+        """
+        row: Mapping[str, Any] = {"session_id": session} if isinstance(session, str) else session
+        entry: dict[str, Any] = {
+            "user_id": self.owner["id"],
+            "username": self.owner["username"],
+            "profile_id": "",
+            "profile_name": row.get("profile_name") or "",
+            "media_file_id": "70000",
+            "media_item_id": row.get("media_item_id") or "",
+            "media_type": "movie",
+            "media_title": "Granite Tide",
+            "series_title": row.get("series_title") or "",
+            "play_method": "direct",
+            "started_at": timestamp(),
+            **{name: row[name] for name in _HISTORY_MEMBERS if name in row},
+            **dict.fromkeys(_HISTORY_NULLS),
+            "adaptation_reasons": [],
+            "completed": False,
+            "duration_seconds": row.get("file_duration"),
+            "end_position_seconds": row.get("position_seconds", 0.0),
+            "end_reason": end_reason,
+            "ended_at": timestamp(),
+            "is_jellyfin_client": False,
+            "lifecycle_seq": next(self._ids),
+            "measured": False,
+            "route_facts_recorded": False,
+        }
+        entry.update(fields)
+        self.history[entry["session_id"]] = entry
+        return entry
 
     def add_library(
         self,
@@ -1202,7 +1366,10 @@ class FakeSilo:
         content_id: str | None = None,
         **fields: Any,
     ) -> dict[str, Any]:
-        """Add a catalog item. Items added later have a later ``added_at``."""
+        """Add a catalog item. Items added later have a later ``added_at``.
+
+        ``library`` puts it into one library; ``put_in_library()`` adds more.
+        """
         number = next(self._ids)
         added = datetime(2026, 11, 1, 12, tzinfo=UTC) + timedelta(minutes=number)
         item: dict[str, Any] = {
@@ -1217,9 +1384,24 @@ class FakeSilo:
         item.update(fields)
         self.items[item["content_id"]] = item
         if library is not None:
-            library_id = library if isinstance(library, str) else library["id"]
-            self._item_library[item["content_id"]] = library_id
+            self.put_in_library(item, library)
         return item
+
+    def put_in_library(
+        self, item: Mapping[str, Any] | str, library: Mapping[str, Any] | str
+    ) -> None:
+        """Let a library hold an item, beside those that hold it already."""
+        content_id = item if isinstance(item, str) else item["content_id"]
+        library_id = library if isinstance(library, str) else library["id"]
+        self.item_libraries.setdefault(content_id, set()).add(library_id)
+
+    def take_from_library(
+        self, item: Mapping[str, Any] | str, library: Mapping[str, Any] | str
+    ) -> None:
+        """Let a library lose an item. Others may still hold it."""
+        content_id = item if isinstance(item, str) else item["content_id"]
+        library_id = library if isinstance(library, str) else library["id"]
+        self.item_libraries.get(content_id, set()).discard(library_id)
 
     def add_home_section(
         self,
@@ -1518,6 +1700,9 @@ class FakeSilo:
     async def _serve(
         self, request: web.Request, record: RecordedRequest
     ) -> web.StreamResponse | None:
+        if self.redirect_to is not None:
+            target = f"{self.redirect_to}{request.raw_path.removeprefix(self.base_path)}"
+            return web.Response(status=self.redirect_status, headers={"Location": target})
         early = self._fault_for(record, after=False)
         if early is not None:
             answer = await self._apply_fault(early, request)
@@ -1553,6 +1738,8 @@ class FakeSilo:
         if fault.kind == "respond" and fault.answer is not None:
             return fault.answer()
         if fault.kind == "stall":
+            # A test may be waiting for the request to arrive.
+            self._pulse()
             await self._released.wait()
             return None
         if request.transport is not None:
@@ -1629,6 +1816,7 @@ class FakeSilo:
         if key is None or user is None or not user["enabled"]:
             raise _Problem(401, "unauthorized", "The credential is missing or not valid.")
         call.key, call.user = key, user
+        self._spend(key)
         if key.scopes and (
             not operation.scopes.intersection(key.scopes) or not _plain_path(call.record.raw_path)
         ):
@@ -1656,6 +1844,20 @@ class FakeSilo:
                 403, "profile_verification_required", "The profile is locked with a PIN."
             )
         call.profile = profile
+
+    def _spend(self, key: FakeKey) -> None:
+        """Take one request out of a key's budget, or refuse it."""
+        if self.key_budget is None:
+            return
+        now = self.clock()
+        tokens, then = self._buckets.get(key.key_id, (float(self.key_budget), now))
+        tokens = min(float(self.key_budget), tokens + (now - then) * self.key_rate)
+        if tokens < 1:
+            self._buckets[key.key_id] = (tokens, now)
+            # Whole seconds and one more, so a client that waits never comes early.
+            wait = int((1 - tokens) / self.key_rate) + 1
+            raise _Problem(429, headers={"Retry-After": str(wait)})
+        self._buckets[key.key_id] = (tokens - 1, now)
 
     def _page(self, call: _Call, rows: list[Any]) -> dict[str, Any]:
         """Cut one page out of a collection."""
@@ -1933,6 +2135,13 @@ class FakeSilo:
             "command_id": str(uuid.uuid4()),
         }
 
+    @_operation("GET", "/admin/playback-history/{session_id}", access="admin", scopes=(MONITOR,))
+    def _get_history_entry(self, call: _Call) -> Any:
+        entry = self.history.get(call.params["session_id"])
+        if entry is None:
+            raise _Problem(404, "not_found", "No such history entry.")
+        return entry
+
     # ---------------------------------------------------------------- events
 
     @_operation(
@@ -2073,6 +2282,59 @@ class FakeSilo:
         call.flag("refresh")
         return {**self.stats, "active_streams": len(self.sessions)}
 
+    @_operation(
+        "GET",
+        "/admin/catalog/items",
+        access="admin",
+        scopes=(MONITOR, "admin:catalog:paths"),
+        query=(
+            "limit",
+            "cursor",
+            "library_id",
+            "type",
+            "added_after",
+            "content_ids",
+            "include_people",
+            "include_file_paths",
+        ),
+    )
+    def _list_admin_items(self, call: _Call) -> Any:
+        query = call.request.query
+        for name in ("added_after", "include_people"):
+            if name in query:
+                raise NotImplementedError(f"the fake does not implement {name}")
+        if call.flag("include_file_paths"):
+            if call.scoped and "admin:catalog:paths" not in call.key.scopes:
+                raise _forbidden("The key may not read file paths.")
+            raise NotImplementedError("the fake does not implement include_file_paths")
+        wanted = query.getall("content_ids", [])
+        if len(wanted) > 200:
+            raise _invalid("query.content_ids", "too_many", "expected at most 200 ids")
+        enabled = {library["id"] for library in self.libraries if library["enabled"]}
+        rows = []
+        for content_id, item in sorted(self.items.items()):
+            held_by = enabled & self.item_libraries.get(content_id, set())
+            if (
+                not held_by
+                or item["type"] not in ("movie", "series", "episode")
+                or (wanted and content_id not in wanted)
+                or (query.get("type") and item["type"] != query["type"])
+                or (query.get("library_id") and query["library_id"] not in held_by)
+            ):
+                continue
+            rows.append(
+                {
+                    "content_id": content_id,
+                    "title": item["title"],
+                    "type": item["type"],
+                    "added_at": item["added_at"],
+                    "library_ids": sorted(held_by),
+                    "versions": [],
+                    **{name: item[name] for name in _LISTING_MEMBERS if item.get(name)},
+                }
+            )
+        return self._page(call, rows)
+
     # ------------------------------------------------------------- libraries
 
     @_operation("GET", "/libraries", access="admin")
@@ -2187,7 +2449,11 @@ class FakeSilo:
             rows = [row for row in rows if row["type"] == kind]
         library_id = query.get("library_id")
         if library_id:
-            rows = [row for row in rows if self._item_library.get(row["content_id"]) == library_id]
+            rows = [
+                row
+                for row in rows
+                if library_id in self.item_libraries.get(row["content_id"], set())
+            ]
         text = (query.get("q") or "").strip().casefold()
         if text:
             rows = [row for row in rows if text in row["title"].casefold()]

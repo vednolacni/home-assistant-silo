@@ -64,6 +64,9 @@ TO_REDACT_SERVER = {
     "profile_id",
     "profile_name",
     "request_origin",
+    # Free text of the server, which may quote a setting.
+    "restart_required_reason",
+    "restart_required_reasons",
     "serial",
     "title",
     "url",
@@ -150,7 +153,8 @@ def _runtime(runtime: SilohaRuntime) -> dict[str, Any]:
         "coordinators": coordinators,
         "counts": {
             "profiles": len(server.profiles),
-            "devices": len(server.devices),
+            # An account's use of a device has a row of its own.
+            "devices": len({device_id for _, device_id in server.devices}),
             "libraries": len(libraries),
             "sessions": len(sessions),
         },
