@@ -29,6 +29,7 @@ from .coordinator import (
     SiloServerCoordinator,
     SiloSessionsCoordinator,
 )
+from .dashboard import async_register_cards
 from .entity import async_ensure_server_device
 from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub
 from .realtime import RealtimeStop, SiloRealtime
@@ -54,8 +55,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the integration's actions."""
+    """Register the integration's actions and serve its dashboard cards."""
     async_setup_services(hass)
+    await async_register_cards(hass)
     return True
 
 

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SiloHA cards: demo</title>
+    <link rel="stylesheet" href="demo.css" />
+  </head>
+  <body>
+    <!--
+      A stand-in for a Home Assistant dashboard. It is not part of the
+      integration. From the root of the repository:
+        python -m http.server 8765
+      then open http://127.0.0.1:8765/dev/cards/
+      Add ?only=<id of a section> to see one section alone.
+    -->
+    <header>
+      <h1>SiloHA cards</h1>
+      <nav id="contents"></nav>
+    </header>
+    <main id="stages"></main>
+    <aside id="log" aria-label="Actions the cards called"><h2>Actions</h2><ol></ol></aside>
+    <script type="module" src="demo.js"></script>
+  </body>
+</html>

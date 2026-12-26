@@ -1,0 +1,400 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { translator } from "../../custom_components/siloha/frontend/i18n.js";
+import {
+  activePlayers,
+  ClockOffset,
+  deviceLabel,
+  FEATURE,
+  findPlayers,
+  formatClock,
+  formatDuration,
+  isOn,
+  isSilohaPlayer,
+  messageOutcome,
+  nowConfig,
+  personLabel,
+  playback,
+  suggestPlayer,
+  technicalBadges,
+  titleLines,
+  transportControls,
+  volumeControls,
+  whoConfig,
+} from "../../custom_components/siloha/frontend/shared.js";
+
+const NOW = Date.parse("2026-12-26T20:00:00Z");
+const ago = (seconds) => new Date(NOW - seconds * 1000).toISOString();
+const plain = (text) => text.replace(/[\u00a0\u202f]/g, " ");
+
+function player(state, attributes = {}, entityId = "media_player.siloha_test") {
+  return { entity_id: entityId, state, attributes };
+}
+
+/* ---------- Position ---------- */
+
+function timed(state, position, duration, measuredAgo) {
+  return player(state, {
+    media_position: position,
+    media_duration: duration,
+    media_position_updated_at: ago(measuredAgo),
+  });
+}
+
+test("the position runs on while playing", () => {
+  assert.deepEqual(playback(timed("playing", 100, 1000, 50), NOW), {
+    position: 150,
+    duration: 1000,
+    remaining: 850,
+    fraction: 0.15,
+  });
+});
+
+test("the position stands still while paused", () => {
+  assert.equal(playback(timed("paused", 100, 1000, 500), NOW).position, 100);
+});
+
+test("the position stops at the end", () => {
+  const times = playback(timed("playing", 900, 1000, 500), NOW);
+  assert.equal(times.position, 1000);
+  assert.equal(times.remaining, 0);
+  assert.equal(times.fraction, 1);
+});
+
+test("missing values", () => {
+  assert.equal(playback(undefined, NOW), null);
+  assert.equal(playback(player("playing", { media_duration: 1000 }), NOW), null);
+  assert.equal(playback(player("playing", { media_position: null }), NOW), null);
+  assert.deepEqual(playback(player("playing", { media_position: 0 }), NOW), {
+    position: 0,
+    duration: null,
+    remaining: null,
+    fraction: null,
+  });
+  assert.equal(
+    playback(player("playing", { media_position: 7, media_duration: 0 }), NOW).duration,
+    null,
+  );
+  // Without a time of measurement the position is all there is.
+  assert.equal(playback(player("playing", { media_position: 7, media_duration: 9 }), NOW).position, 7);
+});
+
+test("a time of measurement in the future does not turn the position back", () => {
+  assert.equal(playback(timed("playing", 100, 1000, -30), NOW).position, 100);
+});
+
+/* ---------- Two clocks ---------- */
+
+test("a browser that runs ahead is corrected by a state that just arrived", () => {
+  const clock = new ClockOffset();
+  const browser = NOW + 600_000;
+  assert.equal(clock.offset, 0);
+  clock.observe(ago(0), browser, true);
+  assert.equal(clock.offset, 600_000);
+  assert.equal(playback(timed("playing", 100, 1000, 10), browser - clock.offset).position, 110);
+});
+
+test("a browser that runs behind is corrected by any state", () => {
+  const clock = new ClockOffset();
+  const browser = NOW - 600_000;
+  clock.observe(ago(5), browser, false);
+  assert.equal(clock.offset, -595_000);
+  clock.observe(ago(0), browser, true);
+  assert.equal(clock.offset, -600_000);
+});
+
+test("an old state does not prove that the clock is wrong", () => {
+  const clock = new ClockOffset();
+  clock.observe(ago(3600), NOW, false);
+  assert.equal(clock.offset, 0);
+});
+
+test("a late state does not spoil a good measurement", () => {
+  const clock = new ClockOffset();
+  clock.observe(ago(0), NOW + 100, true);
+  clock.observe(ago(900), NOW, true);
+  assert.equal(clock.offset, 0);
+});
+
+test("a clock that was set right is noticed", () => {
+  const clock = new ClockOffset();
+  clock.observe(ago(0), NOW - 600_000, true);
+  for (let i = 0; i < 8; i += 1) clock.observe(ago(0), NOW, true);
+  assert.equal(clock.offset, 0);
+});
+
+test("a broken time is ignored", () => {
+  const clock = new ClockOffset();
+  clock.observe(undefined, NOW, true);
+  assert.equal(clock.offset, 0);
+});
+
+/* ---------- Formats ---------- */
+
+test("clock format", () => {
+  assert.equal(formatClock(0, "en"), "0:00");
+  assert.equal(formatClock(67.9, "en"), "1:07");
+  assert.equal(formatClock(754, "sl"), "12:34");
+  assert.equal(formatClock(3723, "en"), "1:02:03");
+});
+
+test("remaining time", () => {
+  const en = (seconds) => plain(formatDuration(seconds, "en"));
+  assert.equal(en(0), "0 sec");
+  assert.equal(en(59.9), "59 sec");
+  assert.equal(en(60), "1 min");
+  assert.equal(en(61), "2 min");
+  assert.equal(en(3600), "1 hr");
+  assert.equal(en(3599), "1 hr");
+  assert.equal(en(3900), "1 hr 5 min");
+  assert.equal(plain(formatDuration(3900, "sl")), "1 h 5 min");
+});
+
+/* ---------- Titles and people ---------- */
+
+test("title lines of a movie", () => {
+  assert.deepEqual(titleLines({ media_title: "Northern Lights" }), {
+    title: "Northern Lights",
+    subtitle: null,
+  });
+  assert.deepEqual(titleLines({}), { title: null, subtitle: null });
+});
+
+test("title lines of an episode", () => {
+  const episode = { media_series_title: "Harbour", media_season: "1", media_episode: "2" };
+  assert.deepEqual(titleLines({ ...episode, media_title: "Low Tide" }), {
+    title: "Harbour",
+    subtitle: "S01E02 · Low Tide",
+  });
+  // SiloHA repeats the series when the episode has no title.
+  assert.equal(titleLines({ ...episode, media_title: "Harbour" }).subtitle, "S01E02");
+  assert.equal(
+    titleLines({ media_series_title: "Harbour", media_title: "Low Tide" }).subtitle,
+    "Low Tide",
+  );
+  assert.equal(
+    titleLines({ media_series_title: "Harbour", media_season: "0", media_episode: "12" }).subtitle,
+    "S00E12",
+  );
+  assert.equal(titleLines({ media_series_title: "Harbour" }).subtitle, null);
+});
+
+test("the account is named only when it differs", () => {
+  assert.equal(personLabel({ profile: "Ana", user: "family" }), "Ana (family)");
+  assert.equal(personLabel({ profile: "Ana", user: "ana" }), "Ana");
+  assert.equal(personLabel({ user: "family" }), "family");
+  assert.equal(personLabel({}), null);
+});
+
+test("device and app", () => {
+  const attributes = { device: "Living room", app_name: "Silo for TV", client: "Silo for TV 1.4" };
+  assert.equal(deviceLabel(attributes), "Living room · Silo for TV");
+  assert.equal(deviceLabel(attributes, false), "Living room");
+  assert.equal(deviceLabel({ client: "Silo for TV 1.4" }), "Silo for TV 1.4");
+  assert.equal(deviceLabel({ device: "Firefox", app_name: "firefox" }), "Firefox");
+  assert.equal(deviceLabel({}), null);
+});
+
+/* ---------- Controls ---------- */
+
+test("feature bits become controls", () => {
+  const all = { supported_features: FEATURE.PAUSE | FEATURE.PLAY | FEATURE.STOP };
+  assert.deepEqual(transportControls(player("playing", all)), { toggle: "pause", stop: true });
+  assert.deepEqual(transportControls(player("paused", all)), { toggle: "resume", stop: true });
+  assert.deepEqual(transportControls(player("idle", all)), { toggle: null, stop: false });
+  assert.deepEqual(transportControls(player("playing", { supported_features: FEATURE.STOP })), {
+    toggle: null,
+    stop: true,
+  });
+  // A player that can only pause has nothing to offer once it is paused.
+  assert.equal(transportControls(player("paused", { supported_features: 1 })).toggle, null);
+  assert.deepEqual(transportControls(player("playing")), { toggle: null, stop: false });
+  assert.deepEqual(transportControls(undefined), { toggle: null, stop: false });
+});
+
+test("volume controls", () => {
+  const receiver = player("on", {
+    supported_features: FEATURE.VOLUME_SET | FEATURE.VOLUME_MUTE,
+    volume_level: 0.355,
+    is_volume_muted: true,
+  });
+  assert.deepEqual(volumeControls(receiver), {
+    mute: true,
+    slider: true,
+    step: true,
+    level: 36,
+    muted: true,
+  });
+  const steps = volumeControls(player("on", { supported_features: FEATURE.VOLUME_STEP }));
+  assert.deepEqual([steps.mute, steps.slider, steps.step], [false, false, true]);
+  // A TV that is off reports no level.
+  assert.equal(volumeControls(player("off", { supported_features: 4 })).slider, false);
+});
+
+test("what counts as switched on", () => {
+  for (const state of ["on", "idle", "playing", "heat"]) assert.equal(isOn(player(state)), true);
+  for (const state of ["off", "standby", "unavailable", "unknown"]) {
+    assert.equal(isOn(player(state)), false);
+  }
+  assert.equal(isOn(undefined), false);
+});
+
+/* ---------- Technical details ---------- */
+
+test("technical badges", () => {
+  const attributes = {
+    play_method: "transcode",
+    resolution: "2160p",
+    transcode_resolution: "1080p",
+    video_codec: "hevc",
+    transcode_video_codec: "h264",
+    audio_codec: "eac3",
+    audio_channels: 6,
+    bitrate_kbps: 8200,
+    stream_location: "remote",
+  };
+  const badges = (tag, more = {}) =>
+    technicalBadges({ ...attributes, ...more }, translator(tag), tag).map(plain);
+  assert.deepEqual(badges("en"), [
+    "Transcoding",
+    "2160p → 1080p",
+    "HEVC → H.264",
+    "E-AC-3 5.1",
+    "8.2 Mb/s",
+    "Remote",
+  ]);
+  assert.deepEqual(badges("sl").slice(4), ["8,2 Mb/s", "Na daljavo"]);
+  // A value this card does not know is still a fact.
+  assert.equal(badges("en", { play_method: "teleport" })[0], "teleport");
+  assert.deepEqual(technicalBadges({}, translator("en"), "en"), []);
+});
+
+/* ---------- Finding players ---------- */
+
+function house({ devices = true, registry = true } = {}) {
+  const entity = (entityId, deviceId, more = {}) => ({
+    entity_id: entityId,
+    platform: "siloha",
+    device_id: deviceId,
+    ...more,
+  });
+  const entities = [
+    entity("media_player.siloha_ana", "server", { name: "Ana" }),
+    entity("media_player.siloha_bor", "server", { name: "Bor" }),
+    entity("sensor.siloha_streams", "server", { name: "Streams" }),
+    entity("media_player.other", "other", { platform: "cast" }),
+    ...(devices
+      ? [
+          entity("media_player.siloha_tv", "tv"),
+          entity("media_player.siloha_tablet", "tablet"),
+          entity("media_player.siloha_old", "old", { hidden: true }),
+        ]
+      : []),
+  ];
+  const states = [
+    player("playing", { friendly_name: "Tablet 10" }, "media_player.siloha_tablet"),
+    player("paused", { friendly_name: "Attic" }, "media_player.siloha_tv"),
+    player("playing", { friendly_name: "Tablet 9" }, "media_player.siloha_ana"),
+    player("idle", { friendly_name: "Bor" }, "media_player.siloha_bor"),
+  ];
+  return {
+    states: Object.fromEntries(states.map((item) => [item.entity_id, item])),
+    entities: Object.fromEntries(entities.map((item) => [item.entity_id, item])),
+    devices: registry
+      ? { server: { entry_type: "service" }, tv: { entry_type: null }, tablet: {}, old: {} }
+      : undefined,
+  };
+}
+
+const DEVICES = ["media_player.siloha_tv", "media_player.siloha_tablet"];
+const PROFILES = ["media_player.siloha_ana", "media_player.siloha_bor"];
+
+test("devices and profiles are told apart", () => {
+  const hass = house();
+  assert.deepEqual(findPlayers(hass, "devices"), DEVICES);
+  assert.deepEqual(findPlayers(hass, "profiles"), PROFILES);
+  assert.deepEqual(findPlayers(hass, "auto"), DEVICES);
+  assert.deepEqual(findPlayers(house({ devices: false }), "auto"), PROFILES);
+});
+
+test("players are found without the device registry, and none without entities", () => {
+  assert.deepEqual(findPlayers(house({ registry: false }), "devices"), DEVICES);
+  assert.deepEqual(findPlayers(house({ registry: false }), "profiles"), PROFILES);
+  assert.deepEqual(findPlayers({ states: {} }), []);
+});
+
+test("rows: playing first, then by name", () => {
+  const hass = house();
+  const ids = (list) => activePlayers(hass, list, "en").map((item) => item.entity_id);
+  assert.deepEqual(ids([...DEVICES, ...PROFILES, "media_player.gone"]), [
+    "media_player.siloha_ana",
+    "media_player.siloha_tablet",
+    "media_player.siloha_tv",
+  ]);
+});
+
+test("a new card starts with a player that plays", () => {
+  assert.equal(suggestPlayer(house()), "media_player.siloha_tablet");
+  assert.equal(suggestPlayer({ states: {}, entities: {} }), "");
+  assert.equal(isSilohaPlayer(house(), "media_player.siloha_ana"), true);
+  assert.equal(isSilohaPlayer(house(), "media_player.other"), false);
+  assert.equal(isSilohaPlayer(house(), "media_player.unknown"), false);
+});
+
+/* ---------- Options ---------- */
+
+test("options of the now playing card", () => {
+  assert.equal(nowConfig({ entity: "media_player.a" }).layout, "horizontal");
+  assert.equal(nowConfig({ entity: "media_player.a", show_poster: false }).show_poster, false);
+  assert.equal(nowConfig({ entity: "media_player.a", show_poster: null }).show_poster, true);
+  assert.doesNotThrow(() => nowConfig({ entity: "" }));
+  assert.throws(() => nowConfig({ entity: "light.a" }), /entity/);
+  assert.throws(() => nowConfig({ entity: "media_player.a", layout: "round" }), /layout/);
+  assert.throws(() => nowConfig({ entity: "media_player.a", volume_entity: "light.a" }), /volume/);
+  assert.throws(() => nowConfig(undefined));
+});
+
+test("options of the who is watching card", () => {
+  const config = whoConfig({
+    entities: ["media_player.a", { entity: "media_player.b" }, "media_player.a"],
+    max_rows: "3",
+  });
+  assert.deepEqual(config.entities, ["media_player.a", "media_player.b"]);
+  assert.equal(config.max_rows, 3);
+  assert.deepEqual(whoConfig({}).entities, []);
+  assert.equal(whoConfig({ max_rows: 0 }).max_rows, undefined);
+  assert.throws(() => whoConfig({ entities: ["sensor.a"] }), /entities/);
+  assert.throws(() => whoConfig({ players: "all" }), /players/);
+});
+
+/* ---------- Messages ---------- */
+
+test("the answer to a message in words", () => {
+  const id = "media_player.siloha_tv";
+  const outcome = (result, tag = "en") =>
+    messageOutcome({ response: result && { [id]: result } }, id, translator(tag));
+  const sent = (sessions, acknowledged) => ({ status: "sent", sessions, accepted: 1, acknowledged });
+
+  assert.deepEqual(outcome(sent(1, 1)), {
+    tone: "success",
+    sent: true,
+    text: "Shown on the screen",
+  });
+  assert.equal(outcome(sent(1, 0)).text, "Sent, but the player did not confirm it");
+  assert.equal(outcome(sent(3, 2)).text, "Shown on 2 of 3 screens");
+  assert.deepEqual(outcome({ status: "no_session", sessions: 0 }), {
+    tone: "neutral",
+    sent: false,
+    text: "Not sent: nothing is playing",
+  });
+  const failed = outcome({ status: "failed", sessions: 1, error: "The session ended." }, "sl");
+  assert.deepEqual(failed, {
+    tone: "error",
+    sent: false,
+    text: "Ni poslano: The session ended.",
+  });
+  assert.equal(outcome({ status: "failed" }).text, "Not sent");
+  // An answer without details proves that it was sent and no more than that.
+  assert.equal(outcome(undefined).text, "Sent, but the player did not confirm it");
+});

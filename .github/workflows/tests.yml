@@ -101,7 +101,7 @@ jobs:
         run: pytest tests/ha --cov=custom_components/siloha --cov-report=term-missing
 
   frontend:
-    name: Frontend syntax
+    name: Frontend
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -125,3 +125,6 @@ jobs:
           for file in "${files[@]}"; do
             node --check "$file"
           done
+
+      - name: Run the frontend tests
+        run: node --test "tests/frontend/**/*.test.js"

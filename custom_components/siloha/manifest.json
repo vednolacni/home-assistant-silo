@@ -1,6 +1,7 @@
 {
   "domain": "siloha",
   "name": "SiloHA",
+  "after_dependencies": ["frontend", "http"],
   "codeowners": ["@vednolacni"],
   "config_flow": true,
   "dependencies": [],

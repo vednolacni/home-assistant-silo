@@ -1,0 +1,129 @@
+/* The page around the cards. The cards bring their own styles. */
+body {
+  margin: 0;
+  padding: 24px;
+  background: #d5d8dc;
+  color: #1b1d20;
+  font: 14px/1.5 Roboto, "Segoe UI", system-ui, sans-serif;
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 500;
+}
+h2 {
+  margin: 32px 0 4px;
+  font-size: 18px;
+  font-weight: 500;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+section > p {
+  max-width: 70ch;
+  margin: 0 0 12px;
+}
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+.stage {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--primary-background-color);
+  color: var(--primary-text-color);
+  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+}
+.stage-name {
+  margin: 0 0 12px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.stage-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--card-width));
+  align-items: start;
+  gap: 20px 16px;
+}
+.case {
+  width: var(--card-width);
+  min-width: 0;
+}
+.case > .label {
+  margin: 0 0 4px;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.case > .hidden-note {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--divider-color);
+  border-radius: 12px;
+  color: var(--secondary-text-color);
+}
+#log {
+  margin-top: 32px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #fff;
+}
+#log h2 {
+  margin: 0 0 8px;
+}
+#log ol {
+  margin: 0;
+  padding-inline-start: 24px;
+  font: 12px/1.6 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+/* Values of Home Assistant's default themes. */
+.stage {
+  --primary-color: #009ac7;
+  --accent-color: #ff9800;
+  --text-primary-color: #fff;
+  --error-color: #db4437;
+  --success-color: #43a047;
+  --ha-font-size-s: 12px;
+  --ha-font-size-m: 14px;
+  --ha-font-size-l: 16px;
+  --ha-font-size-xl: 20px;
+  --ha-font-size-2xl: 24px;
+  --ha-font-size-3xl: 28px;
+  --ha-font-weight-normal: 400;
+  --ha-font-weight-medium: 500;
+  --ha-line-height-condensed: 1.2;
+  --ha-space-2: 8px;
+  --ha-space-3: 12px;
+  --ha-space-4: 16px;
+  --ha-space-5: 20px;
+  --ha-space-6: 24px;
+  --ha-border-radius-sm: 4px;
+  --ha-border-radius-md: 8px;
+  --ha-border-radius-lg: 12px;
+}
+.stage.light {
+  color-scheme: light;
+  --primary-text-color: #141414;
+  --secondary-text-color: #5e5e5e;
+  --rgb-primary-text-color: 20, 20, 20;
+  --primary-background-color: #fafafa;
+  --card-background-color: #fff;
+  --divider-color: rgba(0, 0, 0, 0.12);
+  --input-outlined-idle-border-color: rgba(0, 0, 0, 0.38);
+}
+.stage.dark {
+  color-scheme: dark;
+  --primary-text-color: #e1e1e1;
+  --secondary-text-color: #9b9b9b;
+  --rgb-primary-text-color: 225, 225, 225;
+  --primary-background-color: #111;
+  --card-background-color: #1c1c1c;
+  --divider-color: rgba(225, 225, 225, 0.12);
+  --input-outlined-idle-border-color: rgba(255, 255, 255, 0.38);
+}

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import test from "node:test";
+
+const FRONTEND = new URL("../../custom_components/siloha/frontend/", import.meta.url);
+const ENTRY = new URL("siloha-cards.js", FRONTEND);
+
+/** As much of a registry as the entry module uses. */
+class Registry {
+  constructor() {
+    this.cards = new Map();
+    this.waiting = new Map();
+  }
+
+  get(name) {
+    return this.cards.get(name);
+  }
+
+  define(name, card) {
+    assert.ok(!this.cards.has(name), `${name} defined twice`);
+    this.cards.set(name, card);
+    this.waiting.get(name)?.resolve();
+  }
+
+  whenDefined(name) {
+    if (!this.waiting.has(name)) this.waiting.set(name, Promise.withResolvers());
+    if (this.cards.has(name)) this.waiting.get(name).resolve();
+    return this.waiting.get(name).promise;
+  }
+}
+
+test("the cards are defined once, in the registry the app leaves behind", async () => {
+  const early = new Registry();
+  const final = new Registry();
+  globalThis.HTMLElement = class {};
+  globalThis.document = { querySelector: () => null };
+  globalThis.window = { customElements: early };
+
+  const first = import(`${ENTRY.href}?first`);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(early.cards.size, 0);
+  assert.deepEqual(
+    window.customCards.map((card) => [card.type, card.preview]),
+    [
+      ["siloha-now-playing-card", true],
+      ["siloha-who-is-watching-card", true],
+    ],
+  );
+  assert.equal(window.customCards[0].name, "Silo: now playing");
+
+  // What the app does on Home Assistant 2026.6: a new registry, whose elements
+  // also become known to the one it replaces.
+  window.customElements = final;
+  final.define("home-assistant", class {});
+  early.define("home-assistant", class {});
+  await first;
+  assert.deepEqual([...early.cards.keys()], ["home-assistant"]);
+  assert.deepEqual(
+    [...final.cards.keys()],
+    ["home-assistant", "siloha-now-playing-card", "siloha-who-is-watching-card"],
+  );
+
+  // The same file under a second address, as a resource added by hand.
+  await import(`${ENTRY.href}?second`);
+  assert.equal(final.cards.size, 3);
+  assert.equal(window.customCards.length, 2);
+});
+
+test("no module writes markup, asks the network or loads foreign code", () => {
+  for (const file of readdirSync(FRONTEND)) {
+    const source = readFileSync(new URL(file, FRONTEND), "utf8");
+    assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, file);
+    assert.doesNotMatch(source, /\bfetch\(|XMLHttpRequest|WebSocket|https?:\/\//, file);
+    for (const [, target] of source.matchAll(/(?:from|import\()\s*"([^"]+)"/g)) {
+      assert.match(target, /^\.\//, file);
+    }
+  }
+});
