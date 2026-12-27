@@ -133,7 +133,7 @@ See [Events](events.md) and [Media requests](requests.md).
 
 | Name | Shows | Needs |
 |---|---|---|
-| Upcoming releases (*profile*) | The coming episodes and movies among the titles a profile follows, for example `calendar.siloha_anna`. One for each profile that is released for dashboards | A key **without scopes** of the account the profile belongs to |
+| Upcoming releases (*profile*) | The coming episodes and movies among the titles a profile follows, for example `calendar.siloha_anna`. One for each profile that is released in the options | A key **without scopes** of the account the profile belongs to |
 
 See [Release calendar](calendar.md).
 

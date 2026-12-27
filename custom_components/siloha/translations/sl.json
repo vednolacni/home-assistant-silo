@@ -120,6 +120,7 @@
           "device_players": "Entitete za naprave",
           "profile_id": "Profil",
           "dashboard_profiles": "Profili za nadzorno ploščo",
+          "calendar_profiles": "Profili za koledarje izdaj",
           "public_url": "Naslov za odpiranje aplikacije Silo"
         },
         "data_description": {
@@ -127,7 +128,8 @@
           "profile_players": "Za vsak profil ustvari predvajalnik in, če ključ API dovoljuje pošiljanje sporočil, še cilj za sporočila. Če možnost izklopite, se odstranijo.",
           "device_players": "Enako ustvari za vsako napravo, ko ta prvič kaj predvaja. Če možnost izklopite, se odstranijo.",
           "profile_id": "Senzorji knjižnice, iskanje, oznake ogledanega in priljubljene delujejo v imenu tega profila, z njegovim dostopom do knjižnic in omejitvami.",
-          "dashboard_profiles": "Profili, katerih knjižnico smejo prikazati kartice na nadzorni plošči. Vsak, ki lahko odpre nadzorno ploščo v tem Home Assistantu, vidi knjižnico, napredek in priljubljene profila, ki ga tu izberete, in lahko spreminja njegove oznake ogledanega in priljubljene, če ključ API to dovoljuje. PIN, nastavljen v aplikaciji Silo, profila tu ne varuje.",
+          "dashboard_profiles": "Profili, katerih knjižnico smejo prikazati kartice na nadzorni plošči in brskalnik medijev povezanega televizorja. Vsak, ki lahko odpre nadzorno ploščo v tem Home Assistantu, vidi knjižnico, napredek in priljubljene profila, ki ga tu izberete, in lahko spreminja njegove oznake ogledanega in priljubljene, če ključ API to dovoljuje. PIN, nastavljen v aplikaciji Silo, profila tu ne varuje.",
+          "calendar_profiles": "Ključ API, ki bere koledarje izdaj, pripada drugemu računu kot knjižnica. To so profili tega računa, katerih koledar sme biti prikazan. Vsak, ki tak koledar vidi v tem Home Assistantu, izve, kaj profil spremlja. PIN, nastavljen v aplikaciji Silo, profila tu ne varuje.",
           "public_url": "Neobvezno. Naslov, na katerem uporabniki vaše nadzorne plošče odprejo Silo v brskalniku. SiloHA ga uporablja le za povezave in ne preverja, ali je dosegljiv. Če ga pustite praznega, velja naslov strežnika."
         }
       },
@@ -755,16 +757,16 @@
       "message": "Ključi API ne omogočajo niti spremljanja predvajanj niti brskanja po knjižnici. Vnesite ključ z več dovoljenji."
     },
     "setup_redirected": {
-      "message": "Naslov {url} vodi na drugega ({error}). Znova nastavite integracijo z naslovom, na katerem je Silo dejansko dosegljiv."
+      "message": "Shranjeni naslov vodi na drugega ({error}). Znova nastavite integracijo z naslovom, na katerem je Silo dejansko dosegljiv."
     },
     "setup_not_silo": {
-      "message": "Na naslovu {url} se ne odziva noben podprt strežnik Silo ({error}). Preverite naslov in različico strežnika Silo."
+      "message": "Na shranjenem naslovu se ne odziva noben podprt strežnik Silo ({error}). Preverite naslov in različico strežnika Silo."
     },
     "setup_cannot_connect": {
-      "message": "Strežnik Silo na naslovu {url} ni dosegljiv ali še ni pripravljen ({error}). Preverite, ali deluje."
+      "message": "Strežnik Silo ni dosegljiv ali še ni pripravljen ({error}). Preverite, ali deluje."
     },
     "setup_invalid_url": {
-      "message": "Shranjeni naslov {url} ni veljaven ({error}). Znova nastavite integracijo."
+      "message": "Shranjeni naslov ni veljaven ({error}). Znova nastavite integracijo."
     },
     "no_session": {
       "message": "Na {entity} se nič ne predvaja."
@@ -903,6 +905,12 @@
     },
     "browse_failed": {
       "message": "Silo ni mogel našteti vsebin knjižnice: {error}"
+    },
+    "browse_not_released": {
+      "message": "Knjižnica tu ni prikazana, ker za nadzorne plošče ni odobren niti profil, ki je na tej napravi gledal nazadnje, niti profil, v imenu katerega deluje SiloHA. Skrbnik lahko enega od njiju odobri v možnostih SiloHA pod »Profili za nadzorno ploščo«."
+    },
+    "play_not_released": {
+      "message": "To vsebino je treba poiskati v knjižnici, vendar za nadzorne plošče ni odobren niti profil, ki je na tej napravi gledal nazadnje, niti profil, v imenu katerega deluje SiloHA. Navedite ID filma ali epizode, kot vrsto vsebine pa movie ali episode. Druga možnost je, da skrbnik enega od profilov odobri v možnostih SiloHA pod »Profili za nadzorno ploščo«."
     },
     "browse_not_found": {
       "message": "Silo tega nima ali pa profil tega ne sme videti. Vrnite se nazaj in poskusite znova."

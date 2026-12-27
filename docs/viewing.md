@@ -142,11 +142,17 @@ mode: single
 - **The moment is calculated.** A player reports its position only every few
   seconds, and SiloHA counts on from the last report. Expect the event to be a
   few seconds early or late.
+- **The clocks of Silo and Home Assistant have to agree.** SiloHA works out from
+  both how old a report is, so a difference between them shifts the event by as
+  much.
 - **Without live updates a pause is noticed late**, at the next regular read.
   If somebody pauses just before the credits, the event can come during that
   pause. A jump over the beginning of the credits is noticed late as well.
-- **A player that stops reporting** is followed for one minute. After that
-  SiloHA waits for its next report.
+- **A player that stops reporting** is followed for one minute, or for ten
+  seconds longer than the update interval in the options if that is more. After
+  that SiloHA waits for its next report.
+- **A title that cannot be read for the moment**, for example because Silo is
+  busy, is read again after a minute, three times at most in one playback.
 - **The mark can be wrong.** SiloHA uses the mark of the file that is playing,
   or else the mark of the title. It does not check either.
 - **The numbers of today are no exact measurement.** They are what Silo counted,

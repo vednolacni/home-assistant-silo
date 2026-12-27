@@ -108,17 +108,20 @@ def released_profiles(
     options: Mapping[str, Any],
     profiles: list[dict[str, Any]],
     latest: list[dict[str, Any]] | None = None,
+    *,
+    option: str = OPT_DASHBOARD_PROFILES,
 ) -> set[str]:
     """Ids of the profiles that dashboards may show.
 
     Until somebody chooses, these are the profiles without a PIN. A key skips
     the PIN, but it says that the profile is private. ``latest`` is a later
     reading of the same profiles: one that has a PIN in either is private.
+    ``option`` holds the choice for the account of these profiles.
     """
     known = {str(row["id"]) for row in usable_profiles(profiles)}
     if latest is not None:
         known &= {str(row["id"]) for row in usable_profiles(latest)}
-    chosen = options.get(OPT_DASHBOARD_PROFILES)
+    chosen = options.get(option)
     if chosen is None:
         rows = [*profiles, *(latest or ())]
         return known - {str(row.get("id")) for row in rows if row.get("has_pin")}

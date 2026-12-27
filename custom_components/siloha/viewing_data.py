@@ -26,18 +26,25 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import SiloAuthError, SiloError
+from .api import (
+    SiloAuthError,
+    SiloConnectionError,
+    SiloError,
+    SiloRateLimitError,
+    SiloUnavailableError,
+)
 from .const import (
     DOMAIN,
     EVENT_CREDITS_STARTED,
     EVENT_PLAYBACK_STOPPED,
+    OPT_CALENDAR_PROFILES,
     OPT_DASHBOARD_PROFILES,
 )
 from .coordinator import SilohaConfigEntry, SilohaRuntime, session_event_data
 from .entity import server_identifier
 from .hub import Capability, usable_profiles
 from .insights import DayViewing, read_day
-from .markers import NO_MARKERS, CreditsReached, CreditsTracker, read_markers
+from .markers import MAX_CARRY, NO_MARKERS, CreditsReached, CreditsTracker, read_markers
 from .models import SiloProfile
 from .releases import (
     AIRING,
@@ -73,6 +80,9 @@ INSIGHTS_COOLDOWN: Final = 60.0
 #: Seconds after midnight at which the new day is read.
 MIDNIGHT_DELAY: Final = 5
 
+#: Seconds a read of the sessions may be late.
+CARRY_MARGIN: Final = 10
+
 
 # -------------------------------------------------------------------- calendars
 
@@ -96,12 +106,10 @@ class SiloCalendarCoordinator(DataUpdateCoordinator[dict[str, list[Release]]]):
         #: Account the calendars belong to: the one of the key that reads them.
         self.user_id = str(access.account.get("id") or "")
         self.profiles = usable_profiles(access.profiles)
-        browsing = hub.access(Capability.CATALOG).account.get("id")
-        # The choice of profiles was made among those of the account that
+        # The profiles for the dashboard were chosen in the account that
         # browses. In another account the same id may stand for somebody else.
-        self._chosen_elsewhere = (
-            entry.options.get(OPT_DASHBOARD_PROFILES) is not None
-            and access.account.get("id") != browsing
+        self._option = (
+            OPT_CALENDAR_PROFILES if hub.calendar_is_elsewhere else OPT_DASHBOARD_PROFILES
         )
         self._latest: list[dict[str, Any]] | None = None
         #: Texts for the notes of a release, in Home Assistant's language.
@@ -122,9 +130,9 @@ class SiloCalendarCoordinator(DataUpdateCoordinator[dict[str, list[Release]]]):
     @property
     def released(self) -> set[str]:
         """Ids of the profiles whose calendar may be shown."""
-        if self._chosen_elsewhere:
-            return set()
-        return released_profiles(self.config_entry.options, self.profiles, self._latest)
+        return released_profiles(
+            self.config_entry.options, self.profiles, self._latest, option=self._option
+        )
 
     async def _async_load_words(self) -> None:
         texts = await async_get_translations(
@@ -393,7 +401,10 @@ class CreditsWatcher:
         self._hass = hass
         self._entry = entry
         self._runtime = runtime
-        self._tracker = CreditsTracker()
+        # Reads can be further apart than a position is carried by itself.
+        self._tracker = CreditsTracker(
+            max(MAX_CARRY, runtime.sessions.scan_interval + CARRY_MARGIN)
+        )
         self._cancel_timer: CALLBACK_TYPE | None = None
         self._reading = False
         self._stopped = False
@@ -422,7 +433,11 @@ class CreditsWatcher:
     def _async_sessions_changed(self) -> None:
         sessions = (self._runtime.sessions.data or {}).values()
         self._async_follow(self._tracker.update(sessions, time.monotonic(), dt_util.utcnow()))
-        if not self._reading and self._tracker.wanted() is not None:
+        self._async_read_wanted()
+
+    @callback
+    def _async_read_wanted(self) -> None:
+        if not self._reading and self._tracker.wanted(time.monotonic()) is not None:
             self._reading = True
             self._entry.async_create_background_task(
                 self._hass, self._async_read_titles(), name=f"{DOMAIN} credits read"
@@ -432,7 +447,7 @@ class CreditsWatcher:
         """Read what the sessions play, one title after another."""
         hub = self._runtime.hub
         try:
-            while (wanted := self._tracker.wanted()) is not None:
+            while (wanted := self._tracker.wanted(time.monotonic())) is not None:
                 session_id, content_id = wanted
                 markers = NO_MARKERS
                 try:
@@ -442,11 +457,16 @@ class CreditsWatcher:
                                 hub.profile_id, content_id
                             )
                         )
+                except (SiloConnectionError, SiloRateLimitError, SiloUnavailableError) as err:
+                    _LOGGER.debug("Reading the markers of a Silo title failed: %s", err)
+                    self._tracker.failed(session_id, content_id, time.monotonic())
                 except SiloError as err:
                     # Not asked again: a profile that may not see the title
                     # will not see it in a minute either.
-                    _LOGGER.debug("Reading the markers of a Silo title failed: %s", err)
-                self._tracker.learn(session_id, content_id, markers)
+                    _LOGGER.debug("Silo does not give the markers of a title: %s", err)
+                    self._tracker.learn(session_id, content_id, NO_MARKERS)
+                else:
+                    self._tracker.learn(session_id, content_id, markers)
                 self._async_follow(self._tracker.due(time.monotonic()))
         finally:
             self._reading = False
@@ -460,11 +480,15 @@ class CreditsWatcher:
                 {**session_event_data(item.session), "credits_start": item.credits_start},
             )
         self._async_cancel()
-        delay = self._tracker.next_delay(time.monotonic())
-        if delay is not None and not self._stopped:
+        now = time.monotonic()
+        # Unchanged sessions are not reported, so a title that is to be read
+        # again needs the timer as well.
+        waits = (self._tracker.next_delay(now), self._tracker.next_read(now))
+        delays = [delay for delay in waits if delay is not None]
+        if delays and not self._stopped:
             self._cancel_timer = async_call_later(
                 self._hass,
-                delay,
+                min(delays),
                 HassJob(self._async_timer, f"{DOMAIN} credits timer", cancel_on_shutdown=True),
             )
 
@@ -472,6 +496,7 @@ class CreditsWatcher:
     def _async_timer(self, _now: datetime) -> None:
         self._cancel_timer = None
         self._async_follow(self._tracker.due(time.monotonic()))
+        self._async_read_wanted()
 
 
 async def async_setup_viewing_data(hass: HomeAssistant, entry: SilohaConfigEntry) -> None:

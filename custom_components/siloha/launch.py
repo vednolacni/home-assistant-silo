@@ -98,8 +98,13 @@ def parse_content_id(value: str) -> str:
     return _checked(text)
 
 
+def is_content_id(value: Any) -> bool:
+    """Whether a TV can be sent this id. The library card has the same rule."""
+    return isinstance(value, str) and _CONTENT_ID.fullmatch(value) is not None
+
+
 def _checked(content_id: Any) -> str:
-    if not isinstance(content_id, str) or _CONTENT_ID.fullmatch(content_id) is None:
+    if not is_content_id(content_id):
         raise InvalidContentIdError("not a content id")
     return content_id
 

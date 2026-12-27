@@ -394,6 +394,20 @@ test("a title plays on paired devices only", () => {
   assert.deepEqual(names("book"), []);
 });
 
+test("a title whose id no TV can be sent has no button", () => {
+  const hass = house();
+  Object.assign(hass.states["media_player.siloha_tv"].attributes, { supported_features: 512 });
+  const targets = (content_id) => playTargets(hass, item({ content_id, media_type: "movie" }), "en").length;
+  for (const id of ["7", "movie-heat", "tmdb:movie_1.a", "a".repeat(128)]) assert.equal(targets(id), 1, id);
+  for (const id of ["a~b", "a".repeat(129), "-a", "a b", "a\n", "a/b"]) assert.equal(targets(id), 0, id);
+
+  // The backend decides. The card must neither offer more nor less.
+  const launch = readFileSync(new URL("../../custom_components/siloha/launch.py", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../../custom_components/siloha/frontend/library.js", import.meta.url), "utf8");
+  const [, rule] = launch.match(/_CONTENT_ID: Final = re\.compile\(r"(.+)"\)/);
+  assert.ok(card.includes(`/^${rule}$/`));
+});
+
 test("a script hears of the title, but gets no pictures", () => {
   const variables = scriptVariables(
     item({ ...EPISODE, images: { poster: "/api/a" }, open_url: "https://silo.example/item/1", watched: false }),

@@ -20,8 +20,9 @@ with version 2 of the native API. Entity names and actions can still change befo
 - Choose the profile whose library SiloHA uses.
 - Renew the keys when Silo refuses one, and change the address or the keys at any time.
 - Options for the update interval, for the entities of profiles and playback devices, for the
-  profiles whose library dashboards may show, and for the address that opens Silo in a browser.
-  They open with a menu, which also leads to the pairing of TVs.
+  profiles whose library dashboards and the media browser may show, for the profiles whose
+  release calendar is shown when it is read from another account, and for the address that
+  opens Silo in a browser. They open with a menu, which also leads to the pairing of TVs.
 - Texts in English and Slovenian.
 
 **Who is watching**
@@ -55,7 +56,7 @@ with version 2 of the native API. Entity names and actions can still change befo
   or a whole library, as a carousel, a grid, a list or with one large title. It can search, and
   a tap opens the details of a title with cast, versions, seasons and episodes, watched marks
   and favorites.
-- A calendar for each profile that is released for dashboards, with the coming episodes and
+- A calendar for each profile that is released in the options, with the coming episodes and
   movies among the titles it follows.
 
 **The library**
@@ -76,6 +77,8 @@ with version 2 of the native API. Entity names and actions can still change befo
   with a button.
 - See how many problem reports of viewers are open.
 - Download diagnostics for a bug report without keys, addresses, names or titles.
+- When the server cannot be reached, the errors on screen and in the log do not name its
+  address. It is written to the debug log only.
 
 **Media requests**
 
@@ -93,7 +96,7 @@ with version 2 of the native API. Entity names and actions can still change befo
 
 **Documentation**
 
-- An icon for the integration, and a README with pictures of the cards. The reference is in
-  the pages of the folder `docs`.
+- An icon for the integration, and a README with pictures of every card and feature. The
+  reference is in the pages of the folder `docs`.
 
 [Unreleased]: https://github.com/vednolacni/SiloHA/commits/main

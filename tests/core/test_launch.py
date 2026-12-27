@@ -15,6 +15,7 @@ from custom_components.siloha.launch import (
     UnknownLauncherError,
     build_call,
     is_app_id,
+    is_content_id,
     is_tv,
     parse_content_id,
     read_launchers,
@@ -178,6 +179,8 @@ def test_no_call_is_built_for_what_is_no_text(integration: str) -> None:
 @pytest.mark.parametrize("form", ["{}", " {}\n", "silo://play/{}", "silo://item/{}"])
 def test_an_id_is_found(form: str, content_id: str) -> None:
     assert parse_content_id(form.format(content_id)) == content_id
+    # Only the id itself is one, which is what decides whether a title can be played.
+    assert is_content_id(form.format(content_id)) is (form == "{}")
 
 
 @pytest.mark.parametrize(
@@ -198,11 +201,13 @@ def test_an_id_is_found(form: str, content_id: str) -> None:
 def test_what_holds_no_id_is_refused(value: str) -> None:
     with pytest.raises(InvalidContentIdError):
         parse_content_id(value)
+    assert not is_content_id(value)
 
 
 def test_an_id_that_is_no_text_is_refused() -> None:
     with pytest.raises(InvalidContentIdError):
         parse_content_id(None)  # type: ignore[arg-type]
+    assert not is_content_id(None)
 
 
 # ----------------------------------------------------------------- the pairings

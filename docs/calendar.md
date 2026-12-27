@@ -31,9 +31,12 @@ An entry says when something is released, not when it is in your library.
   key whose permissions were limited, so the key that SiloHA creates for live
   updates is not enough. A normal key of any account will do, as the only key
   or as the second one.
-- **A profile that is released for dashboards.** These are the profiles you
-  chose in the options of SiloHA. If you never chose any, they are the profiles
-  of the key's account that have no PIN.
+- **A profile that is released.** These are the profiles you chose in the
+  [options](setup.md#options) of SiloHA under **Profiles for the dashboard**. If
+  the key of the calendar belongs to another account than the key that reads the
+  library, the options have a field of their own for the profiles of that
+  account, **Profiles for the release calendars**. As long as a field was never
+  saved, its profiles without a PIN are released.
 - The profile must belong to **the account of that key**. Silo does not show a
   key the calendar of somebody else.
 

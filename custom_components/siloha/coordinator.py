@@ -168,6 +168,11 @@ class SiloSessionsCoordinator(DataUpdateCoordinator[dict[str, SiloSession]]):
             always_update=False,
         )
 
+    @property
+    def scan_interval(self) -> int:
+        """Seconds between two reads of the list while something plays."""
+        return self._scan_interval
+
     def _interval(self, sessions: dict[str, SiloSession]) -> timedelta:
         if sessions or not self.realtime_connected:
             return timedelta(seconds=self._scan_interval)

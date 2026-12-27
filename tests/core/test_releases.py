@@ -178,6 +178,40 @@ def test_what_cannot_be_read_is_left_out(document: Any) -> None:
     assert parse_releases(document) == []
 
 
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"local_air_date": "0001-01-01"}, date(2026, 12, 20)),
+        ({"local_air_date": "0001-01-01", "air_date": "1899-12-31"}, date(2026, 12, 24)),
+        ({"air_at": "0001-01-01T00:00:00Z"}, date(2026, 12, 20)),
+        ({"air_at": "0001-01-01T00:00:00+02:00"}, date(2026, 12, 20)),
+        ({"local_air_date": "1900-01-01"}, date(1900, 1, 1)),
+    ],
+)
+def test_an_unknown_date_gives_way_to_the_next_one(fields: dict[str, Any], expected: date) -> None:
+    (release,) = parse_releases(day_of(episode(**fields), day="2026-12-24"))
+
+    assert release.start == expected
+
+
+def test_a_release_without_a_real_date_does_not_break_the_others() -> None:
+    """East of UTC the first midnight of all lies before the calendar begins."""
+    nothing = dict.fromkeys(("local_air_date", "air_date"), "0001-01-01")
+    document = {
+        "events": [
+            {"date": "0001-01-01", "items": [episode(air_at="0001-01-01T00:00:00Z", **nothing)]},
+            {"date": "2026-12-20", "items": [episode()]},
+        ]
+    }
+
+    releases = parse_releases(document)
+
+    assert [release.start for release in releases] == [TODAY]
+    start = datetime(2026, 12, 20, 10, tzinfo=EAST)
+    assert current(releases, start, EAST) is releases[0]
+    assert between(releases, start, start + timedelta(hours=1), EAST) == releases
+
+
 # ----------------------------------------------------------------------- words
 
 

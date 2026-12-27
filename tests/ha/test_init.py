@@ -207,6 +207,10 @@ async def test_a_server_that_is_down_is_tried_again(
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert entry.error_reason_translation_key == "setup_cannot_connect"
+    # Home Assistant writes the reason to its log, so it does not name the server.
+    told = f"{entry.reason} {entry.error_reason_translation_placeholders}"
+    assert "127.0.0.1" not in told
+    assert silo.url.rpartition(":")[2] not in told
 
     silo.clear_faults()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=60))

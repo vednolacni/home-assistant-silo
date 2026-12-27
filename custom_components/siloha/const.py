@@ -24,6 +24,8 @@ OPT_DEVICE_PLAYERS: Final = "device_players"
 #: Ids of the profiles whose library dashboards may show. Without a choice
 #: these are the profiles that have no PIN.
 OPT_DASHBOARD_PROFILES: Final = "dashboard_profiles"
+#: The same for the release calendars, when their key belongs to another account.
+OPT_CALENDAR_PROFILES: Final = "calendar_profiles"
 #: Address of Silo's web app as the people at home reach it, for links to Silo.
 OPT_PUBLIC_URL: Final = "public_url"
 #: What starts Silo's app on the TV of a playback device, by the device's id.

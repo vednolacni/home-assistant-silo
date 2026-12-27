@@ -31,7 +31,9 @@ please tell us in an issue what happened, with the integration and the model of 
 - The TV as a device in SiloHA. It appears once it has played something from Silo,
   as long as the entities for playback devices are turned on in the options.
 - For series and for the media browser, an API key that may read the library
-  (`catalog:read`). A movie or an episode starts by its ID without that.
+  (`catalog:read`), and a profile that is released in the options, as described
+  [below](#whose-library-is-used). A movie or an episode starts by its ID without
+  either.
 
 ## Pair a TV
 
@@ -77,12 +79,11 @@ data:
 - `media_content_id` is Silo's ID of the title. You get it from the action
   `siloha.search` or from the attribute `media_content_id` of a player that plays the
   title. A link such as `silo://play/<id>` or `silo://item/<id>` works, too.
-- `media_content_type` is `movie`, `episode` or `series`. For any other word SiloHA
-  looks the title up.
-- **For a series** SiloHA starts the episode that is next for the profile that watched
-  on this TV last. If your API key belongs to another account, or the profile is not
-  among the "Profiles for the dashboard", it is the next one for the profile that
-  SiloHA works as.
+- `media_content_type` is `movie`, `episode` or `series`. For `movie` and `episode`
+  SiloHA reads nothing in the library. For any other word it looks the title up.
+- **For a series** SiloHA starts the episode that is next for the profile
+  [whose library is used](#whose-library-is-used). If there is none, the action fails.
+  Name a movie or an episode yourself then.
 - The options `enqueue` and `announce` have no effect.
 
 The action ends when Silo sees the title play on the TV, and fails after 20 seconds
@@ -122,13 +123,25 @@ actions:
 
 ![The details of a title with the button "Play on ...", and the choice between several TVs](images/launch.png)
 
-The media browser shows the library of the profile that watched on this TV last, under
-the same conditions as above, otherwise that of the profile SiloHA works as. "Continue
-watching" is there only if that profile is among the "Profiles for the dashboard".
-**Everybody who may use the player can look into that library.**
+**Every signed-in user of Home Assistant can browse the library of a paired player**,
+also one who may not use that player: Home Assistant does not check rights for browsing.
+So the media browser shows only the library of a profile that you released.
 
 Whoever starts a title needs the right to control both players, SiloHA's and the other
 integration's.
+
+## Whose library is used
+
+The media browser, and the search for the next episode of a series, read the library as
+one profile. It has to be among the "Profiles for the dashboard" in the
+[options](setup.md#options), as for the library card:
+
+1. the profile that watched on this TV last, if it belongs to the account of your API key
+   and is released;
+2. otherwise the profile that SiloHA works as, if that one is released.
+
+If neither is, the media browser shows an error instead of a library. Before you save the
+options for the first time, every profile without a PIN is released.
 
 ## When it does not work
 
@@ -142,6 +155,7 @@ integration's.
 | This is not the ID of a title in Silo | Check the ID. SiloHA passes on letters, digits, hyphens and similar signs only, never a whole command. |
 | The item is neither a movie nor a series | Books and music do not play on a TV this way. |
 | Silo names no episode to play next | Choose an episode yourself. |
+| The library is not shown here, or the title has to be looked up, but no profile is released | Release one of the two profiles [named above](#whose-library-is-used) under "Profiles for the dashboard" in the options of SiloHA. To start a title without that, use the ID of a movie or an episode with `movie` or `episode`. |
 | The API keys cannot browse the library | Use a key with `catalog:read` whose account has a profile. |
 
 ## Limits

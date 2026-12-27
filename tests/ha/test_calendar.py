@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta
 import json
+import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
@@ -120,19 +121,39 @@ async def test_a_scoped_key_has_none(hass: HomeAssistant, silo: FakeSilo, live_k
     assert entry.runtime_data.calendar is None
 
 
-async def test_the_choice_does_not_reach_into_another_account(
-    hass: HomeAssistant, silo: FakeSilo, live_key: str
+@pytest.mark.parametrize(
+    ("option", "expected"),
+    [
+        # Chosen in the account that browses. Here the profiles without a PIN count.
+        ("dashboard_profiles", {"calendar.siloha_ines"}),
+        ("calendar_profiles", {"calendar.siloha_private"}),
+    ],
+)
+async def test_another_account_has_a_choice_of_its_own(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str, option: str, expected: set[str]
 ) -> None:
-    """The profiles were chosen in the account that browses."""
     ines = silo.add_user("ines", profiles=("Ines",))
-    chosen = [silo.profiles[silo.owner["id"]][0]["id"], silo.profiles[ines["id"]][0]["id"]]
+    private = silo.add_profile("Private", user=ines, has_pin=True)
+    chosen = [silo.profiles[silo.owner["id"]][0]["id"], private["id"]]
 
     entry = await setup_entry(
-        hass,
-        make_entry(silo, live_key, silo.add_key(user=ines), options={"dashboard_profiles": chosen}),
+        hass, make_entry(silo, live_key, silo.add_key(user=ines), options={option: chosen})
     )
 
-    assert calendars(hass, entry) == set()
+    assert calendars(hass, entry) == expected
+
+
+async def test_two_keys_of_one_account_share_the_choice_for_the_dashboard(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str, admin_key: str
+) -> None:
+    """An option that was stored for another account before counts no more."""
+    kids = silo.add_profile("Kids")["id"]
+    owner = silo.profiles[silo.owner["id"]][0]["id"]
+    options = {"dashboard_profiles": [kids], "calendar_profiles": [owner]}
+
+    entry = await setup_entry(hass, make_entry(silo, live_key, admin_key, options=options))
+
+    assert calendars(hass, entry) == {"calendar.siloha_kids"}
 
 
 async def test_the_next_release_is_the_state(
@@ -239,6 +260,28 @@ async def test_a_failing_read_on_demand_is_an_error(
     assert failed.value.translation_key == "calendar_failed"
     # The kept days do not need the server.
     assert state_of(hass, MARTA) == "off"
+
+
+async def test_a_server_that_is_gone_is_not_named(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Neither to whoever looks at the calendar nor in the log."""
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    address = silo.url.removeprefix("http://")
+    await silo.close()
+    start = dt_util.start_of_local_day(today() - timedelta(days=90))
+
+    with pytest.raises(HomeAssistantError) as failed:
+        await events(hass, start, start + timedelta(days=7))
+    await poll(hass, entry, "calendar")
+
+    assert failed.value.translation_key == "calendar_failed"
+    error = (failed.value.translation_placeholders or {})["error"]
+    assert error.startswith("GET /calendar failed: ")
+    assert "127.0.0.1" not in error
+    logged = [record.getMessage() for record in caplog.records if record.levelno > logging.DEBUG]
+    assert any("Error fetching siloha calendar data" in text for text in logged)
+    assert not [text for text in logged if address in text or "Cannot connect" in text]
 
 
 async def test_an_outage_and_back(

@@ -120,6 +120,7 @@
           "device_players": "Entities for playback devices",
           "profile_id": "Profile",
           "dashboard_profiles": "Profiles for the dashboard",
+          "calendar_profiles": "Profiles for the release calendars",
           "public_url": "Address for Open in Silo"
         },
         "data_description": {
@@ -127,7 +128,8 @@
           "profile_players": "Creates a media player for each profile and, if the API key may send messages, a message target. Turning this off removes them.",
           "device_players": "Creates the same for each device once it has played something. Turning this off removes them.",
           "profile_id": "The library sensors, searches, watched marks and favorites work as this profile, with its library access and limits.",
-          "dashboard_profiles": "The profiles whose library the dashboard cards may show. Everyone who can open a dashboard in this Home Assistant sees the library, progress and favorites of a profile you select here, and can change its watched marks and favorites if the API key allows it. A PIN set in Silo does not protect the profile here.",
+          "dashboard_profiles": "The profiles whose library the dashboard cards and the media browser of a paired TV may show. Everyone who can open a dashboard in this Home Assistant sees the library, progress and favorites of a profile you select here, and can change its watched marks and favorites if the API key allows it. A PIN set in Silo does not protect the profile here.",
+          "calendar_profiles": "The API key that reads the release calendars belongs to another account than the library. These are the profiles of that account whose calendar may be shown. Everyone who can see such a calendar in this Home Assistant learns what the profile follows. A PIN set in Silo does not protect the profile here.",
           "public_url": "Optional. The address at which the people who use your dashboard open Silo in a browser. SiloHA only uses it for links and does not check whether it can be reached. Leave empty to use the server address."
         }
       },
@@ -755,16 +757,16 @@
       "message": "The API keys allow neither watching streams nor browsing the library. Enter a key with more access."
     },
     "setup_redirected": {
-      "message": "The address {url} leads to another one ({error}). Reconfigure the integration with the address that Silo is really reached at."
+      "message": "The stored address leads to another one ({error}). Reconfigure the integration with the address that Silo is really reached at."
     },
     "setup_not_silo": {
-      "message": "No supported Silo server answers at {url} ({error}). Check the address and the version of Silo."
+      "message": "No supported Silo server answers at the stored address ({error}). Check the address and the version of Silo."
     },
     "setup_cannot_connect": {
-      "message": "Silo at {url} cannot be reached or is not ready ({error}). Check that the server is running."
+      "message": "Silo cannot be reached or is not ready ({error}). Check that the server is running."
     },
     "setup_invalid_url": {
-      "message": "The stored address {url} is not valid ({error}). Reconfigure the integration."
+      "message": "The stored address is not valid ({error}). Reconfigure the integration."
     },
     "no_session": {
       "message": "Nothing is playing on {entity}."
@@ -903,6 +905,12 @@
     },
     "browse_failed": {
       "message": "Silo could not list the library: {error}"
+    },
+    "browse_not_released": {
+      "message": "The library is not shown here, because neither the profile that watched on this device last nor the profile SiloHA works as is released for dashboards. An administrator can release one of them in the SiloHA options, under \"Profiles for the dashboard\"."
+    },
+    "play_not_released": {
+      "message": "This title has to be looked up in the library, but neither the profile that watched on this device last nor the profile SiloHA works as is released for dashboards. Give the ID of a movie or an episode and name its kind, movie or episode, as the content type. Or have an administrator release one of the profiles in the SiloHA options, under \"Profiles for the dashboard\"."
     },
     "browse_not_found": {
       "message": "Silo does not have this, or the profile may not see it. Go back and open it again."

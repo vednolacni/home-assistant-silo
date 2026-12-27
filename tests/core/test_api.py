@@ -6,7 +6,9 @@ import asyncio
 from collections.abc import Callable
 import errno
 import json
+import logging
 import sys
+import traceback
 from types import SimpleNamespace
 from typing import Any, cast
 import uuid
@@ -26,6 +28,7 @@ from custom_components.siloha.api import (
     SiloRateLimitError,
     SiloRedirectError,
     SiloResponseError,
+    SiloTimeoutError,
     SiloUnavailableError,
     normalize_url,
 )
@@ -133,8 +136,10 @@ def test_normalize_url_refuses_an_empty_address(raw: str) -> None:
 )
 def test_normalize_url_refuses_what_is_not_an_http_address(raw: str) -> None:
     """Another scheme, or no host, is refused by name."""
-    with pytest.raises(ValueError, match="unsupported URL"):
+    with pytest.raises(ValueError, match="unsupported URL") as raised:
         normalize_url(raw)
+    # The text is shown and logged, so it does not repeat the address.
+    assert raw not in str(raised.value)
 
 
 @pytest.mark.parametrize("raw", ["http://example.org:port", "example.org:99999"])
@@ -307,9 +312,10 @@ async def test_requests_and_downloads_are_bounded_by_a_timeout(
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 async def test_a_redirect_is_an_error_and_is_never_followed(
-    silo: FakeSilo, admin_client: SiloClient, status: int
+    silo: FakeSilo, admin_client: SiloClient, caplog: pytest.LogCaptureFixture, status: int
 ) -> None:
     """The key goes to the address the client was given and to no other."""
+    caplog.set_level(logging.DEBUG, "custom_components.siloha")
     async with FakeSilo() as elsewhere:
         silo.redirect_to = elsewhere.url
         silo.redirect_status = status
@@ -320,8 +326,11 @@ async def test_a_redirect_is_an_error_and_is_never_followed(
         assert elsewhere.requests == []
         target = f"{elsewhere.url}/api/v2/admin/users"
     assert raised.value.location == f"{target}?limit=1"
-    # The query may hold the state of a login page, so the message leaves it out.
-    assert str(raised.value) == f"GET /admin/users was redirected to {target}"
+    # The message is shown to users and logged, so it does not name the target.
+    assert str(raised.value) == "GET /admin/users was redirected to another address"
+    # The query may hold the state of a login page, so not even this log has it.
+    assert f"GET /admin/users was redirected to {target}\n" in caplog.text
+    assert {record.levelno for record in caplog.records} == {logging.DEBUG}
     assert isinstance(raised.value, SiloConnectionError)
     assert len(silo.requests) == 1
 
@@ -671,15 +680,14 @@ async def test_latest_sequence_is_read_from_its_header(
 async def test_a_request_that_times_out_is_a_connection_error_that_says_so(
     silo: FakeSilo, admin_client: SiloClient
 ) -> None:
-    """A timeout has no text of its own, so the message names the exception."""
+    """It has a class of its own, for callers that can do without this one answer."""
     silo.stall("/account/me")
 
     with pytest.raises(SiloConnectionError) as raised:
         await admin_client.request("GET", "/account/me", request_timeout=0.05)
 
-    assert type(raised.value) is SiloConnectionError
-    assert isinstance(raised.value.__cause__, TimeoutError)
-    assert str(raised.value) == "GET /account/me failed: TimeoutError"
+    assert type(raised.value) is SiloTimeoutError
+    assert str(raised.value) == "GET /account/me timed out"
 
 
 async def test_a_connection_the_server_drops_is_a_connection_error(
@@ -692,16 +700,18 @@ async def test_a_connection_the_server_drops_is_a_connection_error(
         await admin_client.account()
 
     assert type(raised.value) is SiloConnectionError
-    assert isinstance(raised.value.__cause__, aiohttp.ClientError)
     reason = str(raised.value).removeprefix("GET /account/me failed: ")
-    assert reason
-    assert reason != str(raised.value)
+    assert issubclass(getattr(aiohttp, reason), aiohttp.ClientError)
 
 
 async def test_a_refused_connection_is_a_connection_error(
-    silo: FakeSilo, admin_client: SiloClient, monkeypatch: pytest.MonkeyPatch
+    silo: FakeSilo,
+    admin_client: SiloClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Nothing listening at the address is reported with the address."""
+    """Nothing listening is reported without the address, which only the debug log has."""
+    caplog.set_level(logging.DEBUG, "custom_components.siloha")
     await silo.close()
     if sys.platform == "win32":
         # Windows tries a refused local connection again for two seconds
@@ -715,8 +725,13 @@ async def test_a_refused_connection_is_a_connection_error(
         await admin_client.account()
 
     assert type(raised.value) is SiloConnectionError
-    assert isinstance(raised.value.__cause__, aiohttp.ClientConnectorError)
-    assert str(raised.value).startswith("GET /account/me failed: Cannot connect to host 127.0.0.1:")
+    assert str(raised.value) == "GET /account/me failed: ClientConnectorError"
+    # Home Assistant logs some errors with their traceback.
+    shown = "".join(traceback.format_exception(raised.value))
+    assert "Cannot connect" not in shown
+    assert "127.0.0.1" not in shown
+    (record,) = [record for record in caplog.records if "Cannot connect" in record.getMessage()]
+    assert record.levelno == logging.DEBUG
 
 
 # -------------------------------------------------------------- items and paged
@@ -1594,8 +1609,21 @@ async def test_fetch_image_that_times_out_is_a_connection_error_that_says_so(
     with pytest.raises(SiloConnectionError) as raised:
         await admin_client.fetch_image(link)
 
-    assert type(raised.value) is SiloConnectionError
-    assert str(raised.value) == "downloading artwork failed: TimeoutError"
+    assert type(raised.value) is SiloTimeoutError
+    assert str(raised.value) == "downloading artwork timed out"
+
+
+async def test_a_picture_that_cannot_be_fetched_does_not_name_its_signed_link(
+    silo: FakeSilo, admin_client: SiloClient
+) -> None:
+    """The library quotes a link it cannot make sense of."""
+    link = "http://silo.test:port/poster.jpg?sig=secret"
+
+    with pytest.raises(SiloConnectionError) as raised:
+        await admin_client.fetch_image(link)
+
+    assert str(raised.value).startswith("downloading artwork failed: ")
+    assert link not in "".join(traceback.format_exception(raised.value))
 
 
 @pytest.mark.parametrize(

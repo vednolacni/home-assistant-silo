@@ -10,7 +10,6 @@ fetched by the player.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 import re
 from typing import Any, Final
 
@@ -24,7 +23,7 @@ from .browse import CONTINUE_WATCHING, LIBRARY, RECENTLY_ADDED, CursorError, Ite
 from .const import DOMAIN, LIBRARY_TYPE_ALIASES
 from .coordinator import SilohaConfigEntry, SilohaRuntime, card_title
 from .hub import Capability
-from .launch import EPISODE, MOVIE, SEASON, SERIES
+from .launch import EPISODE, MOVIE, SEASON, SERIES, is_content_id
 from .shelf import (
     BACKDROP,
     POSTER,
@@ -57,23 +56,15 @@ _CLASSES: Final = {
 type ImageAddress = Callable[[str, str], str]
 
 
-@dataclass(frozen=True, slots=True)
-class BrowsingProfile:
-    """As whom the library is read."""
-
-    profile_id: str
-    #: Whether the options release the profile for dashboards.
-    is_released: bool
-
-
 async def async_browsing_profile(
     entry: SilohaConfigEntry, last: tuple[str, str] | None
-) -> BrowsingProfile | None:
-    """Choose the profile a TV's library is shown as.
+) -> str | None:
+    """Choose the profile a TV's library is shown as, by its id.
 
     That is who watched there last (account and profile), when the key can read
-    their library and the options release it. Otherwise it is the profile that
-    the integration works as. None when no key may browse.
+    their library, otherwise the profile that the integration works as. Either
+    only if the options release it for dashboards, because every user of Home
+    Assistant can browse. None when neither is released or no key may browse.
     """
     runtime = entry.runtime_data
     hub = runtime.hub
@@ -83,25 +74,23 @@ async def async_browsing_profile(
     released = released_profiles(entry.options, hub.profiles, latest)
     account = str(hub.access(Capability.CATALOG).account.get("id") or "")
     if last is not None and account and last[0] == account and last[1] in released:
-        return BrowsingProfile(last[1], True)
-    if hub.profile_id is None:
-        return None
-    return BrowsingProfile(hub.profile_id, hub.profile_id in released)
+        return last[1]
+    return hub.profile_id if hub.profile_id in released else None
 
 
 async def async_browse_image(
-    runtime: SilohaRuntime, profile: BrowsingProfile | None, content_id: str, image_id: str | None
+    runtime: SilohaRuntime, profile_id: str | None, content_id: str, image_id: str | None
 ) -> tuple[bytes | None, str | None]:
     """Fetch a picture of the media browser. Whatever is wrong, there is none."""
     kind, _, rest = (image_id or "").partition("-")
     size, _, token = rest.partition("-")
     if (
         runtime.pictures is None
-        or profile is None
+        or profile_id is None
         or not (size.isascii() and size.isdigit() and len(size) <= 5)
     ):
         return None, None
-    ref = PictureRef(profile.profile_id, content_id, kind, int(size), token)
+    ref = PictureRef(profile_id, content_id, kind, int(size), token)
     if not ref.is_valid:
         return None, None
     try:
@@ -114,20 +103,22 @@ async def async_browse_image(
 async def async_browse(
     hass: HomeAssistant,
     entry: SilohaConfigEntry,
-    profile: BrowsingProfile | None,
+    profile_id: str | None,
     address: ImageAddress,
     media_type: str | None,
     media_id: str | None,
 ) -> BrowseMedia:
     """Describe one level of the library."""
-    if profile is None or entry.runtime_data.reader is None:
+    if entry.runtime_data.reader is None:
         raise BrowseError(
             translation_domain=DOMAIN,
             translation_key="catalog_unavailable",
             translation_placeholders={"server": entry.title},
         )
+    if profile_id is None:
+        raise BrowseError(translation_domain=DOMAIN, translation_key="browse_not_released")
     names = await async_get_translations(hass, hass.config.language, "selector", {DOMAIN})
-    browser = _Browser(entry, profile, address, names)
+    browser = _Browser(entry, profile_id, address, names)
     try:
         return await browser.level(media_type, media_id)
     except (SiloNotFoundError, CursorError) as err:
@@ -150,7 +141,7 @@ class _Browser:
     def __init__(
         self,
         entry: SilohaConfigEntry,
-        profile: BrowsingProfile,
+        profile_id: str,
         address: ImageAddress,
         names: dict[str, str],
     ) -> None:
@@ -159,7 +150,7 @@ class _Browser:
         self._title = entry.title
         self._reader = runtime.reader
         self._pictures = runtime.pictures
-        self._profile = profile
+        self._profile_id = profile_id
         self._address = address
         self._names = names
         self._shelf = Shelf(
@@ -179,7 +170,7 @@ class _Browser:
         return self._names.get(f"component.{DOMAIN}.selector.media_browser.options.{key}") or key
 
     def _picture(self, content_id: str, art: Art, size: int) -> str | None:
-        ref = PictureRef(self._profile.profile_id, content_id, art.kind, size, art.token)
+        ref = PictureRef(self._profile_id, content_id, art.kind, size, art.token)
         if self._pictures is None or not ref.is_valid:
             return None
         self._pictures.remember(ref, art)
@@ -218,11 +209,10 @@ class _Browser:
         )
 
     async def _root(self) -> BrowseMedia:
-        folders = []
-        if self._profile.is_released:
-            # What a person has started says more about them than a library does.
-            folders.append(self._folder(CONTINUE_WATCHING, _ALL, self._name("continue_watching")))
-        folders.append(self._folder(RECENTLY_ADDED, _ALL, self._name("recently_added")))
+        folders = [
+            self._folder(source, _ALL, self._name(source))
+            for source in (CONTINUE_WATCHING, RECENTLY_ADDED)
+        ]
         for library in await self._libraries():
             folders.append(self._folder(LIBRARY, library["id"], library["name"]))
         return self._folder(
@@ -232,7 +222,7 @@ class _Browser:
     async def _libraries(self) -> list[dict[str, Any]]:
         return [
             library
-            for library in await self._reader.libraries(self._profile.profile_id)
+            for library in await self._reader.libraries(self._profile_id)
             if is_id(library["id"]) and library.get("media_type") in _LIBRARY_KINDS
         ]
 
@@ -245,10 +235,10 @@ class _Browser:
                 raise _not_found()
             library_id, title = name, library["name"]
             kind = _LIBRARY_KINDS[library["media_type"]]
-        elif name != _ALL or (source == CONTINUE_WATCHING and not self._profile.is_released):
+        elif name != _ALL:
             raise _not_found()
         page = await self._reader.items(
-            self._profile.profile_id,
+            self._profile_id,
             ItemsRequest(
                 source,
                 library_id=library_id,
@@ -296,13 +286,13 @@ class _Browser:
             media_content_type=kind,
             media_content_id=content_id,
             title=title or card_title(item) or content_id,
-            can_play=True,
+            can_play=is_content_id(content_id),
             can_expand=kind == SERIES,
             thumbnail=thumbnail,
         )
 
     async def _series(self, series_id: str) -> BrowseMedia:
-        answer = await self._reader.item(self._profile.profile_id, series_id, self._shelf)
+        answer = await self._reader.item(self._profile_id, series_id, self._shelf)
         item = answer["item"]
         if item.get("media_type") != SERIES:
             raise _not_found()
@@ -325,7 +315,7 @@ class _Browser:
             media_content_type=SERIES,
             media_content_id=series_id,
             title=card_title(item) or series_id,
-            can_play=True,
+            can_play=is_content_id(series_id),
             can_expand=True,
             children=seasons,
             children_media_class=MediaClass.SEASON,
@@ -339,9 +329,7 @@ class _Browser:
         return self._name("specials") if number == 0 else f"{self._name('season')} {number}"
 
     async def _season(self, series_id: str, number: int) -> BrowseMedia:
-        episodes = await self._reader.episodes(
-            self._profile.profile_id, series_id, number, self._shelf
-        )
+        episodes = await self._reader.episodes(self._profile_id, series_id, number, self._shelf)
         children = []
         for episode in episodes:
             name = episode.get("title") or card_title(episode) or episode["content_id"]

@@ -54,12 +54,7 @@ from .launch import (
     parse_content_id,
     read_launchers,
 )
-from .media_browser import (
-    BrowsingProfile,
-    async_browse,
-    async_browse_image,
-    async_browsing_profile,
-)
+from .media_browser import async_browse, async_browse_image, async_browsing_profile
 from .messaging import (
     async_send_message,
     async_send_to_target,
@@ -461,7 +456,7 @@ class SiloDevicePlayer(SiloPlayer):
 
     # -------------------------------------------------------- starting a title
 
-    async def _browsing_profile(self) -> BrowsingProfile | None:
+    async def _browsing_profile(self) -> str | None:
         return await async_browsing_profile(self._entry, self._last_profile)
 
     async def async_browse_media(
@@ -532,21 +527,26 @@ class SiloDevicePlayer(SiloPlayer):
         """Id and kind of what the TV is sent.
 
         A series stands for the episode that the profile would watch next. The
-        library also decides when the caller does not say what the title is.
+        library also decides when the caller does not say what the title is. It
+        is read as a profile that is released for dashboards, or not at all.
         """
         kind = str(media_type).casefold()
         if kind in PLAYABLE:
             return content_id, kind
-        reader, profile = self._runtime.reader, await self._browsing_profile()
-        if reader is None or profile is None:
+        reader, profile_id = self._runtime.reader, await self._browsing_profile()
+        if reader is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="catalog_unavailable",
                 translation_placeholders={"server": self._entry.title},
             )
+        if profile_id is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="play_not_released"
+            )
         try:
             row = await reader.read_item(
-                profile.profile_id,
+                profile_id,
                 content_id,
                 poster_size=DEFAULT_POSTER_SIZE,
                 backdrop_size=BACKDROP_SIZE,

@@ -393,6 +393,9 @@ export function suggestProfile(hass) {
 
 const PLAYABLE = ["movie", "series", "episode"];
 
+/** What a TV can be sent as an id. ``launch.py`` refuses every other one. */
+const CONTENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
 /**
  * The players that can start a title: id and name, sorted by name.
  *
@@ -400,7 +403,7 @@ const PLAYABLE = ["movie", "series", "episode"];
  * entity that controls the same TV.
  */
 export function playTargets(hass, item, language) {
-  if (!PLAYABLE.includes(item.media_type)) return [];
+  if (!PLAYABLE.includes(item.media_type) || !CONTENT_ID.test(item.content_id)) return [];
   return silohaPlayers(hass)
     .filter((entityId) => {
       const stateObj = hass.states?.[entityId];

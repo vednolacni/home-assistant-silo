@@ -27,6 +27,7 @@ from tests.ha.conftest import (
     setup_entry,
     wait_for,
 )
+from tests.ha.test_calendar import calendars
 from tests.ha.test_launch import add_launcher
 
 FLOW_URL = "/api/config/config_entries/flow"
@@ -874,6 +875,64 @@ async def test_profiles_for_the_dashboard(
     await settle(hass)
     assert entry.options["dashboard_profiles"] == []
     assert field_of(await open_options(hass, entry), "dashboard_profiles")[0].default() == []
+
+
+async def test_profiles_for_the_calendars_of_a_second_account(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str
+) -> None:
+    """Saving any other option leaves them as they are."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    viewer = silo.add_user("ines", profiles=("Ines",))
+    ines = silo.profiles[viewer["id"]][0]["id"]
+    ben = silo.add_profile("Ben", user=viewer, has_pin=True)["id"]
+    entry = await setup_entry(hass, make_entry(silo, live_key, silo.add_key(user=viewer)))
+    assert calendars(hass, entry) == {"calendar.siloha_ines"}
+
+    result = await open_options(hass, entry)
+    marker, selector = field_of(result, "calendar_profiles")
+    assert marker.default() == [ines]
+    assert selector.config["multiple"] is True
+    assert selector.config["options"] == [
+        {"value": ines, "label": "Ines"},
+        {"value": ben, "label": "Ben (PIN)"},
+    ]
+    assert field_of(result, "dashboard_profiles")[1].config["options"] == [
+        {"value": marta, "label": "Marta"}
+    ]
+    await hass.config_entries.options.async_configure(result["flow_id"], {"scan_interval": 30})
+    await settle(hass)
+    assert entry.options["dashboard_profiles"] == [marta]
+    assert entry.options["calendar_profiles"] == [ines]
+    assert calendars(hass, entry) == {"calendar.siloha_ines"}
+
+    result = await open_options(hass, entry)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"calendar_profiles": [ben]}
+    )
+    await settle(hass)
+    assert calendars(hass, entry) == {"calendar.siloha_ben"}
+
+    result = await open_options(hass, entry)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"calendar_profiles": []})
+    await settle(hass)
+    assert calendars(hass, entry) == set()
+    assert field_of(await open_options(hass, entry), "calendar_profiles")[0].default() == []
+
+
+async def test_two_keys_of_one_account_have_one_choice(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str, admin_key: str
+) -> None:
+    """The calendars are those of the profiles for the dashboard."""
+    entry = await setup_entry(hass, make_entry(silo, live_key, admin_key))
+    result = await open_options(hass, entry)
+    assert "dashboard_profiles" in fields_of(result)
+    assert "calendar_profiles" not in fields_of(result)
+
+    await hass.config_entries.options.async_configure(result["flow_id"], {"scan_interval": 30})
+    await settle(hass)
+
+    assert "calendar_profiles" not in entry.options
+    assert calendars(hass, entry) == {"calendar.siloha_marta"}
 
 
 async def test_a_released_profile_that_was_deleted(

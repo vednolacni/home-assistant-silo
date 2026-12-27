@@ -37,7 +37,8 @@ playback device with the media player of the same TV, as
 | **Entities for profiles** | on | A media player and a message target for each profile. Turning it off removes them |
 | **Entities for playback devices** | on | The same for each device that has played something. Turning it off removes them |
 | **Profile** | chosen at setup | The profile for the library. Shown only if there is more than one |
-| **Profiles for the dashboard** | all without a PIN | The profiles whose library the dashboard cards may show. Those with a PIN in Silo are marked "(PIN)". Shown only if a key can read the library |
+| **Profiles for the dashboard** | all without a PIN | The profiles whose library the dashboard cards and the [media browser of a paired TV](launch.md#whose-library-is-used) may show. Those with a PIN in Silo are marked "(PIN)". Shown only if a key can read the library |
+| **Profiles for the release calendars** | all without a PIN | The profiles that get a [release calendar](calendar.md). Shown only if the key for the calendars belongs to another account than the one for the library. Otherwise the profiles for the dashboard get them |
 | **Address for Open in Silo** | empty | The address at which people open Silo in a browser, for example `https://silo.example.org`, if it is not the server address. Used for links only; SiloHA does not check whether it can be reached |
 
 Saving reloads the integration.

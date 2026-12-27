@@ -29,6 +29,7 @@ from tests.ha.conftest import (
     lifecycle,
     make_entry,
     poll,
+    settle,
     setup_entry,
     wait_for,
 )
@@ -62,12 +63,14 @@ async def paired(
     launcher: str,
     key: str | None = None,
     app_id: str | None = None,
+    **options: Any,
 ) -> MockConfigEntry:
     """An entry whose TV has played before and is idle now."""
     silo.add_device("Living room TV", device_id="tv-1")
     row = silo.add_session(device_id="tv-1", device_platform="android-tv")
     pairing = {"entity_id": launcher} | ({"app_id": app_id} if app_id else {})
-    entry = make_entry(silo, key or silo.add_key(), options={"launchers": {"tv-1": pairing}})
+    options["launchers"] = {"tv-1": pairing}
+    entry = make_entry(silo, key or silo.add_key(), options=options)
     await setup_entry(hass, entry)
     silo.end_session(row["session_id"])
     silo.add_history(row)
@@ -298,6 +301,31 @@ async def test_a_series_with_nothing_to_play(
         await play(hass, "series-1", "series")
     assert refused.value.translation_key == "no_episode_to_play"
     assert not seen
+
+
+@pytest.mark.parametrize(("has_pin", "options"), [(True, {}), (False, {"dashboard_profiles": []})])
+async def test_no_title_is_looked_up_as_a_profile_that_is_not_released(
+    hass: HomeAssistant, silo: FakeSilo, has_pin: bool, options: dict[str, Any]
+) -> None:
+    """The next episode says how far somebody is. A movie by its id says nothing."""
+    silo.profiles[silo.owner["id"]][0]["has_pin"] = has_pin
+    silo.add_item("Lights", kind="series", content_id="series-1", play_content_id="episode-7")
+    launcher = add_launcher(hass, "apple_tv")
+    await paired(hass, silo, launcher, **options)
+    seen = launches(hass, launcher, lambda: silo.add_session(device_id="tv-1", media_item_id=MOVIE))
+    # What played before was read for its end credits.
+    await settle(hass)
+    silo.clear_requests()
+
+    for media_type in ("series", "video"):
+        with pytest.raises(ServiceValidationError) as refused:
+            await play(hass, "series-1", media_type)
+        assert refused.value.translation_key == "play_not_released"
+    assert not silo.requests_to("/catalog/items/*")
+    assert not seen
+
+    await play(hass)
+    assert len(seen) == 1
 
 
 async def test_titles_the_library_does_not_give(hass: HomeAssistant, silo: FakeSilo) -> None:

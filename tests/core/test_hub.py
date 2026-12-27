@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from fnmatch import fnmatchcase
 import json
 from typing import Any, cast
 import uuid
@@ -11,7 +12,7 @@ import uuid
 import aiohttp
 import pytest
 
-from custom_components.siloha import hub as hub_module
+from custom_components.siloha import api, hub as hub_module
 from custom_components.siloha.api import (
     SiloApiError,
     SiloAuthError,
@@ -22,6 +23,7 @@ from custom_components.siloha.api import (
     SiloRateLimitError,
     SiloRedirectError,
     SiloResponseError,
+    SiloTimeoutError,
     SiloUnavailableError,
 )
 from custom_components.siloha.hub import (
@@ -666,7 +668,6 @@ CORE_READS = [
     "/profiles",
     "/catalog",
     "/scan/capabilities",
-    "/admin/insights/capabilities",
 ]
 
 
@@ -680,7 +681,23 @@ async def test_a_refusal_costs_only_the_capability_that_was_asked_for(
 
     access = await probe_key(admin_client)
 
-    assert access.capabilities == ADMIN_CAPABILITIES - {capability}
+    lost = {capability}
+    if capability is Capability.REQUESTS:
+        lost.add(Capability.REQUEST_DECISIONS)  # nothing to decide without them
+    assert access.capabilities == ADMIN_CAPABILITIES - lost
+
+
+async def test_a_server_without_requests_has_none_to_decide(
+    silo: FakeSilo, admin_client: SiloClient
+) -> None:
+    """Its "not found" for the decision looks like that for a request nobody made."""
+    silo.fail("/admin/requests/*", 404)
+
+    access = await probe_key(admin_client)
+
+    lost = {Capability.REQUESTS, Capability.REQUEST_DECISIONS}
+    assert access.capabilities == ADMIN_CAPABILITIES - lost
+    assert silo.requests_to("/admin/requests/*/approve") == []
 
 
 @pytest.mark.parametrize("status", [408, 500, 502, 503, 504])
@@ -692,6 +709,59 @@ async def test_a_service_that_is_down_keeps_its_capability(
     silo.fail(path, status)
 
     assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES
+
+
+#: What is asked for things a hub can do without, documents and tries included.
+OPTIONAL_PROBES = [
+    *(path for path, _ in OPTIONAL_READS),
+    "/admin/insights/capabilities",
+    "/admin/requests/*/approve",
+    "/favorites/*",
+]
+
+
+def hang(silo: FakeSilo, client: SiloClient, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    """Leave the requests to a path unanswered, and do not wait long for them."""
+    request = client.request
+
+    async def impatient(method: str, asked: str, **options: Any) -> Any:
+        limit = 0.05 if fnmatchcase(asked, path) else api.DEFAULT_TIMEOUT
+        return await request(method, asked, request_timeout=limit, **options)
+
+    monkeypatch.setattr(client, "request", impatient)
+    silo.stall(path)
+
+
+@pytest.mark.parametrize("path", OPTIONAL_PROBES)
+async def test_a_service_that_hangs_keeps_its_capability(
+    silo: FakeSilo, admin_client: SiloClient, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """One answer that does not come is no reason to do without all the others."""
+    hang(silo, admin_client, monkeypatch, path)
+
+    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES
+    assert silo.requests_to(path)
+
+
+@pytest.mark.parametrize("status", [408, 500, 503])
+async def test_statistics_that_are_down_keep_their_capability(
+    silo: FakeSilo, admin_client: SiloClient, status: int
+) -> None:
+    """The document and what it describes fail together."""
+    silo.fail("/admin/insights/*", status)
+
+    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES
+
+
+async def test_statistics_whose_document_is_down_still_check_the_key(
+    silo: FakeSilo, admin_client: SiloClient
+) -> None:
+    silo.fail("/admin/insights/capabilities", 503)
+    silo.fail("/admin/insights/people", 403)
+
+    access = await probe_key(admin_client)
+
+    assert access.capabilities == ADMIN_CAPABILITIES - {Capability.INSIGHTS}
 
 
 @pytest.mark.parametrize("status", [500, 503])
@@ -745,16 +815,26 @@ async def test_a_refused_core_read_costs_its_capability(
     assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES - lost
 
 
+@pytest.mark.parametrize("path", ["/admin/server/status", "/admin/insights/capabilities"])
 async def test_a_connection_that_fails_ends_the_probe(
-    silo: FakeSilo, admin_client: SiloClient
+    silo: FakeSilo, admin_client: SiloClient, path: str
 ) -> None:
     """A server that went away says nothing about the key."""
-    silo.drop("/admin/server/status")
+    silo.drop(path)
 
     with pytest.raises(SiloConnectionError):
         await probe_key(admin_client)
 
-    assert silo.requests[-1].path == "/admin/server/status"
+    assert silo.requests[-1].path == path
+
+
+async def test_a_core_read_that_hangs_ends_the_probe(
+    silo: FakeSilo, admin_client: SiloClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hang(silo, admin_client, monkeypatch, "/profiles")
+
+    with pytest.raises(SiloTimeoutError):
+        await probe_key(admin_client)
 
 
 async def test_an_answer_that_is_not_json_ends_the_probe(
@@ -919,6 +999,30 @@ def test_the_routing_rule_on_its_own() -> None:
     assert (hub.profile_id, hub.server_version, hub.server_id) == ("p-1", None, None)
     with pytest.raises(SiloCapabilityError):
         hub.client(Capability.SCAN)
+
+
+@pytest.mark.parametrize(
+    ("library", "calendar", "expected"),
+    [("1", "1", False), ("1", "2", True), ("1", None, True), (None, None, True)],
+)
+def test_the_account_of_the_calendars(
+    library: str | None, calendar: str | None, expected: bool
+) -> None:
+    """An account that is not known is taken for another one."""
+    browses, plans = {Capability.CATALOG}, {Capability.CATALOG, Capability.CALENDAR}
+    clients = [
+        SiloClient(cast(aiohttp.ClientSession, None), "http://silo.test", f"sa_fake_{number}")
+        for number in range(2)
+    ]
+
+    def hub(*rows: tuple[set[Capability], str | None]) -> SiloHub:
+        access = [KeyAccess(set(found), account={"id": account}) for found, account in rows]
+        return SiloHub(clients[: len(rows)], access, info={}, server_id=None)
+
+    assert hub((browses, library), (plans, calendar)).calendar_is_elsewhere is expected
+    # One key for both, and no calendar at all.
+    assert not hub((plans, library), (plans, calendar)).calendar_is_elsewhere
+    assert not hub((browses, library), (browses, calendar)).calendar_is_elsewhere
 
 
 async def test_keys_are_trimmed_and_a_repeated_key_is_probed_once(

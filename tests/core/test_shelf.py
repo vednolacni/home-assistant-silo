@@ -412,6 +412,16 @@ def test_a_pin_set_later_counts() -> None:
     assert released_profiles({"dashboard_profiles": ["a", "c"]}, PROFILES, later) == {"a"}
 
 
+def test_the_profiles_of_another_account_have_a_choice_of_their_own() -> None:
+    """The choice for the dashboard says nothing about them, and the other way round."""
+    options = {"dashboard_profiles": ["b"]}
+    default = released_profiles({}, PROFILES)
+    assert released_profiles(options, PROFILES, option="calendar_profiles") == default
+    options = {"calendar_profiles": ["b"]}
+    assert released_profiles(options, PROFILES, option="calendar_profiles") == {"b"}
+    assert released_profiles(options, PROFILES) == default
+
+
 @pytest.mark.parametrize(
     ("options", "address"),
     [

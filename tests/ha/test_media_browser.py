@@ -9,7 +9,7 @@ from homeassistant.setup import async_setup_component
 import pytest
 
 from tests.fake_silo import FakeSilo
-from tests.ha.conftest import MockConfigEntry, make_entry, poll, setup_entry
+from tests.ha.conftest import Clock, MockConfigEntry, make_entry, poll, settle, setup_entry
 from tests.ha.test_launch import TV, add_launcher
 
 
@@ -212,18 +212,90 @@ async def test_the_library_is_that_of_who_watched_last(
     assert await reader() == owner["id"]
 
 
+@pytest.mark.parametrize(("has_pin", "options"), [(True, {}), (False, {"dashboard_profiles": []})])
 async def test_a_profile_that_is_not_released(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    hass_ws_client: Any,
+    has_pin: bool,
+    options: dict[str, Any],
+) -> None:
+    """Nothing is read as it, and the error says what an administrator can do."""
+    silo.profiles[silo.owner["id"]][0]["has_pin"] = has_pin
+    silo.add_library("Films", library_id="1")
+    await paired(hass, silo, **options)
+    client = await hass_ws_client(hass)
+    # The title on the TV is read for its end credits, which nobody sees.
+    await settle(hass)
+    silo.clear_requests()
+    for item in (
+        None,
+        {"media_content_type": "continue_watching", "media_content_id": "all"},
+        {"media_content_type": "recently_added", "media_content_id": "all"},
+        {"media_content_type": "library", "media_content_id": "1"},
+        {"media_content_type": "series", "media_content_id": "series-1"},
+    ):
+        answer = await ask(client, item)
+        assert not answer["success"]
+        assert "Profiles for the dashboard" in answer["error"]["message"]
+    assert not silo.requests_to("/user/libraries")
+    assert not silo.requests_to("/catalog*")
+
+
+@pytest.mark.parametrize("released", ["Marta", "Ben"])
+async def test_only_the_released_one_of_two_profiles_is_shown(
+    hass: HomeAssistant, silo: FakeSilo, hass_ws_client: Any, released: str
+) -> None:
+    """Ben watched last and SiloHA works as Marta. Either takes the other's place."""
+    owner = silo.profiles[silo.owner["id"]][0]
+    ben = silo.add_profile("Ben")
+    chosen = {"Marta": owner["id"], "Ben": ben["id"]}[released]
+    await paired(hass, silo, ben, profile_id=owner["id"], dashboard_profiles=[chosen])
+    client = await hass_ws_client(hass)
+    silo.clear_requests()
+
+    root = await browse(client)
+
+    assert titles(root) == ["Continue watching", "Recently added"]
+    assert {sent.profile_id for sent in silo.requests_to("/user/libraries")} == {chosen}
+
+
+async def test_a_pin_that_is_set_later_closes_the_library(
+    hass: HomeAssistant, silo: FakeSilo, hass_ws_client: Any, hass_client: Any, clock: Clock
+) -> None:
+    """With its pictures, whose addresses are known by then."""
+    films = silo.add_library("Films", library_id="1")
+    link = silo.add_artwork("heat/poster", b"one")
+    silo.add_item("Heat", library=films, content_id="movie-1", poster_url=link)
+    await paired(hass, silo)
+    client, browser = await hass_ws_client(hass), await hass_client()
+    address = (await browse(client, "Films"))["children"][0]["thumbnail"]
+    assert (await browser.get(address)).status == 200
+
+    silo.profiles[silo.owner["id"]][0]["has_pin"] = True
+    clock.move(3600)
+
+    assert (await browser.get(address)).status == 404
+    answer = await ask(client)
+    assert not answer["success"]
+    assert "Profiles for the dashboard" in answer["error"]["message"]
+
+
+async def test_a_title_whose_id_no_tv_can_be_sent(
     hass: HomeAssistant, silo: FakeSilo, hass_ws_client: Any
 ) -> None:
-    """The library of the acting profile is shown, but not what it started."""
-    silo.add_library("Films", library_id="1")
-    await paired(hass, silo, dashboard_profiles=[])
-    client = await hass_ws_client(hass)
-    assert titles(await browse(client)) == ["Recently added", "Films"]
-    answer = await ask(
-        client, {"media_content_type": "continue_watching", "media_content_id": "all"}
-    )
-    assert not answer["success"]
+    """It is listed, but does not offer what would fail."""
+    films = silo.add_library("Films", library_id="1")
+    silo.add_item("Heat", library=films, content_id="movie-1")
+    silo.add_item("Tides", library=films, content_id="movie~2")
+    await paired(hass, silo)
+
+    level = await browse(await hass_ws_client(hass), "Films")
+
+    assert [(row["title"], row["can_play"]) for row in level["children"]] == [
+        ("Heat", True),
+        ("Tides", False),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -268,3 +340,21 @@ async def test_a_server_that_does_not_answer(
     answer = await ask(client)
     assert not answer["success"]
     assert "Silo could not list the library" in answer["error"]["message"]
+
+
+async def test_a_server_that_is_gone_is_not_named(
+    hass: HomeAssistant, silo: FakeSilo, hass_ws_client: Any
+) -> None:
+    """Every user reads this error, so it holds neither host nor port."""
+    await paired(hass, silo)
+    client = await hass_ws_client(hass)
+    port = silo.url.rpartition(":")[2]
+    await silo.close()
+
+    answer = await ask(client)
+
+    assert not answer["success"]
+    message = answer["error"]["message"]
+    assert "Silo could not list the library: GET /user/libraries failed" in message
+    assert "127.0.0.1" not in message
+    assert port not in message

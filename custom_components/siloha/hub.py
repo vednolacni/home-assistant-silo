@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 import logging
 from typing import Any
@@ -31,6 +31,7 @@ from .api import (
     SiloRateLimitError,
     SiloRedirectError,
     SiloResponseError,
+    SiloTimeoutError,
     SiloUnavailableError,
 )
 
@@ -43,6 +44,9 @@ MAX_PROFILE_PROBES = 4
 NO_VERSION = "unavailable"
 #: Answers to a request without effect that only a key gets which may make it.
 _ADMITTED = frozenset({400, 404, 409, 422})
+#: One operation failed or hangs, while the server is there. Without a
+#: connection there is no server, and that ends every probe.
+_OUT_OF_ORDER = (SiloUnavailableError, SiloTimeoutError)
 
 
 class Capability(StrEnum):
@@ -115,13 +119,14 @@ async def _admitted(call: Awaitable[Any]) -> bool:
     """Whether this key may use an operation, even while the operation fails.
 
     The server refuses a missing scope or role before the operation runs, so a
-    5xx comes from an operation the key was admitted to. Reads that a hub can
-    do without use this: one broken service must not keep the rest from
-    loading, and its entities recover by themselves once it works again.
+    5xx comes from an operation the key was admitted to, and so does an answer
+    that takes too long. Reads that a hub can do without use this: one broken
+    service must not keep the rest from loading, and its entities recover by
+    themselves once it works again.
     """
     try:
         return await _attempt(call) is not None
-    except SiloUnavailableError as err:
+    except _OUT_OF_ORDER as err:
         _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
         return True
 
@@ -158,7 +163,7 @@ async def _may_decide_requests(client: SiloClient) -> bool:
         await client.decide_request(str(uuid.uuid4()), "approve")
     except (SiloAuthError, SiloRateLimitError):
         raise
-    except SiloUnavailableError as err:
+    except _OUT_OF_ORDER as err:
         _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
     except SiloApiError as err:
         return err.status in _ADMITTED
@@ -176,11 +181,25 @@ async def _may_write_state(client: SiloClient, profile_id: str) -> bool:
         await client.set_favorite(profile_id, str(uuid.uuid4()), False)
     except (SiloAuthError, SiloRateLimitError):
         raise
-    except SiloUnavailableError as err:
+    except _OUT_OF_ORDER as err:
         _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
     except SiloApiError as err:
         return err.status in _ADMITTED
     return True
+
+
+async def _may_read_insights(client: SiloClient, day: date) -> bool:
+    """Whether this key may read the viewing statistics.
+
+    When the document that says whether the server keeps them is out of order,
+    the statistics themselves are asked.
+    """
+    try:
+        if not _feature_on(await _attempt(client.insights_capabilities())):
+            return False
+    except _OUT_OF_ORDER as err:
+        _LOGGER.debug("Silo capability probe answered %s; asking the statistics", err)
+    return await _admitted(client.people_insights(day, "UTC", limit=1))
 
 
 def _feature_on(document: Any) -> bool:
@@ -281,14 +300,13 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
     if _feature_on(await _attempt(client.scan_capabilities())):
         found.add(Capability.SCAN)
 
-    if await _may_decide_requests(client):
+    # A server without requests answers the probe as if the key were admitted.
+    if Capability.REQUESTS in found and await _may_decide_requests(client):
         found.add(Capability.REQUEST_DECISIONS)
 
     # The day does not matter: any day shows whether the key is admitted.
     today = datetime.now(UTC).date()
-    if _feature_on(await _attempt(client.insights_capabilities())) and await _admitted(
-        client.people_insights(today, "UTC", limit=1)
-    ):
+    if await _may_read_insights(client, today):
         found.add(Capability.INSIGHTS)
     if access.profile_id is not None and await _admitted(
         client.release_calendar(access.profile_id, today, today, "UTC")
@@ -385,6 +403,21 @@ class SiloHub:
         if not self.has(Capability.CATALOG):
             return []
         return self.access(Capability.CATALOG).profiles
+
+    @property
+    def calendar_is_elsewhere(self) -> bool:
+        """Whether the calendars belong to another account than the library.
+
+        True as well when an account is not known. The profiles that were
+        chosen for the one must never be taken for profiles of the other.
+        """
+        if not self.has(Capability.CALENDAR):
+            return False
+        calendar, library = self.access(Capability.CALENDAR), self.access(Capability.CATALOG)
+        if calendar is library:
+            return False
+        account = calendar.account.get("id")
+        return not account or account != library.account.get("id")
 
     @property
     def can_write_state(self) -> bool:

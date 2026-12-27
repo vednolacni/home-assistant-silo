@@ -38,7 +38,11 @@ async def test_the_download_names_nobody(
             admin_key,
             live_key,
             created_key_id="created-4711",
-            options={"profile_id": profile["id"]},
+            options={
+                "profile_id": profile["id"],
+                "dashboard_profiles": [profile["id"]],
+                "calendar_profiles": ["profile-of-ines"],
+            },
         ),
     )
     assert await async_setup_component(hass, "http", {})
@@ -60,6 +64,7 @@ async def test_the_download_names_nobody(
         SERVER_ID,
         "marta",
         profile["id"],
+        "profile-of-ines",
         "hidden shelf",
         "lib-hidden-shelf",
         "paper harbor",

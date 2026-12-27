@@ -69,6 +69,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MONITOR_KEY_LABEL,
     MONITOR_KEY_SCOPES,
+    OPT_CALENDAR_PROFILES,
     OPT_DASHBOARD_PROFILES,
     OPT_DEVICE_PLAYERS,
     OPT_PROFILE_ID,
@@ -140,7 +141,7 @@ async def async_probe(
     except SiloAuthError:
         return None, "invalid_auth"
     except SiloRedirectError as err:
-        # The form cannot name the target, so it is kept for the log.
+        # Neither the form nor the error names the target. The client logged it.
         _LOGGER.debug("The address of the Silo server leads elsewhere: %s", err)
         return None, "redirected"
     except (SiloConnectionError, SiloUnavailableError, SiloRateLimitError) as err:
@@ -236,6 +237,21 @@ def _released_options(profiles: list[dict[str, Any]]) -> list[SelectOptionDict]:
         )
         for option in _profile_options(profiles)
     ]
+
+
+def _released_field(
+    options: Mapping[str, Any], option: str, profiles: list[dict[str, Any]]
+) -> dict[Any, Any]:
+    """The field that releases profiles of one account. Those released now are ticked."""
+    released = released_profiles(options, profiles, option=option)
+    ticked = [row["value"] for row in _profile_options(profiles) if row["value"] in released]
+    return {
+        vol.Optional(option, default=ticked): SelectSelector(
+            SelectSelectorConfig(
+                options=_released_options(profiles), multiple=True, mode=SelectSelectorMode.LIST
+            )
+        )
+    }
 
 
 def _has_pin(profile: Mapping[str, Any]) -> bool:
@@ -704,21 +720,10 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
                     SelectSelectorConfig(options=profiles, mode=SelectSelectorMode.DROPDOWN)
                 )
             if hub.has(Capability.CATALOG):
-                released = released_profiles(current, hub.profiles)
-                fields[
-                    vol.Optional(
-                        OPT_DASHBOARD_PROFILES,
-                        default=[
-                            option["value"] for option in profiles if option["value"] in released
-                        ],
-                    )
-                ] = SelectSelector(
-                    SelectSelectorConfig(
-                        options=_released_options(hub.profiles),
-                        multiple=True,
-                        mode=SelectSelectorMode.LIST,
-                    )
-                )
+                fields.update(_released_field(current, OPT_DASHBOARD_PROFILES, hub.profiles))
+            if hub.calendar_is_elsewhere:
+                others = hub.access(Capability.CALENDAR).profiles
+                fields.update(_released_field(current, OPT_CALENDAR_PROFILES, others))
         fields[vol.Optional(OPT_PUBLIC_URL)] = _URL_SELECTOR
         return fields
 

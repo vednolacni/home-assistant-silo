@@ -133,6 +133,59 @@ async def test_a_title_without_a_marker(
     assert len(silo.requests_to("/catalog/items/unknown")) == 1
 
 
+async def test_a_title_that_could_not_be_read_is_read_again(
+    hass: HomeAssistant, silo: FakeSilo, live: MockConfigEntry, clock: Clock
+) -> None:
+    """A minute later, although the session brings nothing new meanwhile."""
+    events = async_capture_events(hass, "siloha_event")
+    silo.fail("/catalog/items/m1", 503, times=1)
+    row = silo.add_session(media_item_id="m1", media_file_id="70", **at(START - 100))
+    await lifecycle(silo, "started", row)
+    await wait_for(lambda: TIMER in siloha_timers(hass), "the timer of the second read")
+    assert len(silo.requests_to("/catalog/items/m1")) == 1
+
+    await clock.advance(30)
+    assert len(silo.requests_to("/catalog/items/m1")) == 1
+    # The timer still needs its whole delay, see ``Clock.run_timers``.
+    await clock.advance(61)
+    assert len(silo.requests_to("/catalog/items/m1")) == 2
+
+    row.update(at(START + 5))
+    await poll(hass, live)
+    assert len(credits_events(events)) == 1
+
+
+async def test_a_title_that_cannot_be_read_is_given_up(
+    hass: HomeAssistant, silo: FakeSilo, live: MockConfigEntry, clock: Clock
+) -> None:
+    silo.fail("/catalog/items/m1", 503)
+    row = silo.add_session(media_item_id="m1", media_file_id="70", **at(START - 1000))
+    await lifecycle(silo, "started", row)
+    await wait_for(lambda: TIMER in siloha_timers(hass), "the timer of the second read")
+
+    for _ in range(4):
+        await clock.advance(61)
+
+    assert len(silo.requests_to("/catalog/items/m1")) == 3
+    assert TIMER not in siloha_timers(hass)
+
+
+async def test_a_long_update_interval_does_not_delay_the_moment(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str, clock: Clock
+) -> None:
+    """A position is carried from one read to the next, not only for a minute."""
+    silo.add_marked_item("Granite Tide", content_id="m1", credits_start=START)
+    await connect(hass, silo, make_entry(silo, live_key, options={"scan_interval": 120}))
+    events = async_capture_events(hass, "siloha_event")
+    row = silo.add_session(media_item_id="m1", **at(START - 90))
+    await lifecycle(silo, "started", row)
+    await wait_for(lambda: TIMER in siloha_timers(hass), "the timer")
+
+    await clock.advance(91)
+
+    assert len(credits_events(events)) == 1
+
+
 async def test_without_the_catalog_nothing_is_asked(hass: HomeAssistant, silo: FakeSilo) -> None:
     silo.add_marked_item("Granite Tide", content_id="m1", credits_start=START)
     silo.add_session(media_item_id="m1", **at(START - 10))

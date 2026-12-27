@@ -10,7 +10,9 @@ import pytest
 from custom_components.siloha.api import SiloClient
 from custom_components.siloha.markers import (
     MAX_CARRY,
+    MAX_READS,
     NO_MARKERS,
+    READ_RETRY,
     REWIND,
     CreditsTracker,
     Markers,
@@ -67,8 +69,8 @@ def test_no_usable_marker(item: Any) -> None:
 class Bench:
     """A tracker with one session and a clock a test controls."""
 
-    def __init__(self) -> None:
-        self.tracker = CreditsTracker()
+    def __init__(self, max_carry: float = MAX_CARRY) -> None:
+        self.tracker = CreditsTracker(max_carry)
         self.now = 100.0
         self.fields: dict[str, Any] = {
             "session_id": "a",
@@ -98,6 +100,10 @@ class Bench:
     def wait(self, seconds: float) -> int:
         self.now += seconds
         return len(self.tracker.due(self.now))
+
+    @property
+    def wanted(self) -> tuple[str, str] | None:
+        return self.tracker.wanted(self.now)
 
     @property
     def delay(self) -> float | None:
@@ -197,6 +203,23 @@ def test_again_only_after_going_back(bench: Bench) -> None:
     assert bench.wait(1) == 1
 
 
+def test_a_file_with_later_credits_is_no_way_back(bench: Bench) -> None:
+    bench.report(START - 5)
+    bench.tracker.learn("a", "m1", Markers(START, {"71": START + 100}))
+    assert bench.wait(5) == 1
+
+    # Before the credits of this file, but the viewer only changed the version.
+    assert bench.report(START + 10, media_file_id="71") == 0
+    assert bench.delay is None
+    assert bench.report(START + 95) == 0
+    assert bench.wait(10) == 0
+
+    assert bench.report(START + 100 - REWIND - 1) == 0  # still after what was announced
+    assert bench.report(START - REWIND - 1) == 0
+    assert bench.report(START + 95) == 0
+    assert bench.wait(5) == 1
+
+
 def test_a_session_that_starts_inside_the_credits(bench: Bench) -> None:
     assert bench.report(START + 5) == 0
     assert bench.learn() == 0
@@ -222,10 +245,10 @@ def test_a_new_title_in_the_same_session(bench: Bench) -> None:
     bench.learn()
     assert bench.wait(5) == 1
 
-    assert bench.tracker.wanted() is None
+    assert bench.wanted is None
     # It starts where the last one ended: beyond the start is not a crossing.
     assert bench.report(START + 50, media_item_id="m2") == 0
-    assert bench.tracker.wanted() == ("a", "m2")
+    assert bench.wanted == ("a", "m2")
     assert bench.learn(START) == 0
 
     assert bench.report(10, media_item_id="m3") == 0
@@ -234,7 +257,7 @@ def test_a_new_title_in_the_same_session(bench: Bench) -> None:
 
     # Back to the first title, which is still known.
     bench.report(START - 5, media_item_id="m1")
-    assert bench.tracker.wanted() is None
+    assert bench.wanted is None
     assert bench.wait(5) == 1
 
 
@@ -256,6 +279,19 @@ def test_a_player_that_vanished_does_not_walk_into_the_credits(bench: Bench) -> 
     for _ in range(30):
         bench.now += 10
         assert bench.report() == 0
+
+
+def test_reads_that_are_far_apart_carry_a_position_further() -> None:
+    bench = Bench(max_carry=310)
+    bench.report(START - 250)
+    bench.learn()
+    assert bench.delay == pytest.approx(250)
+    assert bench.wait(249) == 0
+    assert bench.wait(1) == 1
+
+    bench.report(START - 400)
+    assert bench.delay is None
+    assert bench.wait(1000) == 0
 
 
 def test_an_old_report_is_carried_a_minute_at_most(bench: Bench) -> None:
@@ -285,13 +321,52 @@ def test_nothing_to_go_by(bench: Bench) -> None:
 
 def test_every_title_is_wanted_once(bench: Bench) -> None:
     bench.report(10)
-    assert bench.tracker.wanted() == ("a", "m1")
+    assert bench.wanted == ("a", "m1")
     bench.tracker.learn("a", "m1", NO_MARKERS)
     bench.report(20)
-    assert bench.tracker.wanted() is None
+    assert bench.wanted is None
 
     # An answer for a session that is gone is dropped.
     bench.tracker.update([], bench.now, bench.utcnow)
     bench.tracker.learn("a", "m1", Markers(5.0))
-    assert bench.tracker.wanted() is None
+    bench.tracker.failed("a", "m1", bench.now)
+    assert bench.wanted is None
     assert bench.tracker.due(bench.now) == []
+
+
+def test_a_read_that_failed_is_repeated_after_a_while(bench: Bench) -> None:
+    bench.report(START - 100)
+    assert bench.tracker.next_read(bench.now) is None  # wanted at once
+    bench.tracker.failed("a", "m1", bench.now)
+
+    assert bench.wanted is None
+    assert bench.tracker.next_read(bench.now) == READ_RETRY
+    bench.wait(READ_RETRY - 1)
+    assert bench.wanted is None
+    bench.wait(1)
+    assert bench.wanted == ("a", "m1")
+
+    bench.report(START - 20)
+    assert bench.learn() == 0
+    assert bench.tracker.next_read(bench.now) is None
+    assert bench.wait(20) == 1
+
+
+def test_a_title_is_given_up_after_some_failures(bench: Bench) -> None:
+    """Every title has reads of its own, and so has the next session."""
+    bench.report(10)
+    for _ in range(MAX_READS):
+        assert bench.wanted == ("a", "m1")
+        bench.tracker.failed("a", "m1", bench.now)
+        bench.wait(READ_RETRY)
+    assert bench.wanted is None
+    assert bench.tracker.next_read(bench.now) is None
+
+    bench.report(10, media_item_id="m2")
+    assert bench.wanted == ("a", "m2")
+    bench.report(10, media_item_id="m1")
+    assert bench.wanted is None
+
+    bench.tracker.update([], bench.now, bench.utcnow)
+    bench.report(10)
+    assert bench.wanted == ("a", "m1")

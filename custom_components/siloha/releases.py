@@ -26,6 +26,9 @@ PIECE_DAYS: Final = 30
 MAX_DAYS: Final = 366
 #: Silo tells when an episode airs, not how long it is.
 AIRING: Final = timedelta(minutes=30)
+#: Servers write a date they do not know as one in the year 1. Nothing real is
+#: older than this, and days at the edge of the calendar cannot be calculated with.
+FIRST_YEAR: Final = 1900
 
 #: What is put into words, in the order of a description. The badges are
 #: Silo's own; ``watched`` is a member of its own.
@@ -118,9 +121,10 @@ def _date(value: Any) -> date | None:
     if not isinstance(value, str):
         return None
     try:
-        return date.fromisoformat(value)
+        found = date.fromisoformat(value)
     except ValueError:
         return None
+    return found if found.year >= FIRST_YEAR else None
 
 
 def release_title(row: Mapping[str, Any]) -> str:
@@ -145,7 +149,7 @@ def _release(row: Mapping[str, Any], day: Any) -> Release | None:
         return None
     start: date | datetime | None = parse_datetime(row.get("air_at"))
     try:
-        if start is not None:
+        if start is not None and start.year >= FIRST_YEAR:
             end: date | datetime = start + AIRING
         else:
             start = _date(row.get("local_air_date")) or _date(row.get("air_date")) or _date(day)

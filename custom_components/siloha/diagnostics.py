@@ -20,6 +20,7 @@ from .const import (
     CONF_CREATED_KEY_ID,
     CONF_SECONDARY_API_KEY,
     CONF_SERVER_ID,
+    OPT_CALENDAR_PROFILES,
     OPT_DASHBOARD_PROFILES,
     OPT_LAUNCHERS,
     OPT_PROFILE_ID,
@@ -36,6 +37,7 @@ TO_REDACT_ENTRY = {
     # The id of a person's profile.
     OPT_PROFILE_ID,
     OPT_DASHBOARD_PROFILES,
+    OPT_CALENDAR_PROFILES,
     # An address, like the server's own.
     OPT_PUBLIC_URL,
     # Ids of playback devices, and names of entities.

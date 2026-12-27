@@ -99,10 +99,13 @@ async def _async_connect(hass: HomeAssistant, entry: SilohaConfigEntry) -> SiloH
             key = "setup_cannot_connect"
         else:
             key = "setup_invalid_url"
+        # Home Assistant writes the text of this error to its log, which people
+        # post when they ask for help. So the address stays out of it.
+        _LOGGER.debug("Setting up the Silo server at %s failed: %s", url, err)
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key=key,
-            translation_placeholders={"url": url, "error": str(err)},
+            translation_placeholders={"error": str(err)},
         ) from err
     if not (hub.has(Capability.SESSIONS) or hub.has(Capability.CATALOG)):
         raise ConfigEntryAuthFailed(

@@ -11,6 +11,7 @@ from __future__ import annotations
 from asyncio import sleep as _sleep
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
+import logging
 import time
 from typing import Any, Final
 from urllib.parse import quote
@@ -18,6 +19,8 @@ import uuid
 
 import aiohttp
 from yarl import URL
+
+_LOGGER = logging.getLogger(__name__)
 
 API_PREFIX: Final = "/api/v2"
 DEFAULT_TIMEOUT: Final = 15.0
@@ -51,7 +54,15 @@ class SiloError(Exception):
 
 
 class SiloConnectionError(SiloError):
-    """The server could not be reached, or its answer could not be read."""
+    """The server could not be reached, or its answer could not be read.
+
+    The text is shown to every user of Home Assistant and written to its log,
+    so it never holds an address. The details are logged at debug level.
+    """
+
+
+class SiloTimeoutError(SiloConnectionError):
+    """The server took too long. The operation may still have been carried out."""
 
 
 class SiloResponseError(SiloConnectionError):
@@ -147,7 +158,8 @@ def normalize_url(url: str) -> str:
         value = f"http://{value}"
     parsed = URL(value)
     if parsed.scheme not in ("http", "https") or not parsed.raw_host:
-        raise ValueError(f"unsupported URL: {url!r}")
+        # Without the address: the text of this error is shown and logged.
+        raise ValueError("unsupported URL: it is no http or https address with a host")
     host = parsed.raw_host
     if ":" in host:
         host = f"[{host}]"
@@ -221,11 +233,24 @@ def _redirect_error(method: str, path: str, response: aiohttp.ClientResponse) ->
         return SiloRedirectError(f"{method} {path} was redirected without a target")
     try:
         target = response.url.join(URL(location))
-        # A login proxy puts state into the query, which no log needs.
-        shown = str(target.with_user(None).with_query(None).with_fragment(None))
     except ValueError:
         return SiloRedirectError(f"{method} {path} was redirected to a malformed address", location)
-    return SiloRedirectError(f"{method} {path} was redirected to {shown}", str(target))
+    # A login proxy puts state into the query, which no log needs.
+    shown = target.with_user(None).with_query(None).with_fragment(None)
+    _LOGGER.debug("%s %s was redirected to %s", method, path, shown)
+    return SiloRedirectError(f"{method} {path} was redirected to another address", str(target))
+
+
+def _connection_error(request: str, err: Exception) -> SiloConnectionError:
+    """Build the error for a request that was not answered.
+
+    The library's own text names the host, or a signed link to artwork. Raise
+    the result ``from None``: a traceback in the log would quote that text.
+    """
+    _LOGGER.debug("%s failed: %s", request, str(err) or type(err).__name__)
+    if isinstance(err, TimeoutError):
+        return SiloTimeoutError(f"{request} timed out")
+    return SiloConnectionError(f"{request} failed: {type(err).__name__}")
 
 
 class SiloClient:
@@ -344,9 +369,7 @@ class SiloClient:
         except SiloError:
             raise
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            raise SiloConnectionError(
-                f"{method} {path} failed: {str(err) or type(err).__name__}"
-            ) from err
+            raise _connection_error(f"{method} {path}", err) from None
         except ValueError as err:
             raise SiloResponseError(f"{method} {path} did not answer with JSON") from err
 
@@ -452,9 +475,7 @@ class SiloClient:
         except SiloError:
             raise
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            raise SiloConnectionError(
-                f"downloading artwork failed: {str(err) or type(err).__name__}"
-            ) from err
+            raise _connection_error("downloading artwork", err) from None
 
     # -------------------------------------------------------------- sessions
 
@@ -841,6 +862,7 @@ __all__ = [
     "SiloRateLimitError",
     "SiloRedirectError",
     "SiloResponseError",
+    "SiloTimeoutError",
     "SiloUnavailableError",
     "normalize_url",
 ]
