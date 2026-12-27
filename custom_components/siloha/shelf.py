@@ -333,10 +333,11 @@ def shape_item(row: Mapping[str, Any], shelf: Shelf, *, full: bool = False) -> d
     watched = _flag(state, "played")
     if watched is None:
         watched = _flag(rollup, "played")
-    started = False
-    if watched is not True:
-        item["progress"] = _progress(row, rollup)
-        started = item["progress"] is not None or rollup.get("is_in_progress") is True
+    # Silo leaves "played" as it is while somebody watches a title again.
+    started = row.get("item_source") == "in_progress" or rollup.get("is_in_progress") is True
+    progress = _progress(row, rollup) if started or watched is not True else None
+    started = started or progress is not None
+    item["progress"] = progress
     item["watched"] = watched
     item["favorite"] = _flag(state, "is_favorite")
     media_type = item["media_type"]

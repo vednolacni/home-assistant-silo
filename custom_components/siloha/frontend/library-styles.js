@@ -119,6 +119,13 @@ ha-card {
   height: 100%;
   object-fit: cover;
 }
+/* Where only a part fits, it is the one with the faces. */
+.hero-art img {
+  object-position: 50% 25%;
+}
+.details-art img {
+  object-position: top;
+}
 img.waiting {
   visibility: hidden;
 }

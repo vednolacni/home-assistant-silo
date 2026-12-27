@@ -26,6 +26,7 @@ import {
   ratingText,
   runtimeText,
   watchedFraction,
+  withMark,
 } from "./library.js";
 import { formatDuration, formatNumber } from "./shared.js";
 
@@ -182,8 +183,13 @@ class Season {
     const fraction = watchedFraction(item);
     row.bar.hidden = fraction === null;
     if (fraction !== null) row.fill.style.width = `${(fraction * 100).toFixed(1)}%`;
-    row.done.hidden = !item.watched;
-    setText(row.spoken, item.watched ? t("library_watched") : "");
+    row.done.hidden = !item.watched || fraction !== null;
+    let state = item.watched ? t("library_watched") : "";
+    if (fraction !== null) {
+      const percent = formatNumber(fraction, this._dialog.numbers, { style: "percent" });
+      state = t("library_progress", { percent });
+    }
+    setText(row.spoken, state);
     return row.element;
   }
 }
@@ -198,6 +204,10 @@ export class DetailsDialog {
 
   get t() {
     return this._card._t;
+  }
+
+  get numbers() {
+    return this._card._numbers;
   }
 
   get library() {
@@ -445,7 +455,6 @@ export class DetailsDialog {
     const { item, t, _card: card } = this;
     if (!item || !t) return;
     const config = card._config;
-    const numbers = card._numbers;
     const { title, subtitle } = itemLines(item, t, { year: false });
     const isEpisode = Boolean(item.series_title) && item.media_type !== "series";
 
@@ -467,7 +476,7 @@ export class DetailsDialog {
         item.year && String(item.year),
         runtimeText(item, t),
         item.content_rating,
-        ratingText(item, numbers),
+        ratingText(item, this.numbers),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -679,7 +688,7 @@ export class DetailsDialog {
       const denied = errorCode(error) === "unauthorized";
       this._message = denied ? "library_write_denied" : "library_write_failed";
     } else {
-      this.item = { ...this.item, [field]: value };
+      this.item = withMark(this.item, { [field]: value });
       this._card._say(this._words(field, value));
     }
     this.update();

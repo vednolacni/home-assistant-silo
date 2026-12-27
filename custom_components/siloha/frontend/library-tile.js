@@ -8,6 +8,7 @@ import {
   isNew,
   itemLines,
   watchedFraction,
+  watchersOf,
 } from "./library.js";
 import { formatNumber } from "./shared.js";
 
@@ -28,14 +29,15 @@ class Marks {
     const { _config: config, _t: t, _numbers: numbers } = card;
     const fresh = isNew(item, config.new_badge_days, card._now);
     setText(this.fresh, fresh ? t("library_new") : "");
-    this.done.hidden = !(config.show_watched && item.watched);
+    const fraction = config.show_progress ? watchedFraction(item) : null;
+    // Whoever watches a title again is in the middle of it, not done with it.
+    this.done.hidden = !(config.show_watched && item.watched && fraction === null);
     const left = config.show_watched && !item.watched ? (item.unwatched_count ?? 0) : 0;
     setText(this.left, left > 0 ? formatNumber(left, numbers) : "");
-    const watchers = card._watching?.get(item.content_id);
+    const watchers = watchersOf(item, card._watching);
     this.watching.hidden = !watchers;
     const names = (watchers ?? []).join(", ");
     setText(this._names, names || t("library_watching"));
-    const fraction = config.show_progress ? watchedFraction(item) : null;
     this.bar.hidden = fraction === null;
     if (fraction !== null) this._fill.style.width = `${(fraction * 100).toFixed(1)}%`;
     return [

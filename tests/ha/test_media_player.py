@@ -413,6 +413,84 @@ async def test_the_poster_comes_through_home_assistant(
     assert attributes(hass, PROFILE)["entity_picture"] == picture
 
 
+async def test_the_poster_is_a_large_one_from_the_library(
+    hass: HomeAssistant, silo: FakeSilo, hass_client: Any
+) -> None:
+    """A session links to a small picture, and a card can be all poster."""
+    small = silo.add_artwork("posters/small", b"small", "image/webp")
+    large = silo.add_artwork("posters/large", b"large", "image/webp")
+    silo.add_item("Granite Tide", content_id="m1", poster_url=large)
+    silo.add_session(media_item_id="m1", poster_url=small)
+    await loaded(hass, silo)
+    client = await hass_client()
+    silo.clear_requests()
+
+    for _ in range(2):
+        response = await client.get(attributes(hass, PROFILE)["entity_picture"])
+        assert response.status == 200
+        assert await response.read() == b"large"
+
+    # Asked for once, in the size that a wide card needs.
+    widths = [title.query.get("poster_width") for title in silo.requests_to("/catalog/items/m1")]
+    assert widths.count("1000") == 1
+    assert len(silo.requests_to("/artwork/*")) == 1
+
+
+async def test_an_episode_never_shows_a_frame_of_itself_as_its_poster(
+    hass: HomeAssistant, silo: FakeSilo, hass_client: Any
+) -> None:
+    """The library offers the still first. The poster of the season stands in."""
+    silo.add_item(
+        "Low Water",
+        kind="episode",
+        content_id="e1",
+        poster_url=silo.add_artwork("e1/still", b"still"),
+        poster_is_episode_still=True,
+        season_poster_url=silo.add_artwork("season", b"season"),
+    )
+    link = silo.add_artwork("posters/small", b"small")
+    silo.add_session(media_item_id="e1", media_type="episode", poster_url=link)
+    await loaded(hass, silo)
+
+    response = await (await hass_client()).get(attributes(hass, PROFILE)["entity_picture"])
+
+    assert await response.read() == b"season"
+
+
+@pytest.mark.parametrize("reason", ["not in the library", "no poster there", "library fails"])
+async def test_without_a_large_poster_the_small_one_is_shown(
+    hass: HomeAssistant, silo: FakeSilo, hass_client: Any, reason: str
+) -> None:
+    """The profile that SiloHA reads the library as may not see every title."""
+    if reason != "not in the library":
+        silo.add_item("Granite Tide", content_id="m1")
+    link = silo.add_artwork("posters/small", b"small", "image/webp")
+    silo.add_session(media_item_id="m1", poster_url=link)
+    await loaded(hass, silo)
+    if reason == "library fails":
+        silo.fail("/catalog/items/*", 503)
+
+    response = await (await hass_client()).get(attributes(hass, PROFILE)["entity_picture"])
+
+    assert response.status == 200
+    assert await response.read() == b"small"
+
+
+async def test_a_key_that_only_monitors_shows_the_small_poster(
+    hass: HomeAssistant, silo: FakeSilo, hass_client: Any
+) -> None:
+    """It may not read the library, and is not made to try."""
+    silo.add_item("Granite Tide", content_id="m1", poster_url=silo.add_artwork("posters/large"))
+    link = silo.add_artwork("posters/small", b"small", "image/webp")
+    silo.add_session(media_item_id="m1", poster_url=link)
+    await setup_entry(hass, make_entry(silo, silo.add_key(scopes=(MONITOR,))))
+
+    response = await (await hass_client()).get(attributes(hass, PROFILE)["entity_picture"])
+
+    assert await response.read() == b"small"
+    assert not silo.requests_to("/catalog/items/*")
+
+
 async def test_a_poster_that_is_no_picture_is_not_handed_on(
     hass: HomeAssistant, silo: FakeSilo, hass_client: Any
 ) -> None:

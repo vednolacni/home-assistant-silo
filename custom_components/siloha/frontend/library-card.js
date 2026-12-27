@@ -15,6 +15,7 @@ import {
   suggestProfile,
   tapAction,
   watchedNow,
+  withMark,
 } from "./library.js";
 import { libraryFor } from "./library-api.js";
 import { DetailsDialog } from "./library-dialog.js";
@@ -397,7 +398,9 @@ export class LibraryCard extends SilohaCard {
     this._blanks ??= [];
     while (this._blanks.length < blanks) this._blanks.push(skeleton());
     const hadFocus = this._list.contains(this.shadowRoot.activeElement);
+    const { firstElementChild: first, scrollLeft } = this._list;
     setChildren(this._list, [...nodes, ...this._blanks.slice(0, blanks)]);
+    if (first !== this._list.firstElementChild && Math.abs(scrollLeft) < 4) this._stayAtStart();
     if (hadFocus && !this._list.contains(this.shadowRoot.activeElement)) {
       this._list.querySelector("button")?.focus({ preventScroll: true });
     }
@@ -455,6 +458,19 @@ export class LibraryCard extends SilohaCard {
   }
 
   /* ---------- Scrolling and pages ---------- */
+
+  /**
+   * Show a title that came in front of the first. The browser holds on to the
+   * one that the row had snapped to, and the new one would be out of sight.
+   */
+  _stayAtStart() {
+    const { style } = this._list;
+    style.scrollSnapType = "none";
+    this._list.scrollLeft = 0;
+    requestAnimationFrame(() => {
+      style.scrollSnapType = "";
+    });
+  }
 
   _onScroll() {
     if (!this._config || this._row.hidden) return;
@@ -554,7 +570,7 @@ export class LibraryCard extends SilohaCard {
     }
     // SiloHA reports the change as well, but the shelf need not wait for it.
     for (const shown of this._shelf.items) {
-      if (shown.content_id === item.content_id) Object.assign(shown, change);
+      if (shown.content_id === item.content_id) Object.assign(shown, withMark(shown, change));
     }
     this._draw();
     return null;

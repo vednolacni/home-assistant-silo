@@ -49,6 +49,29 @@ test("the cards are defined once, in the registry the app leaves behind", async 
   );
   assert.equal(window.customCards[0].name, "Silo: now playing");
 
+  // Offered for an entity of somebody's choice: a library belongs to a profile.
+  const hass = {
+    entities: {
+      "media_player.siloha_ana": { platform: "siloha", name: "Ana" },
+      "media_player.siloha_tv": { platform: "siloha" },
+      "media_player.other": { platform: "cast" },
+    },
+  };
+  const offered = (entityId) =>
+    window.customCards
+      .map((card) => card.getEntitySuggestion?.(hass, entityId))
+      .filter(Boolean)
+      .map(({ config }) => {
+        assert.equal(config.entity, entityId);
+        return config.type;
+      });
+  assert.deepEqual(offered("media_player.siloha_ana"), [
+    "custom:siloha-now-playing-card",
+    "custom:siloha-library-card",
+  ]);
+  assert.deepEqual(offered("media_player.siloha_tv"), ["custom:siloha-now-playing-card"]);
+  assert.deepEqual(offered("media_player.other"), []);
+
   // What the app does on Home Assistant 2026.6: a new registry, whose elements
   // also become known to the one it replaces.
   window.customElements = final;

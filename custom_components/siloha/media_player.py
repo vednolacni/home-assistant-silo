@@ -39,7 +39,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util, slugify
 
 from .api import COMMAND_ACTIONS, MAX_DEADLINE_MS, SiloError
-from .artwork import CONTENT_TYPES
+from .artwork import ANY_TOKEN, CONTENT_TYPES, PictureRef
 from .const import DOMAIN
 from .coordinator import SilohaConfigEntry, SilohaRuntime, SiloSessionsCoordinator
 from .entity import object_prefix, server_device_info
@@ -66,7 +66,7 @@ from .messaging import (
 from .models import SiloProfile, SiloSession, select_session
 from .players import PlayerRoster, device_unique_id, profile_unique_id
 from .services import _request_error
-from .shelf import BACKDROP_SIZE, DEFAULT_POSTER_SIZE
+from .shelf import BACKDROP_SIZE, DEFAULT_POSTER_SIZE, POSTER, POSTER_SIZES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -297,12 +297,17 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         self._attr_media_image_hash = hashlib.sha256(stable.encode()).hexdigest()[:16]
 
     async def async_get_media_image(self) -> tuple[bytes | None, str | None]:
-        """Fetch the poster of the playing item through the server's signed link."""
+        """Fetch the poster of the playing item, a large one if there is any."""
         session, item = self._session, self._poster_item
         if session is None or item is None:
             return None, None
         if self._image is not None:
             return self._image
+        large = await self._async_library_poster(session.media_item_id)
+        if large is not None:
+            if item == self._poster_item:
+                self._image = large
+            return large
         try:
             fetched = await self._runtime.hub.any_client.fetch_image(session.poster_url)
         except SiloError as err:
@@ -322,6 +327,24 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         if item == self._poster_item:
             self._image = picture
         return picture
+
+    async def _async_library_poster(self, content_id: str | None) -> tuple[bytes, str] | None:
+        """Fetch the poster of a title from the library.
+
+        A session links to a small one, too coarse for a card that it fills. The
+        library is read as the profile that SiloHA uses, so this takes a key that
+        may read it and a title that this profile can see.
+        """
+        pictures, profile_id = self._runtime.pictures, self._runtime.hub.profile_id
+        if pictures is None or profile_id is None or content_id is None:
+            return None
+        ref = PictureRef(profile_id, content_id, POSTER, POSTER_SIZES[-1], ANY_TOKEN)
+        try:
+            picture = await pictures.fetch(ref)
+        except SiloError as err:
+            _LOGGER.debug("No large poster for %s: %s", self.entity_id, err)
+            return None
+        return picture.data, picture.content_type
 
     @callback
     def _schedule_poster_retry(self) -> None:

@@ -39,6 +39,8 @@ CONTENT_TYPES: Final = frozenset(
 #: 404, those of a storage service 403.
 _EXPIRED: Final = frozenset({400, 401, 403, 404, 410})
 _TOKEN_LENGTH: Final = 12
+#: For a caller that knows a title but not its picture: whichever it has.
+ANY_TOKEN: Final = "0" * _TOKEN_LENGTH
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +250,7 @@ class AddressBook:
 
 
 __all__ = [
+    "ANY_TOKEN",
     "CACHE_BYTES",
     "AddressBook",
     "Picture",

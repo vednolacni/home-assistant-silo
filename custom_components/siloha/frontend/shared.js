@@ -410,9 +410,14 @@ export function suggestPlayer(hass) {
   );
 }
 
+const kindOf = (hass, entityId) =>
+  playerKind(hass, { entity_id: entityId, ...hass?.entities?.[entityId] });
+
 /** Whether an entity is a player of SiloHA. */
-export const isSilohaPlayer = (hass, entityId) =>
-  playerKind(hass, { entity_id: entityId, ...hass?.entities?.[entityId] }) !== null;
+export const isSilohaPlayer = (hass, entityId) => kindOf(hass, entityId) !== null;
+
+/** Whether it is the player of a profile. Only a profile has a library. */
+export const isSilohaProfile = (hass, entityId) => kindOf(hass, entityId) === "profile";
 
 /* ---------- Messages ---------- */
 

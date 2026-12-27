@@ -9,7 +9,7 @@
  */
 
 import { hassLanguage, translator } from "./i18n.js";
-import { isSilohaPlayer, LIBRARY_CARD, NOW_CARD, WHO_CARD } from "./shared.js";
+import { isSilohaPlayer, isSilohaProfile, LIBRARY_CARD, NOW_CARD, WHO_CARD } from "./shared.js";
 
 /** Milliseconds after which a page without the app gets the cards all the same. */
 const APP_TIMEOUT = 15000;
@@ -67,6 +67,10 @@ announce({
   get description() {
     return text("library_description");
   },
+  getEntitySuggestion: (hass, entityId) =>
+    isSilohaProfile(hass, entityId)
+      ? { config: { type: `custom:${LIBRARY_CARD}`, entity: entityId } }
+      : null,
 });
 
 async function defineCards() {

@@ -180,7 +180,8 @@ const FILMS = [
   film("Orchard", 2024, { watched: true, favorite: true, added_at: ago(5) }, 3),
   film("The Long Way Up", 2018, { rating_tmdb: 8.1 }, 6),
   film("Second Floor, Left", 2022, { no_picture: true }),
-  film("Night Tram", 2020, { watched: true }, 4),
+  // Watched before, and started again.
+  film("Night Tram", 2020, { watched: true, progress: { position: 1500, duration: 6000 } }, 4),
   film("The Extraordinarily Long Journey of a Very Small Suitcase", 2016),
   film("Tinder & Flint <b>1</b>", 2011),
   film("Red Door", 2015, {}, 2),
@@ -196,7 +197,7 @@ const MORE = [
 const ARRIVALS = [FILMS[0], HARBOUR, NEXT, ...FILMS.slice(1), LAMPS, ...MORE];
 const SOURCES = {
   recently_added: ARRIVALS,
-  continue_watching: [STARTED, FILMS[1], NEXT],
+  continue_watching: [STARTED, FILMS[1], FILMS[5], NEXT],
   next_up: [NEXT],
   favorites: [HARBOUR, FILMS[2]],
   library: ARRIVALS.filter((item) => item.media_type !== "episode"),
@@ -276,7 +277,7 @@ export class LibraryBackend {
     const { no_picture: none, ...rest } = item;
     const sent = { ...rest, ...this._changes.get(item.content_id) };
     for (const field of LIST_FIELDS) delete sent[field];
-    if (sent.watched) delete sent.progress;
+    if (this._changes.get(item.content_id)?.watched !== undefined) delete sent.progress;
     const path = `/api/siloha/image/demo/${item.content_id}`;
     return {
       ...sent,

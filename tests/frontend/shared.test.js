@@ -13,6 +13,7 @@ import {
   formatDuration,
   isOn,
   isSilohaPlayer,
+  isSilohaProfile,
   messageOutcome,
   nowConfig,
   oneRowPerStream,
@@ -366,6 +367,9 @@ test("a new card starts with a player that plays", () => {
   assert.equal(isSilohaPlayer(house(), "media_player.siloha_ana"), true);
   assert.equal(isSilohaPlayer(house(), "media_player.other"), false);
   assert.equal(isSilohaPlayer(house(), "media_player.unknown"), false);
+  assert.equal(isSilohaProfile(house(), "media_player.siloha_ana"), true);
+  assert.equal(isSilohaProfile(house(), "media_player.siloha_tv"), false);
+  assert.equal(isSilohaProfile(house(), "media_player.other"), false);
 });
 
 /* ---------- Options ---------- */

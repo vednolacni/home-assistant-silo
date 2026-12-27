@@ -138,6 +138,34 @@ def test_progress_of_a_started_title(row: dict[str, Any], progress: Any) -> None
     assert shape(**{"type": "movie", **row}).get("progress") == progress
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        # In a row of Home, and in the details or the list of a season.
+        {
+            "item_source": "in_progress",
+            "position_seconds": 60,
+            "duration_seconds": 600,
+            "user_state": {"played": True},
+        },
+        {
+            "user_state": {"played": True},
+            "user_data": {
+                "played": True,
+                "is_in_progress": True,
+                "position_seconds": 60,
+                "duration_seconds": 600,
+            },
+        },
+    ],
+)
+def test_a_title_that_is_watched_again_is_both(row: dict[str, Any]) -> None:
+    """Silo keeps it as watched, and says where the profile is now."""
+    item = shape(type="movie", **row)
+    assert item["watched"] is True
+    assert item["progress"] == {"position": 60, "duration": 600}
+
+
 def test_unwatched_episodes_of_a_series() -> None:
     """From the state of a card, or the rollup of a detail. Zero is a number."""
     counted = {"unplayed_count": 0}

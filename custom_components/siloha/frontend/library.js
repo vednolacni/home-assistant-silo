@@ -327,11 +327,25 @@ export function qualityBadges({ quality }, t) {
   ].filter(Boolean);
 }
 
-/** How much of a started title was watched, from 0 to 1, or null. */
+/**
+ * How much of a started title was watched, from 0 to 1, or null.
+ *
+ * A watched title has a position too while somebody watches it again.
+ */
 export function watchedFraction(item) {
-  if (!item.progress || item.watched) return null;
+  if (!item.progress) return null;
   return between(item.progress.position / item.progress.duration, 0, 1);
 }
+
+/**
+ * A title after somebody set a mark. With the watched mark its position goes,
+ * whichever way it changed: only the next reading tells what Silo made of it.
+ */
+export const withMark = (item, change) => ({
+  ...item,
+  ...change,
+  ...("watched" in change && { progress: null }),
+});
 
 /** Whether a title came within the last `days` and still waits to be watched. */
 export function isNew(item, days, now) {
@@ -361,21 +375,31 @@ export function silohaPlayers(hass) {
     .map(([entityId]) => entityId);
 }
 
-/** For every title that somebody is watching now: who, each once. */
+/** For every title and series that somebody is watching now: who, each once. */
 export function watchedNow(hass, players) {
-  const watching = new Map();
+  const watching = { titles: new Map(), series: new Map() };
+  const note = (known, key, name) => {
+    if (!key) return;
+    const names = known.get(String(key)) ?? [];
+    if (name && !names.includes(name)) names.push(name);
+    known.set(String(key), names);
+  };
   for (const entityId of players) {
     const stateObj = hass.states[entityId];
     if (!isActive(stateObj)) continue;
-    const { media_content_id: content, profile, user, device } = stateObj.attributes;
-    if (!content) continue;
-    const name = profile || user || device || "";
-    const names = watching.get(String(content)) ?? [];
-    if (name && !names.includes(name)) names.push(name);
-    watching.set(String(content), names);
+    const { attributes } = stateObj;
+    const name = attributes.profile || attributes.user || attributes.device || "";
+    note(watching.titles, attributes.media_content_id, name);
+    // Silo names the series of an episode that plays, but not its id.
+    note(watching.series, attributes.media_series_title, name);
   }
   return watching;
 }
+
+/** Who is watching a title now, or an episode of it. Undefined when nobody is. */
+export const watchersOf = (item, watching) =>
+  watching?.titles.get(item.content_id) ??
+  (item.media_type === "series" ? watching?.series.get(item.title) : undefined);
 
 /** A profile's player to show in a new card. */
 export function suggestProfile(hass) {

@@ -31,6 +31,8 @@ import {
   tapAction,
   watchedFraction,
   watchedNow,
+  watchersOf,
+  withMark,
   webAddress,
 } from "../../custom_components/siloha/frontend/library.js";
 
@@ -291,9 +293,23 @@ test("quality", () => {
 test("progress of a started title", () => {
   const progress = { position: 30, duration: 120 };
   assert.equal(watchedFraction(item({ progress })), 0.25);
-  assert.equal(watchedFraction(item({ progress, watched: true })), null);
+  // Somebody watches it again.
+  assert.equal(watchedFraction(item({ progress, watched: true })), 0.25);
+  assert.equal(watchedFraction(item({ watched: true })), null);
   assert.equal(watchedFraction(item({ progress: { position: 500, duration: 120 } })), 1);
   assert.equal(watchedFraction(item({ progress: { position: 30 } })), null);
+});
+
+test("a mark that was just set", () => {
+  const started = item({ progress: { position: 30, duration: 120 }, watched: false });
+  const done = withMark(started, { watched: true });
+  assert.equal(done.watched, true);
+  assert.equal(watchedFraction(done), null);
+  assert.equal(watchedFraction(withMark(started, { watched: false })), null);
+  // A favorite is no less started than before.
+  const liked = withMark(started, { favorite: true });
+  assert.deepEqual([liked.favorite, watchedFraction(liked)], [true, 0.25]);
+  assert.equal(watchedFraction(started), 0.25);
 });
 
 /* ---------- New, spoilers, being watched ---------- */
@@ -355,11 +371,28 @@ test("titles that somebody is watching now", () => {
   const players = silohaPlayers(hass);
   assert.equal(players.length, 6);
   const watching = watchedNow(hass, players);
+  const watchers = (content_id) => watchersOf(item({ content_id, media_type: "movie" }), watching);
   // One stream has two players, but the name stands there once.
-  assert.deepEqual(watching.get("7"), ["Ana", "Bor"]);
-  assert.equal(watching.has("8"), false);
-  assert.deepEqual(watching.get("9"), []);
-  assert.equal(watching.size, 2);
+  assert.deepEqual(watchers("7"), ["Ana", "Bor"]);
+  assert.equal(watchers("8"), undefined);
+  assert.deepEqual(watchers("9"), []);
+  assert.equal(watching.titles.size, 2);
+  assert.equal(watchersOf(item({ content_id: "7" }), undefined), undefined);
+});
+
+test("a series is watched while one of its episodes is", () => {
+  const hass = house();
+  const episode = { media_content_id: "7", media_series_title: "The Harbour" };
+  Object.assign(hass.states["media_player.siloha_ana"].attributes, episode);
+  Object.assign(hass.states["media_player.siloha_eva"].attributes, { media_series_title: "Idle" });
+  const watching = watchedNow(hass, silohaPlayers(hass));
+  const watchers = (more) => watchersOf(item({ content_id: "1", ...more }), watching);
+  assert.deepEqual(watchers({ media_type: "series", title: "The Harbour" }), ["Ana"]);
+  assert.equal(watchers({ media_type: "series", title: "Idle" }), undefined);
+  assert.equal(watchers({ media_type: "series", title: "Another" }), undefined);
+  // Neither a film of that name nor the other episodes.
+  assert.equal(watchers({ media_type: "movie", title: "The Harbour" }), undefined);
+  assert.equal(watchers({ media_type: "episode", series_title: "The Harbour" }), undefined);
 });
 
 test("a new card starts with the player of a profile", () => {
