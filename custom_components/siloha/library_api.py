@@ -64,7 +64,6 @@ from .shelf import (
     Shelf,
     is_id,
     poster_size,
-    released_profiles,
     web_address,
 )
 
@@ -197,8 +196,7 @@ async def _is_released(entry: SilohaConfigEntry, profile_id: str) -> bool:
     runtime: SilohaRuntime = entry.runtime_data
     if runtime.reader is None:
         return False
-    latest = await runtime.reader.latest_profiles()
-    return profile_id in released_profiles(entry.options, runtime.hub.profiles, latest)
+    return profile_id in await runtime.reader.released(entry.options)
 
 
 # -------------------------------------------------------------------- pictures

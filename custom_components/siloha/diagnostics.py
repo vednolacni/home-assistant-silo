@@ -22,6 +22,7 @@ from .const import (
     CONF_SERVER_ID,
     OPT_CALENDAR_PROFILES,
     OPT_DASHBOARD_PROFILES,
+    OPT_KNOWN,
     OPT_LAUNCHERS,
     OPT_PROFILE_ID,
     OPT_PUBLIC_URL,
@@ -38,6 +39,7 @@ TO_REDACT_ENTRY = {
     OPT_PROFILE_ID,
     OPT_DASHBOARD_PROFILES,
     OPT_CALENDAR_PROFILES,
+    *OPT_KNOWN.values(),
     # An address, like the server's own.
     OPT_PUBLIC_URL,
     # Ids of playback devices, and names of entities.

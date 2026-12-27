@@ -20,6 +20,7 @@ from tests.ha.conftest import (
     DOMAIN,
     Clock,
     MockConfigEntry,
+    choice,
     connect,
     make_entry,
     poll,
@@ -218,7 +219,7 @@ async def test_the_choice_of_released_profiles(
 ) -> None:
     """Exactly the chosen ones, with a PIN or without."""
     private = silo.add_profile("Ines", has_pin=True)
-    options = {"dashboard_profiles": [private["id"]]}
+    options = choice(silo.owner, private["id"], with_pin=[private["id"]])
     entry = await setup_entry(hass, make_entry(silo, live_key, options=options))
     client = await hass_ws_client(hass)
     chosen = await ask_well(client, "overview", player(hass, entry, silo, private))
@@ -227,11 +228,18 @@ async def test_the_choice_of_released_profiles(
     assert await refusal(client, "overview", player(hass, entry, silo)) == "unauthorized"
 
 
+@pytest.mark.parametrize("chosen", [False, True])
 async def test_a_pin_set_later_closes_the_profile(
-    hass: HomeAssistant, silo: FakeSilo, live_key: str, clock: Clock, hass_ws_client: Any
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    live_key: str,
+    clock: Clock,
+    hass_ws_client: Any,
+    chosen: bool,
 ) -> None:
-    """Without a reload, within ten minutes."""
-    entry = await setup_entry(hass, make_entry(silo, live_key))
+    """Without a reload, within ten minutes, also when somebody had chosen it."""
+    options = choice(silo.owner, owner_profile(silo)["id"]) if chosen else {}
+    entry = await setup_entry(hass, make_entry(silo, live_key, options=options))
     entity_id = player(hass, entry, silo)
     client = await hass_ws_client(hass)
     owner_profile(silo)["has_pin"] = True
@@ -245,7 +253,7 @@ async def test_a_profile_of_another_account(
     """An administrator's key knows its player, but the catalog refuses it."""
     other = silo.add_user("ines", profiles=("Ines",))
     profile = silo.profiles[other["id"]][0]
-    options = {"dashboard_profiles": [profile["id"]]}
+    options = choice(silo.owner, profile["id"])
     entry = await setup_entry(hass, make_entry(silo, admin_key, options=options))
     client = await hass_ws_client(hass)
     entity_id = player(hass, entry, silo, profile, other)
@@ -596,7 +604,8 @@ async def test_the_new_options_stay_out_of_the_diagnostics(
 ) -> None:
     """One names people's profiles, the other an address."""
     profile_id = owner_profile(silo)["id"]
-    options = {"dashboard_profiles": [profile_id], "public_url": "https://silo.example"}
+    options = choice(silo.owner, profile_id, with_pin=[profile_id])
+    options["public_url"] = "https://silo.example"
     entry = await setup_entry(hass, make_entry(silo, live_key, options=options))
     text = json.dumps(await async_get_config_entry_diagnostics(hass, entry), default=str)
     assert profile_id not in text

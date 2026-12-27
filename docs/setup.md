@@ -37,18 +37,29 @@ playback device with the media player of the same TV, as
 | **Entities for profiles** | on | A media player and a message target for each profile. Turning it off removes them |
 | **Entities for playback devices** | on | The same for each device that has played something. Turning it off removes them |
 | **Profile** | chosen at setup | The profile for the library. Shown only if there is more than one |
-| **Profiles for the dashboard** | all without a PIN | The profiles whose library the dashboard cards and the [media browser of a paired TV](launch.md#whose-library-is-used) may show. Those with a PIN in Silo are marked "(PIN)". Shown only if a key can read the library |
-| **Profiles for the release calendars** | all without a PIN | The profiles that get a [release calendar](calendar.md). Shown only if the key for the calendars belongs to another account than the one for the library. Otherwise the profiles for the dashboard get them |
+| **Profiles for the dashboard** | all without a PIN | The profiles whose library the dashboard cards and the [media browser of a paired TV](launch.md#whose-library-is-used) may show, and which users who are not administrators can use in the [actions for the library](actions.md). "(PIN)" marks those with a PIN in Silo. Shown only if a key can read the library |
+| **Profiles for the release calendars** | all without a PIN | The profiles that get a [release calendar](calendar.md). "(PIN)" marks those with a PIN in Silo. Shown only if the key for the calendars belongs to another account than the one for the library. Otherwise the profiles for the dashboard get them |
 | **Address for Open in Silo** | empty | The address at which people open Silo in a browser, for example `https://silo.example.org`, if it is not the server address. Used for links only; SiloHA does not check whether it can be reached |
 
 Saving reloads the integration.
 
 > **Releasing a profile for the dashboard shows it to everybody.** Everyone who can open
 > a dashboard in your Home Assistant sees the library, the progress and the favorites of
-> that profile, and can change its watched marks and favorites if a key allows it. A PIN
-> in Silo does not protect the profile here. Until you save the options for the first
-> time, every profile without a PIN is released, also one that you add later. After that
-> it is exactly the profiles you selected.
+> that profile, and can change its watched marks and favorites if a key allows it. The PIN
+> of a profile that you select does not protect it here.
+
+How the two fields for profiles work:
+
+- **The ticks show who is released now.** The form reads the profiles from Silo when you
+  open it. If you save it unchanged, the same profiles stay released.
+- **Until you save the options for the first time**, every profile without a PIN is
+  released, also one that you add later. After that it is the profiles you selected.
+- **A profile that gets its PIN later is hidden**, at the latest after ten minutes on the
+  dashboard and after an hour in the calendar. It stays hidden until you select it again
+  in the options, where it is now marked "(PIN)".
+- **A choice belongs to an account.** If you replace a key with one of another account,
+  the choice does not count any more, and the profiles of that account without a PIN are
+  released until you save the options again.
 
 ## New keys or a new address
 

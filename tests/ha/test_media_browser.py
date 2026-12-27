@@ -9,7 +9,15 @@ from homeassistant.setup import async_setup_component
 import pytest
 
 from tests.fake_silo import FakeSilo
-from tests.ha.conftest import Clock, MockConfigEntry, make_entry, poll, settle, setup_entry
+from tests.ha.conftest import (
+    Clock,
+    MockConfigEntry,
+    choice,
+    make_entry,
+    poll,
+    settle,
+    setup_entry,
+)
 from tests.ha.test_launch import TV, add_launcher
 
 
@@ -212,15 +220,15 @@ async def test_the_library_is_that_of_who_watched_last(
     assert await reader() == owner["id"]
 
 
-@pytest.mark.parametrize(("has_pin", "options"), [(True, {}), (False, {"dashboard_profiles": []})])
+@pytest.mark.parametrize("has_pin", [True, False])
 async def test_a_profile_that_is_not_released(
     hass: HomeAssistant,
     silo: FakeSilo,
     hass_ws_client: Any,
     has_pin: bool,
-    options: dict[str, Any],
 ) -> None:
     """Nothing is read as it, and the error says what an administrator can do."""
+    options = {} if has_pin else choice(silo.owner)
     silo.profiles[silo.owner["id"]][0]["has_pin"] = has_pin
     silo.add_library("Films", library_id="1")
     await paired(hass, silo, **options)
@@ -250,7 +258,7 @@ async def test_only_the_released_one_of_two_profiles_is_shown(
     owner = silo.profiles[silo.owner["id"]][0]
     ben = silo.add_profile("Ben")
     chosen = {"Marta": owner["id"], "Ben": ben["id"]}[released]
-    await paired(hass, silo, ben, profile_id=owner["id"], dashboard_profiles=[chosen])
+    await paired(hass, silo, ben, profile_id=owner["id"], **choice(silo.owner, chosen))
     client = await hass_ws_client(hass)
     silo.clear_requests()
 

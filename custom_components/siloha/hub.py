@@ -9,7 +9,7 @@ This module does not import Home Assistant.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -44,8 +44,10 @@ MAX_PROFILE_PROBES = 4
 NO_VERSION = "unavailable"
 #: Answers to a request without effect that only a key gets which may make it.
 _ADMITTED = frozenset({400, 404, 409, 422})
-#: One operation failed or hangs, while the server is there. Without a
-#: connection there is no server, and that ends every probe.
+#: What may concern one operation only. A timeout cannot tell an operation that
+#: hangs from a host that is gone. A refused connection is not among these and
+#: ends every probe; a host that never answers is caught by the reads that take
+#: no timeout for an answer, and at the latest by the first read of the sessions.
 _OUT_OF_ORDER = (SiloUnavailableError, SiloTimeoutError)
 
 
@@ -89,11 +91,36 @@ class KeyAccess:
     """What one API key can do."""
 
     capabilities: set[Capability] = field(default_factory=set)
+    #: Those of them that were not proved, because the operation was out of order.
+    assumed: set[Capability] = field(default_factory=set)
     control_actions: tuple[str, ...] = ()
     session_features: dict[str, Any] = field(default_factory=dict)
     account: dict[str, Any] = field(default_factory=dict)
     profiles: list[dict[str, Any]] = field(default_factory=list)
     profile_id: str | None = None
+
+    @property
+    def account_id(self) -> str:
+        """Id of the account that owns the key, empty when it is not known."""
+        return str(self.account.get("id") or "")
+
+    async def grant(self, capability: Capability, probe: Awaitable[bool]) -> None:
+        """Add a capability when its probe says so, or fails after admitting the key.
+
+        The server refuses a missing scope or role before the operation runs, so
+        a 5xx comes from an operation the key was admitted to, and so may an
+        answer that takes too long. What a hub can do without is probed this
+        way: one broken service must not keep the rest from loading, and its
+        entities recover by themselves once it works again. A key that proved
+        the capability goes before one for which it is only assumed.
+        """
+        try:
+            if not await probe:
+                return
+        except _OUT_OF_ORDER as err:
+            _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
+            self.assumed.add(capability)
+        self.capabilities.add(capability)
 
 
 async def _attempt(call: Awaitable[Any]) -> Any | None:
@@ -115,20 +142,9 @@ async def _attempt(call: Awaitable[Any]) -> Any | None:
         return None
 
 
-async def _admitted(call: Awaitable[Any]) -> bool:
-    """Whether this key may use an operation, even while the operation fails.
-
-    The server refuses a missing scope or role before the operation runs, so a
-    5xx comes from an operation the key was admitted to, and so does an answer
-    that takes too long. Reads that a hub can do without use this: one broken
-    service must not keep the rest from loading, and its entities recover by
-    themselves once it works again.
-    """
-    try:
-        return await _attempt(call) is not None
-    except _OUT_OF_ORDER as err:
-        _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
-        return True
+async def _answers(call: Awaitable[Any]) -> bool:
+    """Whether an operation answers this key."""
+    return await _attempt(call) is not None
 
 
 async def _may_control(client: SiloClient) -> bool:
@@ -157,14 +173,11 @@ async def _may_decide_requests(client: SiloClient) -> bool:
     watch. So a request that cannot exist is approved: the server makes up
     numbers for its requests, never a UUID, so nothing can be decided. A key
     without the right is refused before the operation looks for the request.
-    Nothing else depends on this, so a server failure does not end the probe.
     """
     try:
         await client.decide_request(str(uuid.uuid4()), "approve")
-    except (SiloAuthError, SiloRateLimitError):
+    except (SiloAuthError, SiloRateLimitError, SiloUnavailableError):
         raise
-    except _OUT_OF_ORDER as err:
-        _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
     except SiloApiError as err:
         return err.status in _ADMITTED
     return True
@@ -179,10 +192,8 @@ async def _may_write_state(client: SiloClient, profile_id: str) -> bool:
     """
     try:
         await client.set_favorite(profile_id, str(uuid.uuid4()), False)
-    except (SiloAuthError, SiloRateLimitError):
+    except (SiloAuthError, SiloRateLimitError, SiloUnavailableError):
         raise
-    except _OUT_OF_ORDER as err:
-        _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
     except SiloApiError as err:
         return err.status in _ADMITTED
     return True
@@ -199,7 +210,13 @@ async def _may_read_insights(client: SiloClient, day: date) -> bool:
             return False
     except _OUT_OF_ORDER as err:
         _LOGGER.debug("Silo capability probe answered %s; asking the statistics", err)
-    return await _admitted(client.people_insights(day, "UTC", limit=1))
+    return await _answers(client.people_insights(day, "UTC", limit=1))
+
+
+async def _may_open_events(client: SiloClient) -> bool:
+    """Whether the server mints a ticket for this key. An unused one just expires."""
+    ticket = await _attempt(client.events_ticket())
+    return isinstance(ticket, dict) and bool(ticket.get("ticket"))
 
 
 def _feature_on(document: Any) -> bool:
@@ -258,16 +275,10 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
         )
 
     # The capability document answers any owner, so only a minted ticket
-    # proves that this key may open the socket. An unused ticket just expires.
+    # proves that this key may open the socket. When none can be minted right
+    # now, the socket loop tries again until it opens.
     if _feature_on(await _attempt(client.events_capabilities())):
-        try:
-            ticket = await _attempt(client.events_ticket())
-        except SiloUnavailableError:
-            # The key was admitted. The socket loop tries again until it opens.
-            found.add(Capability.EVENTS)
-        else:
-            if isinstance(ticket, dict) and ticket.get("ticket"):
-                found.add(Capability.EVENTS)
+        await access.grant(Capability.EVENTS, _may_open_events(client))
 
     access.account = await _attempt(client.account()) or {}
     access.profiles = await _attempt(client.profiles()) or []
@@ -277,8 +288,10 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
             access.profile_id = candidate
             found.add(Capability.CATALOG)
             break
-    if order and await _may_write_state(client, access.profile_id or order[0]):
-        found.add(Capability.WATCH)
+    if order:
+        await access.grant(
+            Capability.WATCH, _may_write_state(client, access.profile_id or order[0])
+        )
 
     optional: tuple[tuple[Capability, Callable[[], Awaitable[Any]]], ...] = (
         (
@@ -294,24 +307,26 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
         (Capability.BACKUPS, client.backups),
     )
     for capability, call in optional:
-        if await _admitted(call()):
-            found.add(capability)
+        await access.grant(capability, _answers(call()))
 
+    # Not among the reads above: this document says whether the server has the
+    # feature switched on, not only whether it answers the key. So a failure
+    # leaves nothing to assume, and it ends the probe.
     if _feature_on(await _attempt(client.scan_capabilities())):
         found.add(Capability.SCAN)
 
     # A server without requests answers the probe as if the key were admitted.
-    if Capability.REQUESTS in found and await _may_decide_requests(client):
-        found.add(Capability.REQUEST_DECISIONS)
+    if Capability.REQUESTS in found:
+        await access.grant(Capability.REQUEST_DECISIONS, _may_decide_requests(client))
 
     # The day does not matter: any day shows whether the key is admitted.
     today = datetime.now(UTC).date()
-    if await _may_read_insights(client, today):
-        found.add(Capability.INSIGHTS)
-    if access.profile_id is not None and await _admitted(
-        client.release_calendar(access.profile_id, today, today, "UTC")
-    ):
-        found.add(Capability.CALENDAR)
+    await access.grant(Capability.INSIGHTS, _may_read_insights(client, today))
+    if access.profile_id is not None:
+        await access.grant(
+            Capability.CALENDAR,
+            _answers(client.release_calendar(access.profile_id, today, today, "UTC")),
+        )
 
     return access
 
@@ -363,10 +378,15 @@ class SiloHub:
         """Whether any configured key provides the capability."""
         return any(capability in access.capabilities for access in self._access)
 
+    def _certain_first(self, capability: Capability, indices: Iterable[int]) -> list[int]:
+        """Put the keys for which a capability is only assumed behind the others."""
+        return sorted(indices, key=lambda index: capability in self._access[index].assumed)
+
     def _index(self, capability: Capability) -> int:
-        candidates = [
-            index for index, access in enumerate(self._access) if capability in access.capabilities
-        ]
+        candidates = self._certain_first(
+            capability,
+            (i for i, access in enumerate(self._access) if capability in access.capabilities),
+        )
         if not candidates:
             raise SiloCapabilityError(capability)
         if capability is Capability.EVENTS:
@@ -434,15 +454,17 @@ class SiloHub:
     def _writer(self, profile_id: str) -> SiloClient | None:
         """A client whose key may write the watch state of a profile the hub browses as.
 
-        The key that browses comes first. Another key takes its place only when
-        it belongs to the same account and is shown the profile: a write must
-        never land with somebody else.
+        The key that browses comes first, unless its right to write is only
+        assumed. Another key takes its place only when it belongs to the same
+        account and is shown the profile: a write must never land with somebody
+        else.
         """
         if not self.has(Capability.CATALOG):
             return None
         browsing = self._index(Capability.CATALOG)
         account = self._access[browsing].account.get("id")
-        for index in (browsing, *(i for i in range(len(self._access)) if i != browsing)):
+        others = (index for index in range(len(self._access)) if index != browsing)
+        for index in self._certain_first(Capability.WATCH, (browsing, *others)):
             access = self._access[index]
             if (
                 Capability.WATCH in access.capabilities

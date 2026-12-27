@@ -26,7 +26,7 @@ waits until the integration has nothing under way. Where time has to pass, the
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from datetime import timedelta
 import time
 from types import SimpleNamespace
@@ -68,6 +68,7 @@ __all__ = [
     "async_capture_events",
     "async_fire_time_changed",
     "attributes",
+    "choice",
     "connect",
     "entity_ids",
     "lifecycle",
@@ -268,6 +269,17 @@ def make_entry(
         data={**stored, **data},
         options=dict(options or {}),
     )
+
+
+def choice(
+    user: Mapping[str, Any],
+    *profile_ids: str,
+    with_pin: Iterable[str] = (),
+    option: str = "dashboard_profiles",
+) -> dict[str, Any]:
+    """Options as the form stores them when these profiles of an account are ticked."""
+    known = {"account": user["id"], "with_pin": sorted(with_pin)}
+    return {option: list(profile_ids), f"{option}_known": known}
 
 
 async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:

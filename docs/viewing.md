@@ -145,12 +145,20 @@ mode: single
 - **The clocks of Silo and Home Assistant have to agree.** SiloHA works out from
   both how old a report is, so a difference between them shifts the event by as
   much.
-- **Without live updates a pause is noticed late**, at the next regular read.
-  If somebody pauses just before the credits, the event can come during that
-  pause. A jump over the beginning of the credits is noticed late as well.
-- **A player that stops reporting** is followed for one minute, or for ten
-  seconds longer than the update interval in the options if that is more. After
-  that SiloHA waits for its next report.
+- **SiloHA counts on from a report for one minute at most.** For that minute it
+  takes it that the playback goes on, so the event can also come for a player
+  that stopped without telling Silo less than a minute before the credits. When
+  an older report says that the credits should begin now, SiloHA does not fire
+  the event yet. This happens with an update interval of more than about half a
+  minute, and when a player stops reporting. SiloHA then asks Silo once what is
+  playing and decides by the answer, so the event comes a second or so later,
+  and not at all if the playback was paused or stopped meanwhile. If the player
+  has reported nothing new, SiloHA waits for its next report.
+- **Without live updates a pause, its end and a jump are noticed late**, at the
+  next regular read. If somebody pauses or jumps back less than a minute before
+  the credits, the event can come all the same. After a pause that ended
+  unnoticed, or a jump forward to shortly before the credits, the event comes
+  late.
 - **A title that cannot be read for the moment**, for example because Silo is
   busy, is read again after a minute, three times at most in one playback.
 - **The mark can be wrong.** SiloHA uses the mark of the file that is playing,

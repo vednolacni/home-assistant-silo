@@ -4,24 +4,28 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import pytest
 import voluptuous as vol
 
 from tests.fake_silo import MONITOR_SCOPES, FakeSilo
-from tests.ha.conftest import DOMAIN, MockConfigEntry, make_entry, setup_entry
+from tests.ha.conftest import DOMAIN, MockConfigEntry, choice, make_entry, settle, setup_entry
 
 
-async def act(hass: HomeAssistant, service: str, **data: Any) -> None:
+async def act(
+    hass: HomeAssistant, service: str, context: Context | None = None, **data: Any
+) -> None:
     """Call an action without asking for a response."""
-    await hass.services.async_call(DOMAIN, service, data, blocking=True)
+    await hass.services.async_call(DOMAIN, service, data, blocking=True, context=context)
 
 
-async def ask(hass: HomeAssistant, service: str, **data: Any) -> Any:
+async def ask(
+    hass: HomeAssistant, service: str, context: Context | None = None, **data: Any
+) -> Any:
     """Call an action and return its response."""
     return await hass.services.async_call(
-        DOMAIN, service, data, blocking=True, return_response=True
+        DOMAIN, service, data, blocking=True, context=context, return_response=True
     )
 
 
@@ -287,6 +291,82 @@ async def test_get_item(hass: HomeAssistant, silo: FakeSilo, admin_key: str) -> 
     assert response["watched"] is False
     assert response["favorite"] is True
     assert response["artwork"] == {"poster": f"{silo.url}/api/v2/artwork/m1?sig=0"}
+
+
+# --------------------------------------------------------- which user, which profile
+
+
+@pytest.mark.parametrize(
+    ("service", "call", "field"),
+    [
+        ("search", ask, "query"),
+        ("get_item", ask, "content_id"),
+        ("mark_watched", act, "content_id"),
+        ("set_favorite", act, "content_id"),
+    ],
+)
+async def test_a_user_gets_the_profiles_that_the_dashboards_show(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    admin_key: str,
+    hass_admin_user: Any,
+    hass_read_only_user: Any,
+    service: str,
+    call: Any,
+    field: str,
+) -> None:
+    """Administrators and what runs without a user get every profile of the account."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    ines = silo.add_profile("Ines", has_pin=True)["id"]
+    silo.add_item("Paper Harbor", content_id="m1")
+    await setup_entry(hass, make_entry(silo, admin_key, options={"profile_id": marta}))
+    # The requests are counted below, so nothing of the setup may be under way.
+    await settle(hass)
+    data = {field: "m1"}
+    user = Context(user_id=hass_read_only_user.id)
+
+    async def acted_as(context: Context | None, **profile: str) -> str | None:
+        silo.clear_requests()
+        await call(hass, service, context, **data, **profile)
+        (sent,) = silo.requests
+        assert sent.status is not None
+        assert sent.status < 300
+        return sent.profile_id
+
+    # By its name or by its id, and a user nobody knows has no more rights.
+    for context, profile in (
+        (user, "Ines"),
+        (user, ines),
+        (Context(user_id="nobody"), "Ines"),
+    ):
+        silo.clear_requests()
+        with pytest.raises(ServiceValidationError) as refused:
+            await call(hass, service, context, **data, profile=profile)
+        assert refused.value.translation_domain == DOMAIN
+        assert refused.value.translation_key == "profile_not_released"
+        assert refused.value.translation_placeholders == {"profile": "Ines"}
+        assert silo.requests == []
+
+    assert await acted_as(user) == marta
+    assert await acted_as(user, profile="Marta") == marta
+    assert await acted_as(Context(user_id=hass_admin_user.id), profile="Ines") == ines
+    assert await acted_as(Context(), profile="Ines") == ines
+    assert await acted_as(None, profile="Ines") == ines
+
+
+async def test_the_own_profile_has_to_be_released_for_a_user_as_well(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, hass_read_only_user: Any
+) -> None:
+    """Nobody is released here, and the call names no profile."""
+    await setup_entry(hass, make_entry(silo, admin_key, options=choice(silo.owner)))
+    await settle(hass)
+    silo.clear_requests()
+
+    with pytest.raises(ServiceValidationError) as refused:
+        await ask(hass, "search", Context(user_id=hass_read_only_user.id), query="harbor")
+
+    assert refused.value.translation_placeholders == {"profile": "Marta"}
+    assert silo.requests == []
 
 
 # ------------------------------------------------------- which server, which key

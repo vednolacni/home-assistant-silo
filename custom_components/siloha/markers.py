@@ -2,8 +2,10 @@
 
 Silo knows for some titles where the credits begin. ``CreditsTracker`` follows
 the live sessions, works out where each one is between two reports, and says
-when one crosses that point. The clock is passed in and this module does not
-import Home Assistant, so every case can be tested on its own.
+when one crosses that point. A position is trusted for a minute only. When an
+older one says that the credits should have begun, the tracker asks for a new
+report instead. The clock is passed in and this module does not import Home
+Assistant, so every case can be tested on its own.
 """
 
 from __future__ import annotations
@@ -20,9 +22,14 @@ from .models import SiloSession
 #: leave them. The reported position lags behind by up to half a minute, and a
 #: late report must not make one crossing look like two.
 REWIND: Final = 30.0
-#: How long a position is carried forward without a new report, at least. A
-#: player that vanished would otherwise walk into the credits on its own.
+#: How far a position is carried forward from its measurement and still believed.
+#: A pause that nobody reported, or a player that vanished, would otherwise walk
+#: into the credits on its own.
 MAX_CARRY: Final = 60.0
+#: How old a report usually is at most when it is read.
+REPORT_AGE: Final = 30.0
+#: Seconds a read of the sessions may be late.
+READ_MARGIN: Final = 10.0
 #: Reads of a title during one session, when they fail for the moment only.
 MAX_READS: Final = 3
 #: Seconds between two of them.
@@ -87,32 +94,23 @@ class _Watch:
     """What is known about one session."""
 
     session: SiloSession
-    #: Seconds a position is carried forward, see ``MAX_CARRY``.
-    max_carry: float
     #: Markers of every title that was read during the session.
     titles: dict[str, Markers] = field(default_factory=dict)
     #: Reads of a title that failed, and when it may be read again.
     failures: dict[str, tuple[int, float]] = field(default_factory=dict)
     #: The last report: position and when the server measured it.
     report: tuple[float, datetime | None] | None = None
-    #: Position at ``since`` on the local clock.
+    #: Whether a new report was asked for because this one is too old.
+    asked: bool = False
+    #: Position in the last report.
     position: float | None = None
-    since: float = 0.0
-    #: Seconds played since the last report.
+    #: Seconds played since it was measured, up to ``since`` on the local clock.
     carried: float = 0.0
+    since: float = 0.0
     #: Lowest position seen since the title began or the viewer went back.
     lowest: float = math.inf
     #: Start of the credits that was announced last, None when none was.
     fired_for: float | None = None
-
-    @property
-    def moving(self) -> bool:
-        """Whether the position advances with the clock."""
-        return (
-            self.position is not None
-            and not self.session.is_paused
-            and self.carried < self.max_carry
-        )
 
     @property
     def start(self) -> float | None:
@@ -120,15 +118,34 @@ class _Watch:
         markers = self.titles.get(self.session.media_item_id or "", NO_MARKERS)
         return markers.credits_start(self.session.media_file_id)
 
+    def played(self, now: float) -> float:
+        """Seconds played since the position was measured, if nothing stopped it."""
+        return self.carried + (0.0 if self.session.is_paused else max(0.0, now - self.since))
+
     def at(self, now: float) -> float | None:
-        """Position now, as far as it can be known."""
-        if self.position is None or not self.moving:
-            return self.position
-        return self.position + min(max(0.0, now - self.since), self.max_carry - self.carried)
+        """Position now, as far as it can be trusted."""
+        if self.position is None:
+            return None
+        return self.position + min(self.played(now), MAX_CARRY)
+
+    @property
+    def distance(self) -> float | None:
+        """Seconds from the last report to the credits, None when none are ahead."""
+        start = self.start
+        if (
+            start is None
+            or self.position is None
+            or self.session.is_paused
+            or self.fired_for is not None
+            or self.lowest >= start - _TOLERANCE
+        ):
+            return None
+        return start - self.position
 
     def begin_title(self) -> None:
         """Forget where the title before this one was."""
         self.report = self.position = None
+        self.asked = False
         self.carried = 0.0
         self.lowest = math.inf
         self.fired_for = None
@@ -137,13 +154,12 @@ class _Watch:
 class CreditsTracker:
     """Follow the sessions and tell when the credits of one begin."""
 
-    def __init__(self, max_carry: float = MAX_CARRY) -> None:
-        """Start without sessions.
-
-        ``max_carry`` has to reach from one read of the sessions to the next.
-        """
+    def __init__(self, interval: float = 0.0) -> None:
+        """Start without sessions. They are read every ``interval`` seconds."""
         self._watches: dict[str, _Watch] = {}
-        self._max_carry = max_carry
+        # What is looked for has to be found before the next read brings it,
+        # although a report is not new any more when it is read.
+        self._look_ahead = max(MAX_CARRY, interval + REPORT_AGE + READ_MARGIN)
 
     def update(
         self, sessions: Iterable[SiloSession], now: float, utcnow: datetime
@@ -151,7 +167,7 @@ class CreditsTracker:
         """Take over the live sessions. Returns those that reached the credits."""
         known, self._watches = self._watches, {}
         for session in sessions:
-            watch = known.get(session.session_id) or _Watch(session, self._max_carry)
+            watch = known.get(session.session_id) or _Watch(session)
             self._watches[session.session_id] = watch
             self._note(watch, session, now, utcnow)
         return self.due(now)
@@ -161,10 +177,8 @@ class CreditsTracker:
         """Move a watch to what its session says."""
         if session.media_item_id != watch.session.media_item_id:
             watch.begin_title()
-        reached = watch.at(now)
-        if watch.moving:
-            watch.carried += max(0.0, now - watch.since)
-        watch.session, watch.position, watch.since = session, reached, now
+        watch.carried = watch.played(now)
+        watch.session, watch.since = session, now
         if session.position is None:
             return
         report = (session.position, session.position_updated_at)
@@ -173,13 +187,11 @@ class CreditsTracker:
         # here: its age would count a pause as playback.
         if report == watch.report:
             return
-        watch.report = report
+        watch.report, watch.position = report, session.position
+        watch.asked = False
         watch.carried = 0.0
-        watch.position = session.position
         if not session.is_paused and session.position_updated_at is not None:
-            age = (utcnow - session.position_updated_at).total_seconds()
-            watch.carried = min(max(0.0, age), watch.max_carry)
-            watch.position += watch.carried
+            watch.carried = max(0.0, (utcnow - session.position_updated_at).total_seconds())
 
     def _unread(self) -> Iterator[tuple[float, str, str]]:
         """Titles to read: when, session id and content id."""
@@ -244,16 +256,31 @@ class CreditsTracker:
                 reached.append(CreditsReached(session, start))
         return reached
 
+    def outdated(self, now: float) -> bool:
+        """Whether the sessions have to be read, to know if one is in the credits.
+
+        That is when a session should have reached them by a position that is too
+        old to believe. True once for each report: if the read brings the same one
+        again, the next regular read has to do. Call ``due`` first.
+        """
+        found = False
+        for watch in self._watches.values():
+            distance = watch.distance
+            if (
+                not watch.asked
+                and distance is not None
+                and distance <= self._look_ahead
+                and distance - _TOLERANCE <= watch.played(now)
+            ):
+                watch.asked = found = True
+        return found
+
     def next_delay(self, now: float) -> float | None:
-        """Seconds until the next session reaches the credits, None when none will."""
+        """Seconds until ``due`` or ``outdated`` has something to say, None when neither will."""
         delays = [
-            start - position
+            distance - watch.played(now)
             for watch in self._watches.values()
-            if watch.fired_for is None
-            and watch.moving
-            and (start := watch.start) is not None
-            and (position := watch.at(now)) is not None
-            and watch.lowest < start - _TOLERANCE
-            and start - position <= watch.max_carry - watch.carried
+            if (distance := watch.distance) is not None
+            and distance <= (MAX_CARRY if watch.asked else self._look_ahead)
         ]
         return max(0.0, min(delays)) if delays else None

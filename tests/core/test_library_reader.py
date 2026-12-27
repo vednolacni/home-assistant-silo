@@ -388,3 +388,25 @@ async def test_profiles_are_read_again_now_and_then(silo: FakeSilo) -> None:
         silo.fail("/profiles", 503)
         clock.now += PROFILES_LIFE
         assert await reader.latest_profiles() == latest
+
+
+async def test_the_released_profiles_follow_the_latest_reading(silo: FakeSilo) -> None:
+    """One question for all who show a library. A form may ask the server at once."""
+    clock = Clock()
+    async with reader_for(silo, clock) as (reader, profile_id):
+        known = {"account": silo.owner["id"], "with_pin": []}
+        options = {"dashboard_profiles": [profile_id], "dashboard_profiles_known": known}
+        assert await reader.released({}) == await reader.released(options) == {profile_id}
+        assert silo.requests == []
+
+        silo.profiles[silo.owner["id"]][0]["has_pin"] = True
+        await reader.latest_profiles(fresh=True)
+        assert await reader.released({}) == await reader.released(options) == set()
+        known["with_pin"] = [profile_id]
+        assert await reader.released(options) == {profile_id}
+        assert len(silo.requests) == 1
+
+        silo.fail("/profiles", 503)
+        assert await reader.latest_profiles(fresh=True)
+        assert await reader.released({}) == set()
+        assert len(silo.requests) == 2

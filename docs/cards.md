@@ -163,8 +163,9 @@ title's page in Silo's web app, in a new tab.
   library is not released.
 - **Everybody who can open the dashboard sees the library of that profile**,
   what it has watched and its favorites. If the API key may write, they can
-  change its watched marks and favorites as well. A PIN in Silo does not
-  protect the profile here.
+  change its watched marks and favorites as well. The PIN of a profile that was
+  selected in the options does not protect it here. One that gets its PIN later
+  is hidden until it is selected again.
 - The buttons for watched and favorite only appear when the API key may write
   and the Home Assistant user may control the player.
 

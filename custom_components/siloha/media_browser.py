@@ -32,7 +32,6 @@ from .shelf import (
     Art,
     Shelf,
     is_id,
-    released_profiles,
     web_address,
 )
 
@@ -70,9 +69,8 @@ async def async_browsing_profile(
     hub = runtime.hub
     if runtime.reader is None or not hub.has(Capability.CATALOG):
         return None
-    latest = await runtime.reader.latest_profiles()
-    released = released_profiles(entry.options, hub.profiles, latest)
-    account = str(hub.access(Capability.CATALOG).account.get("id") or "")
+    released = await runtime.reader.released(entry.options)
+    account = hub.access(Capability.CATALOG).account_id
     if last is not None and account and last[0] == account and last[1] in released:
         return last[1]
     return hub.profile_id if hub.profile_id in released else None

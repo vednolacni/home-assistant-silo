@@ -41,5 +41,5 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
-          # Brand assets are added before the first public release.
+          # The icon ships with the integration, in custom_components/siloha/brand.
           ignore: brands

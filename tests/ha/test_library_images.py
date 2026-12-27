@@ -14,7 +14,7 @@ from homeassistant.setup import async_setup_component
 import pytest
 
 from tests.fake_silo import FakeSilo
-from tests.ha.conftest import Clock, MockConfigEntry, make_entry, setup_entry
+from tests.ha.conftest import Clock, MockConfigEntry, choice, make_entry, setup_entry
 from tests.ha.test_library_api import ask_well, library_requests, owner_profile, player
 
 MOVIE = "movie-heat"
@@ -174,7 +174,7 @@ async def test_a_signed_address_dies_with_the_release_of_its_profile(
     owner_profile(silo)["has_pin"] = False
     clock.move(601)
     assert (await browser.get(address)).status == 200
-    hass.config_entries.async_update_entry(entry, options={"dashboard_profiles": []})
+    hass.config_entries.async_update_entry(entry, options=choice(silo.owner))
     assert (await browser.get(address)).status == 404
     hass.config_entries.async_update_entry(entry, options={})
     await hass.async_block_till_done()

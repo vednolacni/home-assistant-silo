@@ -22,7 +22,7 @@ from typing import Any, Final
 from urllib.parse import quote
 
 from .catalog import catalog_card
-from .const import OPT_DASHBOARD_PROFILES, OPT_PUBLIC_URL
+from .const import OPT_DASHBOARD_PROFILES, OPT_KNOWN, OPT_PUBLIC_URL
 from .hub import usable_profiles
 
 POSTER: Final = "poster"
@@ -104,11 +104,26 @@ class Shelf:
 # --------------------------------------------------------------------- options
 
 
+def protected_profiles(
+    profiles: list[dict[str, Any]], latest: list[dict[str, Any]] | None = None
+) -> set[str]:
+    """Ids of the profiles that have a PIN in either reading."""
+    rows = usable_profiles([*profiles, *(latest or ())])
+    return {str(row["id"]) for row in rows if row.get("has_pin")}
+
+
+def choice_record(account: str, chosen: Iterable[Any], protected: set[str]) -> dict[str, Any]:
+    """What is stored next to a choice of profiles, see ``released_profiles``."""
+    with_pin = protected & {str(profile_id) for profile_id in chosen}
+    return {"account": account, "with_pin": sorted(with_pin)}
+
+
 def released_profiles(
     options: Mapping[str, Any],
     profiles: list[dict[str, Any]],
     latest: list[dict[str, Any]] | None = None,
     *,
+    account: str,
     option: str = OPT_DASHBOARD_PROFILES,
 ) -> set[str]:
     """Ids of the profiles that dashboards may show.
@@ -116,18 +131,31 @@ def released_profiles(
     Until somebody chooses, these are the profiles without a PIN. A key skips
     the PIN, but it says that the profile is private. ``latest`` is a later
     reading of the same profiles: one that has a PIN in either is private.
-    ``option`` holds the choice for the account of these profiles.
+
+    ``option`` holds the choice, and next to it is stored what was known then.
+    Nothing says that ids are unique across accounts, so a choice counts only
+    for the account it was made in; ``account`` is the one of these profiles,
+    empty when the server does not tell it. Where only one of the two accounts
+    is known, nobody can tell whether the choice was made here, and only what
+    both rules allow is released. A chosen profile that got its PIN later stays
+    private until somebody chooses it again.
     """
     known = {str(row["id"]) for row in usable_profiles(profiles)}
     if latest is not None:
         known &= {str(row["id"]) for row in usable_profiles(latest)}
-    chosen = options.get(option)
-    if chosen is None:
-        rows = [*profiles, *(latest or ())]
-        return known - {str(row.get("id")) for row in rows if row.get("has_pin")}
+    protected = protected_profiles(profiles, latest)
+    chosen, record = options.get(option), options.get(OPT_KNOWN[option])
+    if chosen is None or not isinstance(record, Mapping):
+        return known - protected
+    account, made_in = account or "", str(record.get("account") or "")
+    if account and made_in and account != made_in:
+        return known - protected
     if not isinstance(chosen, (list, tuple, set, frozenset)):
         return set()
-    return known & {str(profile_id) for profile_id in chosen}
+    accepted = record.get("with_pin")
+    if account == made_in and isinstance(accepted, (list, tuple, set, frozenset)):
+        protected -= {str(profile_id) for profile_id in accepted}
+    return (known & {str(profile_id) for profile_id in chosen}) - protected
 
 
 def web_address(options: Mapping[str, Any], server_url: str) -> str:

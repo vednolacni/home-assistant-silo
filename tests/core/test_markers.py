@@ -69,8 +69,8 @@ def test_no_usable_marker(item: Any) -> None:
 class Bench:
     """A tracker with one session and a clock a test controls."""
 
-    def __init__(self, max_carry: float = MAX_CARRY) -> None:
-        self.tracker = CreditsTracker(max_carry)
+    def __init__(self, interval: float = 10) -> None:
+        self.tracker = CreditsTracker(interval)
         self.now = 100.0
         self.fields: dict[str, Any] = {
             "session_id": "a",
@@ -108,6 +108,10 @@ class Bench:
     @property
     def delay(self) -> float | None:
         return self.tracker.next_delay(self.now)
+
+    @property
+    def outdated(self) -> bool:
+        return self.tracker.outdated(self.now)
 
 
 @pytest.fixture
@@ -279,25 +283,135 @@ def test_a_player_that_vanished_does_not_walk_into_the_credits(bench: Bench) -> 
     for _ in range(30):
         bench.now += 10
         assert bench.report() == 0
+        assert not bench.outdated
 
 
-def test_reads_that_are_far_apart_carry_a_position_further() -> None:
-    bench = Bench(max_carry=310)
+def test_a_prediction_from_an_old_report_only_asks_for_a_new_one() -> None:
+    bench = Bench(interval=300)
     bench.report(START - 250)
     bench.learn()
     assert bench.delay == pytest.approx(250)
     assert bench.wait(249) == 0
-    assert bench.wait(1) == 1
+    assert not bench.outdated
 
-    bench.report(START - 400)
+    assert bench.wait(1) == 0
+    assert bench.outdated
+    # Asked once, and nothing waits for the answer.
+    assert not bench.outdated
     assert bench.delay is None
-    assert bench.wait(1000) == 0
+
+    assert bench.report(START + 0.6) == 1
+    assert not bench.outdated
+    assert bench.wait(300) == 0
+    assert bench.delay is None
+
+
+def test_a_pause_nobody_reported_is_found_out_before_the_event() -> None:
+    bench = Bench(interval=300)
+    bench.report(START - 250)
+    bench.learn()
+
+    assert bench.wait(250) == 0
+    assert bench.outdated
+    # The viewer had stopped the film 20 seconds after the report.
+    assert bench.report(START - 230, is_paused=True) == 0
+    assert not bench.outdated
+    assert bench.delay is None
+    assert bench.wait(3600) == 0
+    assert not bench.outdated
+
+    assert bench.report(START - 40, is_paused=False) == 0
+    assert bench.delay == pytest.approx(40)
+    assert bench.wait(40) == 1
+    assert not bench.outdated
+
+
+def test_a_read_that_brings_nothing_new_is_not_repeated() -> None:
+    """The player has not reported since, and no timer spins until it does."""
+    bench = Bench(interval=300)
+    bench.report(START - 250)
+    bench.learn()
+    bench.wait(250)
+    assert bench.outdated
+
+    for _ in range(5):
+        assert bench.report() == 0
+        assert not bench.outdated
+        assert bench.delay is None
+        bench.now += 20
+    # The same report after a pause is still the same.
+    bench.report(is_paused=True)
+    bench.report(is_paused=False)
+    assert not bench.outdated
+    assert bench.delay is None
+
+    # The viewer went back meanwhile: a new report, so a new question.
+    assert bench.report(START - 100) == 0
+    assert bench.delay == pytest.approx(100)
+    assert bench.wait(100) == 0
+    assert bench.outdated
+
+
+def test_a_session_that_is_gone_is_not_asked_for() -> None:
+    bench = Bench(interval=300)
+    bench.report(START - 250)
+    bench.learn()
+    bench.tracker.update([], bench.now, bench.utcnow)
+    bench.wait(250)
+
+    assert bench.delay is None
+    assert not bench.outdated
+
+
+@pytest.mark.parametrize("credits_start", [1000.0, 1013.0, 1034.0, 1059.0, 1290.0])
+@pytest.mark.parametrize("age", [0, 25])
+@pytest.mark.parametrize("interval", [10, 60, 120, 300])
+def test_the_event_is_on_time_at_every_interval(
+    interval: int, age: int, credits_start: float
+) -> None:
+    """Steady playback, with reports that are new or a while old when they are read.
+
+    The clock of the bench is the true position. A read takes a second.
+    """
+    bench = Bench(interval)
+    began = bench.now
+    events: list[float] = []
+    asked = 0
+
+    def read() -> None:
+        position = max(0.0, bench.now - began - age)
+        events.extend([bench.now - began] * bench.report(position, age=age))
+
+    read()
+    bench.learn(credits_start)
+    polled = bench.now
+    for _ in range(1000):
+        if bench.now - began > credits_start + 2 * interval:
+            break
+        waits = [polled + interval - bench.now]
+        if (delay := bench.delay) is not None:
+            waits.append(delay)
+        events.extend([bench.now - began + min(waits)] * bench.wait(min(waits)))
+        if bench.outdated:
+            asked += 1
+            bench.now += 1
+            read()
+        elif bench.now >= polled + interval:
+            polled = bench.now
+            read()
+    else:
+        pytest.fail("a timer spins")
+
+    (moment,) = events
+    assert credits_start - 0.5 <= moment <= credits_start + 1.5
+    assert asked <= (interval > 10)
 
 
 def test_an_old_report_is_carried_a_minute_at_most(bench: Bench) -> None:
     assert bench.report(START - 100, age=7200) == 0
     assert bench.learn() == 0
     assert bench.wait(600) == 0
+    assert not bench.outdated
 
 
 def test_a_clock_that_is_behind_the_server(bench: Bench) -> None:

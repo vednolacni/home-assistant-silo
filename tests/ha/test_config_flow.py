@@ -20,7 +20,9 @@ from tests.ha.conftest import (
     DOMAIN,
     LIVE_SCOPES,
     SERVER_ID,
+    Clock,
     MockConfigEntry,
+    choice,
     make_entry,
     poll,
     settle,
@@ -798,7 +800,7 @@ async def test_options_reload_the_entry(
         "profile_players": False,
         "device_players": True,
         "profile_id": kids,
-        "dashboard_profiles": [profile["id"] for profile in silo.profiles[silo.owner["id"]]],
+        **choice(silo.owner, *(row["id"] for row in silo.profiles[silo.owner["id"]])),
     }
     assert isinstance(entry.options["scan_interval"], int)
     assert entry.state is ConfigEntryState.LOADED
@@ -832,7 +834,7 @@ async def test_options_with_their_defaults(
         "scan_interval": 10,
         "profile_players": True,
         "device_players": True,
-        "dashboard_profiles": [silo.profiles[silo.owner["id"]][0]["id"]],
+        **choice(silo.owner, silo.profiles[silo.owner["id"]][0]["id"]),
     }
 
 
@@ -867,6 +869,9 @@ async def test_profiles_for_the_dashboard(
     )
     await settle(hass)
     assert entry.options["dashboard_profiles"] == [ben]
+    known = {"account": silo.owner["id"], "with_pin": [ben]}
+    assert entry.options["dashboard_profiles_known"] == known
+    assert await released(entry) == {ben}
 
     # The choice is shown again, and nobody is a choice as well.
     result = await open_options(hass, entry)
@@ -875,6 +880,171 @@ async def test_profiles_for_the_dashboard(
     await settle(hass)
     assert entry.options["dashboard_profiles"] == []
     assert field_of(await open_options(hass, entry), "dashboard_profiles")[0].default() == []
+
+
+async def released(entry: MockConfigEntry) -> set[str]:
+    """Profiles whose library is shown right now."""
+    return await entry.runtime_data.reader.released(entry.options)
+
+
+async def save(hass: HomeAssistant, entry: MockConfigEntry, **fields: Any) -> Any:
+    """Open the general options and save them. Returns the form that was shown."""
+    form = await open_options(hass, entry)
+    result = await hass.config_entries.options.async_configure(form["flow_id"], fields)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await settle(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    return form
+
+
+@pytest.mark.parametrize("saved_before", [False, True])
+async def test_a_pin_set_later_is_not_overruled_by_saving_the_options(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, saved_before: bool
+) -> None:
+    """The form shows what is true now, not what was true at the start."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    ben = silo.add_profile("Ben")
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    if saved_before:
+        await save(hass, entry)
+        assert entry.options["dashboard_profiles"] == [marta, ben["id"]]
+    assert await released(entry) == {marta, ben["id"]}
+
+    ben["has_pin"] = True
+    for interval in (30, 40):
+        form = await save(hass, entry, scan_interval=interval)
+        marker, selector = field_of(form, "dashboard_profiles")
+        assert marker.default() == [marta]
+        assert selector.config["options"][1] == {"value": ben["id"], "label": "Ben (PIN)"}
+        assert await released(entry) == {marta}
+
+    # Ticked with its PIN, it is shown, and stays so when something else is saved.
+    await save(hass, entry, dashboard_profiles=[marta, ben["id"]])
+    assert await released(entry) == {marta, ben["id"]}
+    form = await save(hass, entry, scan_interval=50)
+    assert field_of(form, "dashboard_profiles")[0].default() == [marta, ben["id"]]
+    assert await released(entry) == {marta, ben["id"]}
+
+
+async def test_a_pin_set_after_the_choice_hides_the_profile(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """Until somebody ticks it again and so accepts the PIN."""
+    ben = silo.add_profile("Ben")
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    await save(hass, entry, dashboard_profiles=[ben["id"]])
+    assert await released(entry) == {ben["id"]}
+
+    ben["has_pin"] = True
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await settle(hass)
+    assert await released(entry) == set()
+
+    await save(hass, entry, dashboard_profiles=[ben["id"]])
+    assert await released(entry) == {ben["id"]}
+
+
+async def test_the_form_uses_the_last_reading_when_silo_does_not_answer(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, clock: Clock
+) -> None:
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    ben = silo.add_profile("Ben")
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    ben["has_pin"] = True
+    silo.fail("/profiles", 503)
+    # Nothing but the reading of the start is known yet.
+    marker, _ = field_of(await open_options(hass, entry), "dashboard_profiles")
+    assert marker.default() == [marta, ben["id"]]
+
+    silo.clear_faults()
+    clock.move(601)
+    assert await released(entry) == {marta}
+    silo.fail("/profiles", 503)
+
+    marker, selector = field_of(await open_options(hass, entry), "dashboard_profiles")
+
+    assert marker.default() == [marta]
+    assert selector.config["options"][1]["label"] == "Ben (PIN)"
+
+
+async def test_a_choice_does_not_follow_to_another_account(
+    hass: HomeAssistant, silo: FakeSilo
+) -> None:
+    """There the same id is another person."""
+    anna = silo.add_user("anna", profiles=("Anna",))
+    ines = silo.add_user("ines", profiles=("Ines",))
+    for user, name in ((anna, "Ben"), (ines, "Tom")):
+        silo.add_profile(name, user=user, profile_id="profile-same", has_pin=True)
+    options = choice(anna, "profile-same", with_pin=["profile-same"])
+    entry = await setup_entry(hass, make_entry(silo, silo.add_key(user=anna), options=options))
+    assert await released(entry) == {"profile-same"}
+
+    result = await submit(
+        hass,
+        await entry.start_reconfigure_flow(hass),
+        url=silo.url,
+        api_key=silo.add_key(user=ines),
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await settle(hass)
+
+    shown = silo.profiles[ines["id"]][0]["id"]
+    assert await released(entry) == {shown}
+    form = await save(hass, entry)
+    assert field_of(form, "dashboard_profiles")[0].default() == [shown]
+    assert entry.options["dashboard_profiles_known"] == {"account": ines["id"], "with_pin": []}
+    assert await released(entry) == {shown}
+
+
+async def test_a_choice_of_calendars_does_not_follow_to_another_account(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str
+) -> None:
+    anna = silo.add_user("anna", profiles=("Anna",))
+    ines = silo.add_user("ines", profiles=("Ines",))
+    for user, name in ((anna, "Ben"), (ines, "Tom")):
+        silo.add_profile(name, user=user, profile_id="profile-same", has_pin=True)
+    options = choice(anna, "profile-same", with_pin=["profile-same"], option="calendar_profiles")
+    entry = await setup_entry(
+        hass, make_entry(silo, live_key, silo.add_key(user=anna), options=options)
+    )
+    assert calendars(hass, entry) == {"calendar.siloha_ben"}
+
+    result = await submit(
+        hass,
+        await entry.start_reconfigure_flow(hass),
+        url=silo.url,
+        secondary_api_key=silo.add_key(user=ines),
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await settle(hass)
+
+    assert calendars(hass, entry) == {"calendar.siloha_ines"}
+
+
+async def test_a_pin_set_later_closes_a_calendar_of_a_second_account(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str
+) -> None:
+    """Saving another option does not open it again. Ticking the profile does."""
+    viewer = silo.add_user("ines", profiles=("Ines",))
+    ines = silo.profiles[viewer["id"]][0]["id"]
+    ben = silo.add_profile("Ben", user=viewer)
+    entry = await setup_entry(hass, make_entry(silo, live_key, silo.add_key(user=viewer)))
+    assert calendars(hass, entry) == {"calendar.siloha_ines", "calendar.siloha_ben"}
+
+    ben["has_pin"] = True
+    for interval in (30, 40):
+        form = await save(hass, entry, scan_interval=interval)
+        marker, selector = field_of(form, "calendar_profiles")
+        assert marker.default() == [ines]
+        assert selector.config["options"][1] == {"value": ben["id"], "label": "Ben (PIN)"}
+        assert calendars(hass, entry) == {"calendar.siloha_ines"}
+
+    await save(hass, entry, calendar_profiles=[ines, ben["id"]])
+    known = {"account": viewer["id"], "with_pin": [ben["id"]]}
+    assert entry.options["calendar_profiles_known"] == known
+    assert calendars(hass, entry) == {"calendar.siloha_ines", "calendar.siloha_ben"}
+    await save(hass, entry, scan_interval=50)
+    assert calendars(hass, entry) == {"calendar.siloha_ines", "calendar.siloha_ben"}
 
 
 async def test_profiles_for_the_calendars_of_a_second_account(
@@ -941,7 +1111,7 @@ async def test_a_released_profile_that_was_deleted(
     """The form can still be saved."""
     marta = silo.profiles[silo.owner["id"]][0]["id"]
     entry = await setup_entry(
-        hass, make_entry(silo, admin_key, options={"dashboard_profiles": [marta, "gone"]})
+        hass, make_entry(silo, admin_key, options=choice(silo.owner, marta, "gone"))
     )
     result = await open_options(hass, entry)
 

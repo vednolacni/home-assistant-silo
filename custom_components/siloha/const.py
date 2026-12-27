@@ -26,6 +26,12 @@ OPT_DEVICE_PLAYERS: Final = "device_players"
 OPT_DASHBOARD_PROFILES: Final = "dashboard_profiles"
 #: The same for the release calendars, when their key belongs to another account.
 OPT_CALENDAR_PROFILES: Final = "calendar_profiles"
+#: What was known when each of the two was chosen: the account the profiles belong
+#: to, and which of the chosen ones had a PIN. Without it a choice does not count.
+OPT_KNOWN: Final = {
+    OPT_DASHBOARD_PROFILES: "dashboard_profiles_known",
+    OPT_CALENDAR_PROFILES: "calendar_profiles_known",
+}
 #: Address of Silo's web app as the people at home reach it, for links to Silo.
 OPT_PUBLIC_URL: Final = "public_url"
 #: What starts Silo's app on the TV of a playback device, by the device's id.

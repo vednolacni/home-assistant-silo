@@ -10,7 +10,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.siloha.diagnostics import async_get_config_entry_diagnostics
 from tests.fake_silo import FakeSilo
-from tests.ha.conftest import SERVER_ID, connect, make_entry, poll, setup_entry
+from tests.ha.conftest import SERVER_ID, choice, connect, make_entry, poll, setup_entry
 
 
 async def test_the_download_names_nobody(
@@ -40,8 +40,13 @@ async def test_the_download_names_nobody(
             created_key_id="created-4711",
             options={
                 "profile_id": profile["id"],
-                "dashboard_profiles": [profile["id"]],
-                "calendar_profiles": ["profile-of-ines"],
+                **choice(silo.owner, profile["id"], with_pin=[profile["id"]]),
+                **choice(
+                    {"id": "account-of-ines"},
+                    "profile-of-ines",
+                    with_pin=["profile-of-ines"],
+                    option="calendar_profiles",
+                ),
             },
         ),
     )
@@ -65,6 +70,7 @@ async def test_the_download_names_nobody(
         "marta",
         profile["id"],
         "profile-of-ines",
+        "account-of-ines",
         "hidden shelf",
         "lib-hidden-shelf",
         "paper harbor",

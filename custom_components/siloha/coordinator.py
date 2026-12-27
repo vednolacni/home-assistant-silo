@@ -217,7 +217,7 @@ class SiloSessionsCoordinator(DataUpdateCoordinator[dict[str, SiloSession]]):
             return
         self.update_interval = self._interval(self.data or {})
         # Nothing is replayed: re-read after every (re)subscription and drop.
-        self._request_reread()
+        self.async_request_reread()
 
     @callback
     def async_handle_frame(self, frame: dict[str, Any]) -> None:
@@ -226,13 +226,13 @@ class SiloSessionsCoordinator(DataUpdateCoordinator[dict[str, SiloSession]]):
             return
         outcome = self._tracker.handle_frame(frame, time.monotonic())
         if outcome.reread:
-            self._request_reread()
+            self.async_request_reread()
         if outcome.update is not None:
             self._publish(outcome.update)
             self.async_set_updated_data(outcome.update.sessions)
 
     @callback
-    def _request_reread(self) -> None:
+    def async_request_reread(self) -> None:
         """Read the list again soon.
 
         ``async_request_refresh`` does not serve here: ``async_set_updated_data``

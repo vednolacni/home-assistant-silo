@@ -141,7 +141,9 @@ one profile. It has to be among the "Profiles for the dashboard" in the
 2. otherwise the profile that SiloHA works as, if that one is released.
 
 If neither is, the media browser shows an error instead of a library. Before you save the
-options for the first time, every profile without a PIN is released.
+options for the first time, every profile without a PIN is released. A profile that gets its
+PIN later is hidden until you select it again, where the options mark it "(PIN)". A choice
+counts only for the account whose key reads the library.
 
 ## When it does not work
 

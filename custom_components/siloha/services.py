@@ -454,10 +454,40 @@ def _profile_id(entry: SilohaConfigEntry, requested: str | None) -> str:
     )
 
 
-def _catalog(entry: SilohaConfigEntry, call: ServiceCall) -> tuple[SiloClient, str]:
+async def _async_check_released(
+    entry: SilohaConfigEntry, call: ServiceCall, profile_id: str
+) -> None:
+    """Refuse a user a profile that the dashboards do not show them either.
+
+    An administrator could release it, and what runs without a user was set up
+    by one. Both may use every profile of the key's account.
+    """
+    user_id = call.context.user_id
+    if user_id is None:
+        return
+    user = await call.hass.auth.async_get_user(user_id)
+    if user is not None and user.is_admin:
+        return
+    runtime = entry.runtime_data
+    if runtime.reader is not None and profile_id in await runtime.reader.released(entry.options):
+        return
+    names = {
+        str(profile["id"]): str(profile.get("name") or "").strip()
+        for profile in usable_profiles(runtime.hub.profiles)
+    }
+    raise ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key="profile_not_released",
+        translation_placeholders={"profile": names.get(profile_id) or profile_id},
+    )
+
+
+async def _async_catalog(entry: SilohaConfigEntry, call: ServiceCall) -> tuple[SiloClient, str]:
     """Return the client and the profile id a catalog action works with."""
     client = _require(entry, Capability.CATALOG)
-    return client, _profile_id(entry, _optional(call, ATTR_PROFILE))
+    profile_id = _profile_id(entry, _optional(call, ATTR_PROFILE))
+    await _async_check_released(entry, call, profile_id)
+    return client, profile_id
 
 
 def _item_summary(client: SiloClient, item: dict[str, Any]) -> dict[str, Any]:
@@ -530,7 +560,7 @@ async def _async_refresh_metadata(call: ServiceCall) -> ServiceResponse:
 async def _async_mark_watched(call: ServiceCall) -> None:
     """Handle the action that marks an item watched or unwatched."""
     entry = _async_get_entry(call)
-    _, profile_id = _catalog(entry, call)
+    _, profile_id = await _async_catalog(entry, call)
     content_id: str = call.data[ATTR_CONTENT_ID]
     try:
         await entry.runtime_data.hub.set_watched(profile_id, content_id, call.data[ATTR_WATCHED])
@@ -541,7 +571,7 @@ async def _async_mark_watched(call: ServiceCall) -> None:
 async def _async_set_favorite(call: ServiceCall) -> None:
     """Handle the action that adds an item to the favorites or removes it."""
     entry = _async_get_entry(call)
-    _, profile_id = _catalog(entry, call)
+    _, profile_id = await _async_catalog(entry, call)
     content_id: str = call.data[ATTR_CONTENT_ID]
     try:
         await entry.runtime_data.hub.set_favorite(profile_id, content_id, call.data[ATTR_FAVORITE])
@@ -552,7 +582,7 @@ async def _async_set_favorite(call: ServiceCall) -> None:
 async def _async_search(call: ServiceCall) -> ServiceResponse:
     """Handle the action that searches the catalog."""
     entry = _async_get_entry(call)
-    client, profile_id = _catalog(entry, call)
+    client, profile_id = await _async_catalog(entry, call)
     library_id = _optional(call, ATTR_LIBRARY_ID)
     if library_id is not None:
         library = _find_library(entry.runtime_data.libraries, library_id)
@@ -579,7 +609,7 @@ async def _async_search(call: ServiceCall) -> ServiceResponse:
 async def _async_get_item(call: ServiceCall) -> ServiceResponse:
     """Handle the action that reads one item of the catalog."""
     entry = _async_get_entry(call)
-    client, profile_id = _catalog(entry, call)
+    client, profile_id = await _async_catalog(entry, call)
     content_id: str = call.data[ATTR_CONTENT_ID]
     try:
         item = await client.catalog_item(profile_id, content_id)

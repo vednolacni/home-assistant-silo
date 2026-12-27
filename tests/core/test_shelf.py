@@ -11,11 +11,13 @@ from custom_components.siloha.shelf import (
     CAST_LIMIT,
     Art,
     Shelf,
+    choice_record,
     choose_art,
     find_art,
     is_id,
     open_url,
     poster_size,
+    protected_profiles,
     released_profiles,
     shape_detail,
     shape_episode,
@@ -390,36 +392,89 @@ PROFILES = [
 ]
 
 
+def choice(
+    *chosen: str, account: Any = "1", with_pin: Any = (), option: str = "dashboard_profiles"
+) -> dict[str, Any]:
+    """Options with a choice and what was known when it was made."""
+    known = {"account": account, "with_pin": with_pin}
+    return {option: list(chosen), f"{option}_known": known}
+
+
 @pytest.mark.parametrize(
     ("options", "released"),
     [
         ({}, {"a", "c"}),
-        ({"dashboard_profiles": []}, set()),
-        ({"dashboard_profiles": ["b"]}, {"b"}),
-        ({"dashboard_profiles": ["a", "gone"]}, {"a"}),
-        ({"dashboard_profiles": "a"}, set()),
+        (choice(), set()),
+        (choice("b", with_pin=["b"]), {"b"}),
+        (choice("a", "gone"), {"a"}),
+        (choice("a") | {"dashboard_profiles": "a"}, set()),
+        # The PIN was not there when the profile was chosen.
+        (choice("a", "b"), {"a"}),
+        (choice("a", "b", with_pin=None), {"a"}),
+        # Accepting a PIN does not choose the profile.
+        (choice("a", with_pin=["b"]), {"a"}),
+        # Made in another account.
+        (choice("b", account="2", with_pin=["b"]), {"a", "c"}),
+        (choice(account="2"), {"a", "c"}),
+        # Nobody knows in which: only what the choice and the PIN both allow.
+        (choice("b", account=None, with_pin=["b"]), set()),
+        (choice("a", "b", account="", with_pin=["b"]), {"a"}),
+        (choice(account=None), set()),
+        ({"dashboard_profiles": ["b"]}, {"a", "c"}),
+        ({"dashboard_profiles": ["b"], "dashboard_profiles_known": "1"}, {"a", "c"}),
+        ({"dashboard_profiles_known": {"account": "1", "with_pin": ["b"]}}, {"a", "c"}),
     ],
 )
 def test_released_profiles(options: dict[str, Any], released: set[str]) -> None:
-    """Without a choice those without a PIN; with one exactly the chosen."""
-    assert released_profiles(options, PROFILES) == released
+    """Without a choice that counts those without a PIN; with one the chosen."""
+    assert released_profiles(options, PROFILES, account="1") == released
+
+
+@pytest.mark.parametrize("stored", ["", None])
+def test_a_choice_counts_while_the_account_stays_unknown(stored: Any) -> None:
+    """A server that does not name the account must not make the choice useless."""
+    options = choice("b", account=stored, with_pin=["b"])
+    assert released_profiles(options, PROFILES, account="") == {"b"}
+    assert released_profiles(choice(account=stored), PROFILES, account="") == set()
+
+
+def test_a_choice_of_an_account_that_cannot_be_checked_only_hides() -> None:
+    """One side knows its account and the other does not: nothing is released by it."""
+    options = choice("a", "b", with_pin=["b"])
+    assert released_profiles(options, PROFILES, account="1") == {"a", "b"}
+    # The PIN that was accepted for account 1 is not accepted for an unknown one,
+    # and a profile that was not chosen stays hidden.
+    assert released_profiles(options, PROFILES, account="") == {"a"}
+    assert released_profiles(choice(with_pin=["b"]), PROFILES, account="") == set()
 
 
 def test_a_pin_set_later_counts() -> None:
     """Either reading may say so, and a profile that is gone is not released."""
     later = [{"id": "a", "has_pin": True}, {"id": "b", "has_pin": False}]
-    assert released_profiles({}, PROFILES, later) == set()
-    assert released_profiles({"dashboard_profiles": ["a", "c"]}, PROFILES, later) == {"a"}
+    assert released_profiles({}, PROFILES, later, account="1") == set()
+    assert released_profiles(choice("a", "b", "c"), PROFILES, later, account="1") == set()
+    accepted = choice("a", "b", "c", with_pin=["a"])
+    assert released_profiles(accepted, PROFILES, later, account="1") == {"a"}
+
+
+def test_what_is_stored_with_a_choice() -> None:
+    """Of the profiles with a PIN those that were chosen, whichever reading told."""
+    later = [{"id": "a", "has_pin": True}, {"id": "b", "has_pin": False}]
+    assert protected_profiles(PROFILES) == {"b"}
+    assert protected_profiles(PROFILES, later) == {"a", "b"}
+    record = choice_record("1", ["c", "b"], {"a", "b"})
+    assert record == {"account": "1", "with_pin": ["b"]}
 
 
 def test_the_profiles_of_another_account_have_a_choice_of_their_own() -> None:
     """The choice for the dashboard says nothing about them, and the other way round."""
-    options = {"dashboard_profiles": ["b"]}
-    default = released_profiles({}, PROFILES)
-    assert released_profiles(options, PROFILES, option="calendar_profiles") == default
-    options = {"calendar_profiles": ["b"]}
-    assert released_profiles(options, PROFILES, option="calendar_profiles") == {"b"}
-    assert released_profiles(options, PROFILES) == default
+    calendars = {"account": "1", "option": "calendar_profiles"}
+    default = released_profiles({}, PROFILES, account="1")
+    options = choice("b", with_pin=["b"])
+    assert released_profiles(options, PROFILES, **calendars) == default
+    options = choice("b", with_pin=["b"], option="calendar_profiles")
+    assert released_profiles(options, PROFILES, **calendars) == {"b"}
+    assert released_profiles(options, PROFILES, account="1") == default
 
 
 @pytest.mark.parametrize(

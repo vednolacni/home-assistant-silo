@@ -27,8 +27,10 @@ MAX_DAYS: Final = 366
 #: Silo tells when an episode airs, not how long it is.
 AIRING: Final = timedelta(minutes=30)
 #: Servers write a date they do not know as one in the year 1. Nothing real is
-#: older than this, and days at the edge of the calendar cannot be calculated with.
+#: older than this.
 FIRST_YEAR: Final = 1900
+#: Moments of the last year of all cannot be put into every time zone.
+LAST_YEAR: Final = date.max.year - 1
 
 #: What is put into words, in the order of a description. The badges are
 #: Silo's own; ``watched`` is a member of its own.
@@ -124,7 +126,12 @@ def _date(value: Any) -> date | None:
         found = date.fromisoformat(value)
     except ValueError:
         return None
-    return found if found.year >= FIRST_YEAR else None
+    return found if _is_real(found) else None
+
+
+def _is_real(value: date) -> bool:
+    """Whether a day or a moment can be meant, and calculated with."""
+    return FIRST_YEAR <= value.year <= LAST_YEAR
 
 
 def release_title(row: Mapping[str, Any]) -> str:
@@ -148,16 +155,13 @@ def _release(row: Mapping[str, Any], day: Any) -> Release | None:
     if not title:
         return None
     start: date | datetime | None = parse_datetime(row.get("air_at"))
-    try:
-        if start is not None and start.year >= FIRST_YEAR:
-            end: date | datetime = start + AIRING
-        else:
-            start = _date(row.get("local_air_date")) or _date(row.get("air_date")) or _date(day)
-            if start is None:
-                return None
-            end = start + timedelta(days=1)
-    except OverflowError:
-        return None
+    if start is not None and _is_real(start):
+        end: date | datetime = start + AIRING
+    else:
+        start = _date(row.get("local_air_date")) or _date(row.get("air_date")) or _date(day)
+        if start is None:
+            return None
+        end = start + timedelta(days=1)
     badges = row.get("badges")
     known = {badge for badge in badges if isinstance(badge, str)} if _is_list(badges) else set()
     if row.get("watched") is True:

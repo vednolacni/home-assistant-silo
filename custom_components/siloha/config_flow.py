@@ -72,12 +72,14 @@ from .const import (
     OPT_CALENDAR_PROFILES,
     OPT_DASHBOARD_PROFILES,
     OPT_DEVICE_PLAYERS,
+    OPT_KNOWN,
     OPT_PROFILE_ID,
     OPT_PROFILE_PLAYERS,
     OPT_PUBLIC_URL,
     OPT_SCAN_INTERVAL,
     USER_AGENT,
 )
+from .coordinator import SilohaConfigEntry
 from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub, usable_profiles
 from .launch import (
     INTEGRATIONS,
@@ -90,7 +92,7 @@ from .launch import (
     suggest_host,
 )
 from .players import KnownDevice, async_known_devices
-from .shelf import released_profiles
+from .shelf import choice_record, protected_profiles
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -227,35 +229,67 @@ def _profile_options(profiles: list[dict[str, Any]]) -> list[SelectOptionDict]:
     ]
 
 
-def _released_options(profiles: list[dict[str, Any]]) -> list[SelectOptionDict]:
-    """The profiles again, with a mark on those that a PIN protects in Silo."""
-    protected = {str(profile["id"]) for profile in usable_profiles(profiles) if _has_pin(profile)}
-    return [
-        SelectOptionDict(
-            value=option["value"],
-            label=f"{option['label']} (PIN)" if option["value"] in protected else option["label"],
-        )
-        for option in _profile_options(profiles)
-    ]
+@dataclass(frozen=True, slots=True)
+class _Household:
+    """The profiles of one account, as a form shows them."""
 
+    account: str
+    rows: list[dict[str, Any]]
+    #: Ids of those that a PIN protects in Silo.
+    protected: set[str]
+    #: Ids of those that are released right now.
+    released: set[str]
 
-def _released_field(
-    options: Mapping[str, Any], option: str, profiles: list[dict[str, Any]]
-) -> dict[Any, Any]:
-    """The field that releases profiles of one account. Those released now are ticked."""
-    released = released_profiles(options, profiles, option=option)
-    ticked = [row["value"] for row in _profile_options(profiles) if row["value"] in released]
-    return {
-        vol.Optional(option, default=ticked): SelectSelector(
-            SelectSelectorConfig(
-                options=_released_options(profiles), multiple=True, mode=SelectSelectorMode.LIST
+    def field(self, option: str) -> dict[Any, Any]:
+        """The field that releases profiles. Those released now are ticked."""
+        rows = _profile_options(self.rows)
+        ticked = [row["value"] for row in rows if row["value"] in self.released]
+        marked = [
+            SelectOptionDict(
+                value=row["value"],
+                label=f"{row['label']} (PIN)" if row["value"] in self.protected else row["label"],
             )
+            for row in rows
+        ]
+        return {
+            vol.Optional(option, default=ticked): SelectSelector(
+                SelectSelectorConfig(options=marked, multiple=True, mode=SelectSelectorMode.LIST)
+            )
+        }
+
+
+async def _async_households(entry: SilohaConfigEntry) -> dict[str, _Household]:
+    """The profiles to release, by the option that holds the choice.
+
+    They are read now, and by the parts that show them, so that a form ticks
+    exactly the profiles that these parts show.
+    """
+    runtime = entry.runtime_data
+    hub = runtime.hub
+    found: dict[str, _Household] = {}
+    if runtime.reader is not None and hub.has(Capability.CATALOG):
+        first = hub.profiles
+        latest = await runtime.reader.latest_profiles(fresh=True)
+        found[OPT_DASHBOARD_PROFILES] = _Household(
+            hub.access(Capability.CATALOG).account_id,
+            first if latest is None else latest,
+            protected_profiles(first, latest),
+            await runtime.reader.released(entry.options),
         )
-    }
-
-
-def _has_pin(profile: Mapping[str, Any]) -> bool:
-    return profile.get("has_pin") is True
+    if runtime.calendar is not None and hub.calendar_is_elsewhere:
+        calendar = runtime.calendar
+        try:
+            await calendar.async_read_profiles()
+        except SiloAuthError as err:
+            _LOGGER.debug("Reading the Silo profiles failed: %s", err)
+        first, latest = calendar.profiles, calendar.latest_profiles
+        found[OPT_CALENDAR_PROFILES] = _Household(
+            calendar.user_id,
+            first if latest is None else latest,
+            protected_profiles(first, latest),
+            calendar.released,
+        )
+    return found
 
 
 def _tv_options(
@@ -653,6 +687,11 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
     _device: KnownDevice
     _launcher_id: str
 
+    def __init__(self) -> None:
+        """Start before any form is shown."""
+        #: What the general form said about the profiles.
+        self._households: dict[str, _Household] = {}
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Let the user choose what to set up."""
         return self.async_show_menu(step_id="init", menu_options=["general", "tv"])
@@ -673,10 +712,18 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
                     options[OPT_PUBLIC_URL] = normalize_url(public_url)
                 except ValueError:
                     errors[OPT_PUBLIC_URL] = "invalid_url"
+            for option, known in OPT_KNOWN.items():
+                if option not in options:
+                    options.pop(known, None)
+                elif option in user_input and option in self._households:
+                    shown = self._households[option]
+                    options[known] = choice_record(
+                        shown.account, user_input[option], shown.protected
+                    )
             if not errors:
                 return self.async_create_entry(data=options)
 
-        schema = vol.Schema(self._fields())
+        schema = vol.Schema(await self._async_fields())
         return self.async_show_form(
             step_id="general",
             data_schema=self.add_suggested_values_to_schema(
@@ -685,7 +732,7 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
             errors=errors,
         )
 
-    def _fields(self) -> dict[Any, Any]:
+    async def _async_fields(self) -> dict[Any, Any]:
         """Fields of the form. Those about profiles need a loaded entry."""
         entry = self.config_entry
         current = entry.options
@@ -719,11 +766,9 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
                 fields[vol.Optional(OPT_PROFILE_ID, default=selected)] = SelectSelector(
                     SelectSelectorConfig(options=profiles, mode=SelectSelectorMode.DROPDOWN)
                 )
-            if hub.has(Capability.CATALOG):
-                fields.update(_released_field(current, OPT_DASHBOARD_PROFILES, hub.profiles))
-            if hub.calendar_is_elsewhere:
-                others = hub.access(Capability.CALENDAR).profiles
-                fields.update(_released_field(current, OPT_CALENDAR_PROFILES, others))
+            self._households = await _async_households(entry)
+            for option, household in self._households.items():
+                fields.update(household.field(option))
         fields[vol.Optional(OPT_PUBLIC_URL)] = _URL_SELECTOR
         return fields
 

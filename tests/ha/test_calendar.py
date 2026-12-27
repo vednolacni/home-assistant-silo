@@ -20,6 +20,7 @@ from tests.ha.conftest import (
     DOMAIN,
     Clock,
     attributes,
+    choice,
     entity_ids,
     make_entry,
     poll,
@@ -93,7 +94,7 @@ async def test_a_profile_that_is_no_longer_released_loses_its_calendar(
 
     await hass.config_entries.async_unload(entry.entry_id)
     owner = silo.profiles[silo.owner["id"]][0]
-    hass.config_entries.async_update_entry(entry, options={"dashboard_profiles": [owner["id"]]})
+    hass.config_entries.async_update_entry(entry, options=choice(silo.owner, owner["id"]))
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -102,10 +103,14 @@ async def test_a_profile_that_is_no_longer_released_loses_its_calendar(
     assert kids["id"] != owner["id"]
 
 
+@pytest.mark.parametrize("chosen", [False, True])
 async def test_a_pin_that_is_set_later_closes_the_calendar(
-    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, chosen: bool
 ) -> None:
-    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    """Also when the profile was chosen while it had none."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    options = choice(silo.owner, marta) if chosen else {}
+    entry = await setup_entry(hass, make_entry(silo, admin_key, options=options))
     assert state_of(hass, MARTA) == "off"
 
     silo.profiles[silo.owner["id"]][0]["has_pin"] = True
@@ -133,11 +138,13 @@ async def test_another_account_has_a_choice_of_its_own(
     hass: HomeAssistant, silo: FakeSilo, live_key: str, option: str, expected: set[str]
 ) -> None:
     ines = silo.add_user("ines", profiles=("Ines",))
-    private = silo.add_profile("Private", user=ines, has_pin=True)
-    chosen = [silo.profiles[silo.owner["id"]][0]["id"], private["id"]]
+    private = silo.add_profile("Private", user=ines, has_pin=True)["id"]
+    chosen = [silo.profiles[silo.owner["id"]][0]["id"], private]
+    account = ines if option == "calendar_profiles" else silo.owner
+    options = choice(account, *chosen, with_pin=[private], option=option)
 
     entry = await setup_entry(
-        hass, make_entry(silo, live_key, silo.add_key(user=ines), options={option: chosen})
+        hass, make_entry(silo, live_key, silo.add_key(user=ines), options=options)
     )
 
     assert calendars(hass, entry) == expected
@@ -149,7 +156,7 @@ async def test_two_keys_of_one_account_share_the_choice_for_the_dashboard(
     """An option that was stored for another account before counts no more."""
     kids = silo.add_profile("Kids")["id"]
     owner = silo.profiles[silo.owner["id"]][0]["id"]
-    options = {"dashboard_profiles": [kids], "calendar_profiles": [owner]}
+    options = choice(silo.owner, kids) | choice(silo.owner, owner, option="calendar_profiles")
 
     entry = await setup_entry(hass, make_entry(silo, live_key, admin_key, options=options))
 

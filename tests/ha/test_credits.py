@@ -17,7 +17,9 @@ from tests.ha.conftest import (
     lifecycle,
     make_entry,
     poll,
+    session_reads,
     settle,
+    setup_entry,
     siloha_timers,
     state_of,
     wait_for,
@@ -27,6 +29,8 @@ PLAYBACK = "event.siloha_playback"
 PLAYER = "media_player.siloha_marta"
 TIMER = "siloha credits timer"
 START = 5000
+#: Longest wait in seconds for a read of the sessions that was asked for.
+REREAD_LIMIT = 11
 
 
 def at(position: float) -> dict[str, Any]:
@@ -173,7 +177,7 @@ async def test_a_title_that_cannot_be_read_is_given_up(
 async def test_a_long_update_interval_does_not_delay_the_moment(
     hass: HomeAssistant, silo: FakeSilo, live_key: str, clock: Clock
 ) -> None:
-    """A position is carried from one read to the next, not only for a minute."""
+    """What an old position predicts is looked up with a read of its own."""
     silo.add_marked_item("Granite Tide", content_id="m1", credits_start=START)
     await connect(hass, silo, make_entry(silo, live_key, options={"scan_interval": 120}))
     events = async_capture_events(hass, "siloha_event")
@@ -181,9 +185,92 @@ async def test_a_long_update_interval_does_not_delay_the_moment(
     await lifecycle(silo, "started", row)
     await wait_for(lambda: TIMER in siloha_timers(hass), "the timer")
 
+    row.update(at(START))
     await clock.advance(91)
+    await clock.advance(REREAD_LIMIT)
 
     assert len(credits_events(events)) == 1
+
+
+async def polled(hass: HomeAssistant, silo: FakeSilo, row: dict[str, Any]) -> MockConfigEntry:
+    """An entry without live updates that reads the sessions every five minutes."""
+    silo.add_marked_item("Granite Tide", content_id="m1", credits_start=START)
+    row["media_item_id"] = "m1"
+    entry = make_entry(silo, silo.add_key(), options={"scan_interval": 300})
+    await setup_entry(hass, entry)
+    await wait_for(lambda: TIMER in siloha_timers(hass), "the timer")
+    await settle(hass)
+    assert not entry.runtime_data.realtime_connected
+    return entry
+
+
+async def test_steady_playback_between_two_reads_that_are_far_apart(
+    hass: HomeAssistant, silo: FakeSilo, clock: Clock
+) -> None:
+    """One read more, at the time the credits should begin, and one event."""
+    events = async_capture_events(hass, "siloha_event")
+    row = silo.add_session(**at(START - 200))
+    entry = await polled(hass, silo, row)
+    reads = len(session_reads(silo))
+
+    await clock.advance(190)
+    assert len(session_reads(silo)) == reads
+    # The film went on meanwhile. The timer still needs its whole delay.
+    row.update(at(START))
+    await clock.advance(201)
+    await clock.advance(REREAD_LIMIT)
+
+    assert len(session_reads(silo)) == reads + 1
+    (data,) = credits_events(events)
+    assert data["credits_start"] == START
+    assert data["position"] >= START
+
+    row.update(at(START + 60))
+    await poll(hass, entry)
+    assert len(credits_events(events)) == 1
+    assert TIMER not in siloha_timers(hass)
+
+
+async def test_a_pause_between_two_reads_that_are_far_apart(
+    hass: HomeAssistant, silo: FakeSilo, clock: Clock
+) -> None:
+    """The credits that the last report predicts are not announced."""
+    events = async_capture_events(hass, "siloha_event")
+    row = silo.add_session(**at(START - 200))
+    entry = await polled(hass, silo, row)
+    reads = len(session_reads(silo))
+
+    row.update(at(START - 180), is_paused=True)
+    await clock.advance(201)
+    await clock.advance(REREAD_LIMIT)
+
+    assert len(session_reads(silo)) == reads + 1
+    assert state_of(hass, PLAYER) == "paused"
+    assert credits_events(events) == []
+    assert TIMER not in siloha_timers(hass)
+
+    row.update(at(START - 30), is_paused=False)
+    await poll(hass, entry)
+    assert credits_events(events) == []
+    await clock.advance(31)
+    assert len(credits_events(events)) == 1
+
+
+async def test_a_player_that_reports_nothing_new_is_asked_about_once(
+    hass: HomeAssistant, silo: FakeSilo, clock: Clock
+) -> None:
+    """No event, and no read after read until it does."""
+    events = async_capture_events(hass, "siloha_event")
+    await polled(hass, silo, silo.add_session(**at(START - 200)))
+    reads = len(session_reads(silo))
+
+    await clock.advance(201)
+    for _ in range(3):
+        await clock.advance(REREAD_LIMIT)
+
+    assert len(session_reads(silo)) == reads + 1
+    assert credits_events(events) == []
+    assert TIMER not in siloha_timers(hass)
 
 
 async def test_without_the_catalog_nothing_is_asked(hass: HomeAssistant, silo: FakeSilo) -> None:

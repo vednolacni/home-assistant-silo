@@ -22,6 +22,7 @@ from .shelf import (
     SIZES,
     Shelf,
     is_next_up,
+    released_profiles,
     shape_detail,
     shape_episode,
     shape_item,
@@ -195,18 +196,28 @@ class LibraryReader:
 
     # ----------------------------------------------------------------- profiles
 
-    async def latest_profiles(self) -> list[dict[str, Any]] | None:
+    async def latest_profiles(self, *, fresh: bool = False) -> list[dict[str, Any]] | None:
         """Profiles as the server last listed them, None when only the hub did.
 
         A failure keeps what is known: it does not say that a profile changed.
+        ``fresh`` asks the server now.
         """
-        if self._clock() >= self._profiles_until:
+        if fresh or self._clock() >= self._profiles_until:
             self._profiles_until = self._clock() + PROFILES_LIFE
             try:
                 self._profiles = await self._client.profiles()
             except SiloError:
                 self._profiles_until = self._clock() + FEATURES_RETRY
         return self._profiles
+
+    async def released(self, options: Mapping[str, Any]) -> set[str]:
+        """Ids of the profiles whose library may be shown.
+
+        Everybody who shows a library asks here, so that all follow one rule.
+        """
+        latest = await self.latest_profiles()
+        access = self._hub.access(Capability.CATALOG)
+        return released_profiles(options, access.profiles, latest, account=access.account_id)
 
     # ----------------------------------------------------------------- features
 

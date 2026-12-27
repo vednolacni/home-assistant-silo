@@ -142,11 +142,21 @@ def test_normalize_url_refuses_what_is_not_an_http_address(raw: str) -> None:
     assert raw not in str(raised.value)
 
 
-@pytest.mark.parametrize("raw", ["http://example.org:port", "example.org:99999"])
-def test_normalize_url_refuses_a_port_that_is_not_one(raw: str) -> None:
-    """A malformed port is a ValueError like every other bad address."""
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "http://example.org:port",
+        "example.org:99999",
+        # The library's own error quotes this host.
+        "http://example\u2100.org",
+        "http://[example.org",
+    ],
+)
+def test_normalize_url_does_not_pass_on_the_error_of_the_library(raw: str) -> None:
+    """A malformed address is refused like every other bad one, without its text."""
+    with pytest.raises(ValueError, match="unsupported URL") as raised:
         normalize_url(raw)
+    assert "example" not in "".join(traceback.format_exception(raised.value, chain=True, limit=0))
 
 
 def test_client_keeps_the_normalized_url() -> None:
@@ -352,11 +362,30 @@ async def test_the_target_of_a_redirect_is_kept_as_an_absolute_address(
     assert raised.value.location == (expected and expected.format(url=silo.url))
 
 
+#: Targets that no request can go to.
+NO_HOST = ["mailto:admin@silo.test", "javascript:void(0)"]
+
+
+@pytest.mark.parametrize("target", NO_HOST)
+async def test_a_redirect_to_something_without_a_host(
+    silo: FakeSilo, admin_client: SiloClient, target: str
+) -> None:
+    """Still a redirect, not an answer without JSON, and the text does not name it."""
+    silo.respond("/account/me", status=302, headers={"Location": target})
+
+    with pytest.raises(SiloRedirectError) as raised:
+        await admin_client.account()
+
+    assert str(raised.value) == "GET /account/me was redirected to a malformed address"
+    assert raised.value.location == target
+
+
+@pytest.mark.parametrize("target", ["https://silo.test", *NO_HOST])
 async def test_a_redirected_command_is_not_repeated(
-    silo: FakeSilo, monitor_client: SiloClient
+    silo: FakeSilo, monitor_client: SiloClient, target: str
 ) -> None:
     """It was not applied, and the same address would answer the same."""
-    silo.redirect_to = "https://silo.test"
+    silo.respond("/admin/sessions/*", status=302, headers={"Location": target})
 
     with pytest.raises(SiloRedirectError):
         await monitor_client.session_command("s-1", "pause")

@@ -36,7 +36,9 @@ An entry says when something is released, not when it is in your library.
   the key of the calendar belongs to another account than the key that reads the
   library, the options have a field of their own for the profiles of that
   account, **Profiles for the release calendars**. As long as a field was never
-  saved, its profiles without a PIN are released.
+  saved for that account, its profiles without a PIN are released. A profile
+  that gets its PIN later loses its calendar until you select it again; the
+  options mark it "(PIN)".
 - The profile must belong to **the account of that key**. Silo does not show a
   key the calendar of somebody else.
 

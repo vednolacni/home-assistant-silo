@@ -170,7 +170,7 @@ def test_the_day_of_the_group_stands_in_for_a_missing_date() -> None:
         {"events": [None, {"date": "2026-12-20", "items": None}]},
         day_of("text"),  # type: ignore[arg-type]
         day_of(episode(title="", episode_title="", season_number=None)),
-        day_of(episode(local_air_date="9999-12-31")),
+        day_of(episode(local_air_date="9999-12-31", air_date=None), day="9999-12-31"),
         day_of(episode(local_air_date=None, air_date=None), day="?"),
     ],
 )
@@ -186,6 +186,14 @@ def test_what_cannot_be_read_is_left_out(document: Any) -> None:
         ({"air_at": "0001-01-01T00:00:00Z"}, date(2026, 12, 20)),
         ({"air_at": "0001-01-01T00:00:00+02:00"}, date(2026, 12, 20)),
         ({"local_air_date": "1900-01-01"}, date(1900, 1, 1)),
+        # At the other end a time zone could lead out of the calendar.
+        ({"air_at": "9999-12-31T23:00:00Z"}, date(2026, 12, 20)),
+        ({"air_at": "9999-12-31T23:00:00Z", "local_air_date": None}, date(2026, 12, 20)),
+        (
+            {"air_at": "9999-12-31T23:00:00Z", "local_air_date": "9999-12-31", "air_date": None},
+            date(2026, 12, 24),
+        ),
+        ({"local_air_date": "9998-12-31"}, date(9998, 12, 31)),
     ],
 )
 def test_an_unknown_date_gives_way_to_the_next_one(fields: dict[str, Any], expected: date) -> None:

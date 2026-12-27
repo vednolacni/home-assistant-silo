@@ -156,14 +156,19 @@ def normalize_url(url: str) -> str:
         raise ValueError("the URL is empty")
     if "://" not in value:
         value = f"http://{value}"
-    parsed = URL(value)
-    if parsed.scheme not in ("http", "https") or not parsed.raw_host:
-        # Without the address: the text of this error is shown and logged.
-        raise ValueError("unsupported URL: it is no http or https address with a host")
-    host = parsed.raw_host
+    # Without the address: the text of this error is shown and logged. yarl's own
+    # may quote it, so that one stays out of the traceback, too.
+    unsupported = "unsupported URL: it is no http or https address with a host"
+    try:
+        parsed = URL(value)
+        host, port = parsed.raw_host, parsed.explicit_port
+    except ValueError:
+        raise ValueError(unsupported) from None
+    if parsed.scheme not in ("http", "https") or not host:
+        raise ValueError(unsupported)
     if ":" in host:
         host = f"[{host}]"
-    netloc = f"{host}:{parsed.explicit_port}" if parsed.explicit_port else host
+    netloc = f"{host}:{port}" if port else host
     path = parsed.raw_path.rstrip("/")
     if path.endswith(API_PREFIX):
         path = path[: -len(API_PREFIX)]
@@ -233,10 +238,11 @@ def _redirect_error(method: str, path: str, response: aiohttp.ClientResponse) ->
         return SiloRedirectError(f"{method} {path} was redirected without a target")
     try:
         target = response.url.join(URL(location))
+        # A login proxy puts state into the query, which no log needs. A target
+        # without a host, such as a mail address, is refused here.
+        shown = target.with_user(None).with_query(None).with_fragment(None)
     except ValueError:
         return SiloRedirectError(f"{method} {path} was redirected to a malformed address", location)
-    # A login proxy puts state into the query, which no log needs.
-    shown = target.with_user(None).with_query(None).with_fragment(None)
     _LOGGER.debug("%s %s was redirected to %s", method, path, shown)
     return SiloRedirectError(f"{method} {path} was redirected to another address", str(target))
 

@@ -44,7 +44,7 @@ from .coordinator import SilohaConfigEntry, SilohaRuntime, session_event_data
 from .entity import server_identifier
 from .hub import Capability, usable_profiles
 from .insights import DayViewing, read_day
-from .markers import MAX_CARRY, NO_MARKERS, CreditsReached, CreditsTracker, read_markers
+from .markers import NO_MARKERS, CreditsReached, CreditsTracker, read_markers
 from .models import SiloProfile
 from .releases import (
     AIRING,
@@ -80,9 +80,6 @@ INSIGHTS_COOLDOWN: Final = 60.0
 #: Seconds after midnight at which the new day is read.
 MIDNIGHT_DELAY: Final = 5
 
-#: Seconds a read of the sessions may be late.
-CARRY_MARGIN: Final = 10
-
 
 # -------------------------------------------------------------------- calendars
 
@@ -104,14 +101,15 @@ class SiloCalendarCoordinator(DataUpdateCoordinator[dict[str, list[Release]]]):
         self._client = hub.client(Capability.CALENDAR)
         access = hub.access(Capability.CALENDAR)
         #: Account the calendars belong to: the one of the key that reads them.
-        self.user_id = str(access.account.get("id") or "")
+        self.user_id = access.account_id
         self.profiles = usable_profiles(access.profiles)
         # The profiles for the dashboard were chosen in the account that
         # browses. In another account the same id may stand for somebody else.
         self._option = (
             OPT_CALENDAR_PROFILES if hub.calendar_is_elsewhere else OPT_DASHBOARD_PROFILES
         )
-        self._latest: list[dict[str, Any]] | None = None
+        #: A later reading of ``profiles``, None before the first.
+        self.latest_profiles: list[dict[str, Any]] | None = None
         #: Texts for the notes of a release, in Home Assistant's language.
         self.words: dict[str, str] = {}
         self._windows: dict[str, Window] = {}
@@ -131,8 +129,24 @@ class SiloCalendarCoordinator(DataUpdateCoordinator[dict[str, list[Release]]]):
     def released(self) -> set[str]:
         """Ids of the profiles whose calendar may be shown."""
         return released_profiles(
-            self.config_entry.options, self.profiles, self._latest, option=self._option
+            self.config_entry.options,
+            self.profiles,
+            self.latest_profiles,
+            account=self.user_id,
+            option=self._option,
         )
+
+    async def async_read_profiles(self) -> None:
+        """Read the profiles again. A PIN that was set since the start makes one private.
+
+        A failure keeps what is known. Only a rejected key raises (``SiloAuthError``).
+        """
+        try:
+            self.latest_profiles = await self._client.profiles()
+        except SiloAuthError:
+            raise
+        except SiloError as err:
+            _LOGGER.debug("Reading the Silo profiles failed: %s", err)
 
     async def _async_load_words(self) -> None:
         texts = await async_get_translations(
@@ -157,12 +171,9 @@ class SiloCalendarCoordinator(DataUpdateCoordinator[dict[str, list[Release]]]):
         error: SiloError | None = None
         async with self._lock:
             try:
-                # A PIN that was set since the start makes a profile private.
-                self._latest = await self._client.profiles()
+                await self.async_read_profiles()
             except SiloAuthError as err:
                 raise ConfigEntryAuthFailed(str(err)) from err
-            except SiloError as err:
-                _LOGGER.debug("Reading the Silo profiles failed: %s", err)
             released = self.released
             for profile in self.profiles:
                 profile_id = str(profile["id"])
@@ -401,10 +412,7 @@ class CreditsWatcher:
         self._hass = hass
         self._entry = entry
         self._runtime = runtime
-        # Reads can be further apart than a position is carried by itself.
-        self._tracker = CreditsTracker(
-            max(MAX_CARRY, runtime.sessions.scan_interval + CARRY_MARGIN)
-        )
+        self._tracker = CreditsTracker(runtime.sessions.scan_interval)
         self._cancel_timer: CALLBACK_TYPE | None = None
         self._reading = False
         self._stopped = False
@@ -481,6 +489,8 @@ class CreditsWatcher:
             )
         self._async_cancel()
         now = time.monotonic()
+        if self._tracker.outdated(now):
+            self._runtime.sessions.async_request_reread()
         # Unchanged sessions are not reported, so a title that is to be read
         # again needs the timer as well.
         waits = (self._tracker.next_delay(now), self._tracker.next_read(now))

@@ -105,9 +105,10 @@ SiloHA never deletes a key you created yourself.
 - **A key without scopes on an administrator account can do nearly everything that
   administrator can.** Treat it like a password.
 - **A key can act as every profile of its account, also one that is protected by a
-  PIN.** Whoever can run actions in your Home Assistant can search the library and
-  change watched marks and favorites as any of those profiles. The exception is a
-  key that was created for a single profile: it acts only as that profile and has
-  no administrator access.
+  PIN.** Administrators of your Home Assistant, and every automation, can search the
+  library and change watched marks and favorites as any of those profiles. Other users
+  can do that only as the profiles that are
+  [released for the dashboard](setup.md#options). A key that was created for a single
+  profile acts only as that profile and has no administrator access.
 - SiloHA sends the keys only to the server address you entered. If that address
   redirects, it follows only the step from `http` to `https` on the same host.

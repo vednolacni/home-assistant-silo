@@ -23,6 +23,8 @@ with version 2 of the native API. Entity names and actions can still change befo
   profiles whose library dashboards and the media browser may show, for the profiles whose
   release calendar is shown when it is read from another account, and for the address that
   opens Silo in a browser. They open with a menu, which also leads to the pairing of TVs.
+- A profile that gets a PIN in Silo after it was released is hidden until an administrator
+  releases it again, and a choice of profiles counts only for the account it was made in.
 - Texts in English and Slovenian.
 
 **Who is watching**
@@ -33,7 +35,8 @@ with version 2 of the native API. Entity names and actions can still change befo
 - Start automations when playback starts, pauses, resumes or stops, with `siloha_event` or an
   event entity.
 - Start an automation when a playback reaches the end credits, for titles for which Silo knows
-  where they begin.
+  where they begin. When the last report of the player is more than a minute old, SiloHA asks
+  Silo before it announces them, so a pause between two updates does not cause a false event.
 - See how long and how often was watched today, on the whole server and for each profile.
 - Get changes at once over a live connection, and by asking at intervals without one.
 
@@ -66,8 +69,9 @@ with version 2 of the native API. Entity names and actions can still change befo
   changes come as one event. Events name only what the chosen profile can see.
 - Scan all libraries, one library or all of one type, and refresh their metadata.
 - Search the library, read the details of an item, mark it as watched and make it a favorite,
-  as any profile of the key's account. With two keys of one account, the one that may write is
-  used.
+  as any profile of the key's account. Users who are not administrators of Home Assistant can
+  do this only as a profile that is released for dashboards. With two keys of one account, the
+  one that may write is used.
 
 **The server**
 

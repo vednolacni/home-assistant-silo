@@ -25,6 +25,7 @@ from tests.ha.conftest import (
     DOMAIN,
     MockConfigEntry,
     attributes,
+    choice,
     connect,
     lifecycle,
     make_entry,
@@ -303,11 +304,12 @@ async def test_a_series_with_nothing_to_play(
     assert not seen
 
 
-@pytest.mark.parametrize(("has_pin", "options"), [(True, {}), (False, {"dashboard_profiles": []})])
+@pytest.mark.parametrize("has_pin", [True, False])
 async def test_no_title_is_looked_up_as_a_profile_that_is_not_released(
-    hass: HomeAssistant, silo: FakeSilo, has_pin: bool, options: dict[str, Any]
+    hass: HomeAssistant, silo: FakeSilo, has_pin: bool
 ) -> None:
     """The next episode says how far somebody is. A movie by its id says nothing."""
+    options = {} if has_pin else choice(silo.owner)
     silo.profiles[silo.owner["id"]][0]["has_pin"] = has_pin
     silo.add_item("Lights", kind="series", content_id="series-1", play_content_id="episode-7")
     launcher = add_launcher(hass, "apple_tv")

@@ -671,6 +671,13 @@ CORE_READS = [
 ]
 
 
+#: What is tried, with the capability each one decides.
+OPTIONAL_TRIES = [
+    ("/admin/requests/*/approve", Capability.REQUEST_DECISIONS),
+    ("/favorites/*", Capability.WATCH),
+]
+
+
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 422, 501])
 @pytest.mark.parametrize(("path", "capability"), OPTIONAL_READS)
 async def test_a_refusal_costs_only_the_capability_that_was_asked_for(
@@ -701,14 +708,17 @@ async def test_a_server_without_requests_has_none_to_decide(
 
 
 @pytest.mark.parametrize("status", [408, 500, 502, 503, 504])
-@pytest.mark.parametrize("path", [path for path, _ in OPTIONAL_READS])
+@pytest.mark.parametrize(("path", "capability"), OPTIONAL_READS + OPTIONAL_TRIES)
 async def test_a_service_that_is_down_keeps_its_capability(
-    silo: FakeSilo, admin_client: SiloClient, path: str, status: int
+    silo: FakeSilo, admin_client: SiloClient, path: str, capability: Capability, status: int
 ) -> None:
     """Scope and role are checked before the operation runs, so the key was admitted."""
     silo.fail(path, status)
 
-    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES
+    access = await probe_key(admin_client)
+
+    assert access.capabilities == ADMIN_CAPABILITIES
+    assert access.assumed == {capability}
 
 
 #: What is asked for things a hub can do without, documents and tries included.
@@ -739,8 +749,19 @@ async def test_a_service_that_hangs_keeps_its_capability(
     """One answer that does not come is no reason to do without all the others."""
     hang(silo, admin_client, monkeypatch, path)
 
-    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES
+    access = await probe_key(admin_client)
+
+    assert access.capabilities == ADMIN_CAPABILITIES
+    # The statistics answered, whatever their document did.
+    assert len(access.assumed) == (path != "/admin/insights/capabilities")
     assert silo.requests_to(path)
+
+
+async def test_a_probe_without_a_fault_assumes_nothing(
+    admin_client: SiloClient, monitor_client: SiloClient
+) -> None:
+    for client in (admin_client, monitor_client):
+        assert (await probe_key(client)).assumed == set()
 
 
 @pytest.mark.parametrize("status", [408, 500, 503])
@@ -771,7 +792,21 @@ async def test_a_ticket_that_cannot_be_minted_right_now_keeps_events(
     """The document allowed the key, and the socket loop tries again by itself."""
     silo.fail("/events/ws-ticket", status)
 
-    assert (await probe_key(monitor_client)).capabilities == MONITOR_CAPABILITIES
+    access = await probe_key(monitor_client)
+
+    assert access.capabilities == MONITOR_CAPABILITIES
+    assert access.assumed == {Capability.EVENTS}
+
+
+async def test_a_ticket_that_does_not_come_keeps_events(
+    silo: FakeSilo, monitor_client: SiloClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hang(silo, monitor_client, monkeypatch, "/events/ws-ticket")
+
+    access = await probe_key(monitor_client)
+
+    assert access.capabilities == MONITOR_CAPABILITIES
+    assert access.assumed == {Capability.EVENTS}
 
 
 @pytest.mark.parametrize("status", [408, 500, 503])
@@ -999,6 +1034,75 @@ def test_the_routing_rule_on_its_own() -> None:
     assert (hub.profile_id, hub.server_version, hub.server_id) == ("p-1", None, None)
     with pytest.raises(SiloCapabilityError):
         hub.client(Capability.SCAN)
+
+
+@pytest.mark.parametrize(
+    ("path", "capability"),
+    [("/admin/backups", Capability.BACKUPS), ("/admin/stats", Capability.STATS)],
+)
+async def test_a_key_that_proved_a_capability_goes_before_one_that_did_not(
+    silo: FakeSilo,
+    http: aiohttp.ClientSession,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    capability: Capability,
+) -> None:
+    """One stall of a scoped key must not send the administrator's work to it."""
+    scoped = SiloClient(http, silo.url, silo.add_key(scopes=MONITOR_SCOPES))
+    admin = SiloClient(http, silo.url, silo.add_key())
+    hang(silo, scoped, monkeypatch, path)
+    first = await probe_key(scoped)
+    silo.clear_faults()
+    second = await probe_key(admin)
+    assert first.assumed == {capability}
+
+    both = SiloHub([scoped, admin], [first, second], info={}, server_id=None)
+    assert both.client(capability) is admin
+    assert both.client(Capability.SESSIONS) is scoped
+
+    alone = SiloHub([scoped], [first], info={}, server_id=None)
+    assert alone.client(capability) is scoped
+
+
+def test_events_that_are_only_assumed_still_want_sessions_beside_them() -> None:
+    """A key without sessions opens the socket, but hears nothing about them."""
+    clients = [
+        SiloClient(cast(aiohttp.ClientSession, None), "http://silo.test", f"sa_fake_{number}")
+        for number in range(3)
+    ]
+    both = {Capability.EVENTS, Capability.SESSIONS}
+    access = [
+        KeyAccess({Capability.EVENTS}),
+        KeyAccess(set(both), assumed={Capability.EVENTS}),
+        KeyAccess(set(both)),
+    ]
+
+    def events(count: int) -> SiloClient:
+        hub = SiloHub(clients[:count], access[:count], info={}, server_id=None)
+        return hub.client(Capability.EVENTS)
+
+    assert events(2) is clients[1]
+    assert events(3) is clients[2]
+
+
+async def test_a_write_goes_to_the_key_that_proved_that_it_may(
+    silo: FakeSilo,
+    http: aiohttp.ClientSession,
+    viewer: dict[str, Any],
+    viewer_profile: str,
+) -> None:
+    """The browsing key writes only while no other key of the account is sure to."""
+    reader = silo.add_key(user=viewer, scopes=("catalog:read",))
+    writer = silo.add_key(user=viewer, scopes=("watch:write",))
+    silo.fail("/favorites/*", 503, times=1)
+    hub = await build_hub(http, silo.url, [reader, writer])
+
+    await hub.set_favorite(viewer_profile, silo.add_item("Northern Lights")["content_id"], True)
+    assert silo.requests[-1].bearer == writer
+
+    silo.fail("/favorites/*", 503, times=1)
+    alone = await build_hub(http, silo.url, [reader])
+    assert alone.can_write_state_for(viewer_profile)
 
 
 @pytest.mark.parametrize(
