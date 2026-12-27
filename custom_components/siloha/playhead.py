@@ -1,0 +1,89 @@
+"""Where a playback is, as a media player shows it.
+
+The frontend counts on by itself from a position and the moment it was measured.
+``Playhead`` gives it a new pair only when the old one is wrong, because a new
+state for every report would fill the database. The clock is passed in and this
+module does not import Home Assistant, so every case can be tested on its own.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Final
+
+from .markers import MAX_CARRY
+from .models import SiloSession
+
+#: Seconds the reported position may differ from the expected one before it is
+#: taken over. Below it the frontend's own clock is still right.
+TOLERANCE: Final = 3.0
+
+
+class Playhead:
+    """Follow the position of the session that a player shows."""
+
+    def __init__(self) -> None:
+        """Start without a session."""
+        self.measured_at: datetime | None = None
+        self._position: float | None = None
+        #: Session, file and pause state of the last update.
+        self._playback: tuple[str, str | None, bool] | None = None
+        #: Position and time that the server gave in the last update.
+        self._report: tuple[float, datetime | None] | None = None
+        #: When the pause state of the session changed.
+        self._changed_at: datetime | None = None
+        #: A position from before a pause or a resume, which the server repeats
+        #: until the player reports again.
+        self._outdated: float | None = None
+
+    @property
+    def position(self) -> int | None:
+        """Whole seconds from the beginning of the title."""
+        return None if self._position is None else int(self._position)
+
+    def update(self, session: SiloSession, now: datetime) -> None:
+        """Take over what the server says, if it left the expected course."""
+        if session.position is None:
+            self._playback = self._position = self.measured_at = None
+            return
+        playback = (session.session_id, session.media_file_id, session.is_paused)
+        before, self._playback = self._playback, playback
+        report = (session.position, session.position_updated_at)
+        last_report, self._report = self._report, report
+        measured_at = min(session.position_updated_at or now, now)
+
+        if before is None or before[0] != session.session_id:
+            self._changed_at = None
+        elif before[2] != session.is_paused:
+            # The server writes the time of a pause or a resume into the row. An
+            # event can come with the old row, and then only this moment is known.
+            stamped = last_report is not None and last_report[1] != report[1]
+            self._changed_at = measured_at if stamped else now
+        if self._changed_at is not None:
+            # Counting from an older report would count the pause as playback.
+            measured_at = max(measured_at, self._changed_at)
+
+        position = session.position
+        if (
+            before is not None
+            and before[:2] == playback[:2]
+            and last_report is not None
+            and self._position is not None
+            and self.measured_at is not None
+        ):
+            expected = self._position
+            if not before[2]:
+                expected += (measured_at - self.measured_at).total_seconds()
+            behind = expected - session.position
+            if before == playback:
+                if abs(behind) <= TOLERANCE or session.position == self._outdated:
+                    return
+            elif last_report[0] <= session.position and TOLERANCE < behind <= MAX_CARRY:
+                # A pause or a resume from Home Assistant brings no position. The
+                # server gives the last report the new time, although the player
+                # went on for up to 20 seconds after it. Someone who jumped back
+                # is before the last report instead.
+                position = min(expected, session.duration or expected)
+        self._outdated = None if position == session.position else session.position
+        self._position = position
+        self.measured_at = measured_at

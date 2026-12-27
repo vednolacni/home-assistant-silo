@@ -1,6 +1,6 @@
 """Starting a title on a TV: from the action to the session that proves it.
 
-No real TV takes part. The launchers are entries in the entity registry with a
+No real TV takes part here. The launchers are entries in the entity registry with a
 state, and what they are sent is read off Home Assistant's own bus. Its
 ``media_player.play_media`` finds no entity behind them and does nothing, which
 is what a TV that does not react looks like. ``androidtv.adb_command`` is a
@@ -9,6 +9,7 @@ stand-in action.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
@@ -449,15 +450,82 @@ async def test_a_tv_that_does_not_start(hass: HomeAssistant, silo: FakeSilo) -> 
     assert len(seen) == 1
 
 
+# ------------------------------------------------- a title that is there already
+
+
 async def test_a_tv_that_plays_the_title_already(hass: HomeAssistant, silo: FakeSilo) -> None:
-    """There may be no new session to wait for, so this is no failure."""
+    """Silo's app froze on a real TV when it was sent what it was playing."""
     launcher = add_launcher(hass, "apple_tv")
-    entry = await paired(hass, silo, launcher)
+    await paired(hass, silo, launcher)
+    # It began after the last look at the sessions.
     silo.add_session(device_id="tv-1", media_item_id=MOVIE)
-    await poll(hass, entry)
     seen = launches(hass, launcher)
+
     await play(hass)
+
+    assert not seen
+    assert not silo.commands
+
+
+async def test_asking_twice_sends_it_once(hass: HomeAssistant, silo: FakeSilo) -> None:
+    launcher = add_launcher(hass, "apple_tv")
+    await paired(hass, silo, launcher)
+    seen = launches(hass, launcher, lambda: silo.add_session(device_id="tv-1", media_item_id=MOVIE))
+
+    await asyncio.gather(play(hass), play(hass))
+
     assert len(seen) == 1
+
+
+async def test_a_paused_title_goes_on(hass: HomeAssistant, silo: FakeSilo) -> None:
+    launcher = add_launcher(hass, "apple_tv")
+    await paired(hass, silo, launcher)
+    row = silo.add_session(device_id="tv-1", media_item_id=MOVIE, is_paused=True)
+    seen = launches(hass, launcher)
+
+    await play(hass)
+
+    assert not seen
+    assert [(sent["action"], sent["session_id"]) for sent in silo.commands] == [
+        ("resume", row["session_id"])
+    ]
+    assert hass.states.get(TV).state == "playing"
+
+
+@pytest.mark.parametrize("connected", [False, True])
+async def test_a_paused_title_whose_app_is_gone(
+    hass: HomeAssistant, silo: FakeSilo, connected: bool
+) -> None:
+    """The server keeps the session for half an hour, also if the TV was switched off."""
+    launcher = add_launcher(hass, "apple_tv")
+    await paired(hass, silo, launcher)
+    silo.add_session(
+        device_id="tv-1", media_item_id=MOVIE, is_paused=True, has_playback_control=connected
+    )
+    silo.fail("/admin/sessions/*/resume", 409)
+    seen = launches(hass, launcher, lambda: silo.add_session(device_id="tv-1", media_item_id=MOVIE))
+
+    await play(hass)
+
+    assert len(seen) == 1
+
+
+async def test_a_paused_title_that_the_app_opens_again(hass: HomeAssistant, silo: FakeSilo) -> None:
+    """It may go on in its old session. Being there is not enough."""
+    launcher = add_launcher(hass, "apple_tv")
+    await paired(hass, silo, launcher)
+    row = silo.add_session(
+        device_id="tv-1", media_item_id=MOVIE, is_paused=True, has_playback_control=False
+    )
+    with pytest.raises(HomeAssistantError) as failed:
+        await play(hass)
+    assert failed.value.translation_key == "start_not_confirmed"
+
+    launches(hass, launcher, lambda: row.update(is_paused=False))
+    await play(hass)
+
+
+# ----------------------------------------------------------------- diagnostics
 
 
 async def test_a_pairing_stays_out_of_the_diagnostics(hass: HomeAssistant, silo: FakeSilo) -> None:

@@ -385,6 +385,25 @@ async def test_a_pause_is_not_counted_as_playback(
     assert shown["media_position_updated_at"] >= before
 
 
+async def test_a_pause_does_not_set_the_position_back(hass: HomeAssistant, silo: FakeSilo) -> None:
+    """The server gives the last report the time of the pause, as if it were new."""
+    reported = dt_util.utcnow() - timedelta(seconds=15)
+    silo.add_session(position_seconds=100, updated_at=timestamp(reported))
+    entry = await loaded(hass, silo)
+
+    await command(hass, "media_pause", PROFILE)
+    await poll(hass, entry)
+
+    assert state_of(hass, PROFILE) == "paused"
+    paused_at = attributes(hass, PROFILE)["media_position"]
+    assert 114 <= paused_at <= 125
+
+    await command(hass, "media_play", PROFILE)
+    await poll(hass, entry)
+    assert state_of(hass, PROFILE) == "playing"
+    assert attributes(hass, PROFILE)["media_position"] == paused_at
+
+
 # ----------------------------------------------------------------------- poster
 
 

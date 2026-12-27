@@ -65,6 +65,7 @@ from .messaging import (
 )
 from .models import SiloProfile, SiloSession, select_session
 from .players import PlayerRoster, device_unique_id, profile_unique_id
+from .playhead import Playhead
 from .services import _request_error
 from .shelf import BACKDROP_SIZE, DEFAULT_POSTER_SIZE, POSTER, POSTER_SIZES
 
@@ -72,9 +73,6 @@ _LOGGER = logging.getLogger(__name__)
 
 PARALLEL_UPDATES = 0
 
-#: Seconds the reported position may differ from the expected one before the
-#: state is rewritten. Below it the frontend's own clock is still right.
-POSITION_TOLERANCE = 3.0
 #: Failed poster downloads that give the picture a new address.
 MAX_POSTER_RETRIES = 5
 #: Seconds until the picture has its new address, times the failures so far. The
@@ -135,10 +133,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         super().__init__(self._runtime.sessions)
         self._entry = entry
         self._session: SiloSession | None = None
-        self._tracked: tuple[str, str | None, bool] | None = None
-        #: Session and pause state seen last, and when that state changed.
-        self._pause_seen: tuple[str, bool] | None = None
-        self._pause_changed_at: datetime | None = None
+        self._playhead = Playhead()
         #: Item of the poster, failed downloads of it, and its picture.
         self._poster_item: str | None = None
         self._poster_failures = 0
@@ -167,8 +162,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         session = select_session(sessions)
         self._session = session
         if session is None:
-            self._tracked = None
-            self._pause_seen = None
+            self._playhead = Playhead()
             self._attr_state = MediaPlayerState.IDLE
             self._attr_supported_features = MediaPlayerEntityFeature(0)
             self._attr_media_content_id = None
@@ -209,7 +203,9 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             str(session.episode_number) if session.episode_number is not None else None
         )
         self._attr_media_duration = int(session.duration) if session.duration else None
-        self._refresh_position(session)
+        self._playhead.update(session, dt_util.utcnow())
+        self._attr_media_position = self._playhead.position
+        self._attr_media_position_updated_at = self._playhead.measured_at
         self._attr_app_name = session.client_name or session.client_label
         # The link is signed and changes; the item it shows does not.
         self._refresh_poster(
@@ -246,37 +242,6 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         self._attr_extra_state_attributes = {
             key: value for key, value in attributes.items() if value is not None
         }
-
-    def _refresh_position(self, session: SiloSession) -> None:
-        """Update the position only when it left the expected course."""
-        now = dt_util.utcnow()
-        if self._pause_seen is None or self._pause_seen[0] != session.session_id:
-            self._pause_changed_at = None
-        elif self._pause_seen[1] != session.is_paused:
-            self._pause_changed_at = now
-        self._pause_seen = (session.session_id, session.is_paused)
-        if session.position is None:
-            self._tracked = None
-            self._attr_media_position = None
-            self._attr_media_position_updated_at = None
-            return
-        measured_at = min(session.position_updated_at or now, now)
-        if self._pause_changed_at is not None:
-            # A row can be older than the pause or resume it is shown with.
-            # Counting from the row would count the pause as playback.
-            measured_at = max(measured_at, self._pause_changed_at)
-        tracked = (session.session_id, session.media_file_id, session.is_paused)
-        position = self._attr_media_position
-        position_at = self._attr_media_position_updated_at
-        if tracked == self._tracked and position is not None and position_at is not None:
-            expected = float(position)
-            if not session.is_paused:
-                expected += (measured_at - position_at).total_seconds()
-            if abs(session.position - expected) <= POSITION_TOLERANCE:
-                return
-        self._tracked = tracked
-        self._attr_media_position = int(session.position)
-        self._attr_media_position_updated_at = measured_at
 
     def _refresh_poster(self, item: str | None) -> None:
         """Give the picture an address that lasts as long as the item it shows.
@@ -465,6 +430,9 @@ class SiloDevicePlayer(SiloPlayer):
         self._launcher = read_launchers(entry.options).get(device_id)
         #: Account and profile that played here last, to browse as.
         self._last_profile: tuple[str, str] | None = None
+        #: One title is started after the other, so that nobody who taps twice
+        #: sends the TV the same title twice.
+        self._starting = asyncio.Lock()
         super().__init__(entry)
         self._attr_unique_id = device_unique_id(entry, device_id, MEDIA_PLAYER_DOMAIN)
         self._attr_device_info = device_info
@@ -530,9 +498,17 @@ class SiloDevicePlayer(SiloPlayer):
         integration = self._launcher_integration()
         content_id, kind = await self._async_title_to_play(media_type, content_id)
         call = self._build_call(integration, content_id, kind)
-        before = {(row.session_id, row.media_item_id) for row in self._sessions()}
-        await self._async_launch(call, context)
-        await self._async_confirm(content_id, before)
+        async with self._starting:
+            await self.coordinator.async_refresh()
+            rows = [row for row in self._sessions() if row.media_item_id == content_id]
+            if any(not row.is_paused for row in rows):
+                # Silo's app for Android TV freezes when it is sent the title
+                # that it is playing. Seen on a real TV, with version 1.2.0.
+                return
+            before = {(row.session_id, row.media_item_id) for row in self._sessions()}
+            if not await self._async_resume(rows):
+                await self._async_launch(call, context)
+            await self._async_confirm(content_id, before)
 
     def _launcher_integration(self) -> str:
         """Integration of the paired entity, if that can take a call now."""
@@ -612,6 +588,27 @@ class SiloDevicePlayer(SiloPlayer):
                 translation_placeholders={"launcher": self._launcher.entity_id},
             ) from err
 
+    async def _async_resume(self, rows: list[SiloSession]) -> bool:
+        """Go on with a title that is paused here. False if its app is gone.
+
+        The server keeps a paused session for half an hour, also when the TV was
+        switched off meanwhile.
+        """
+        if not self._runtime.hub.has(Capability.CONTROL):
+            return False
+        client = self._runtime.hub.client(Capability.CONTROL)
+        for row in rows:
+            if not row.has_playback_control:
+                continue
+            try:
+                await client.session_command(row.session_id, "resume", deadline_ms=MAX_DEADLINE_MS)
+            except SiloError as err:
+                _LOGGER.debug("Resuming a title on %s failed: %s", self.entity_id, err)
+                continue
+            await self.coordinator.async_request_refresh()
+            return True
+        return False
+
     async def _async_launch(self, call: LaunchCall, context: Context | None) -> None:
         """Have the other integration open the app, with the caller's rights."""
         try:
@@ -662,9 +659,6 @@ class SiloDevicePlayer(SiloPlayer):
                 return
         finally:
             remove_listener()
-        if any(row.media_item_id == content_id for row in self._sessions()):
-            # It played this title before the call already, and still does.
-            return
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="start_not_confirmed",
@@ -672,8 +666,14 @@ class SiloDevicePlayer(SiloPlayer):
         )
 
     def _has_started(self, content_id: str, before: set[tuple[str, str | None]]) -> bool:
+        """Whether a session tells of the title that was sent.
+
+        If the title was here before, it was paused, and may go on in its old
+        session.
+        """
         return any(
-            (row.session_id, row.media_item_id) not in before
-            and row.media_item_id in (content_id, None)
+            row.media_item_id in (content_id, None)
+            if (row.session_id, row.media_item_id) not in before
+            else row.media_item_id == content_id and not row.is_paused
             for row in self._sessions()
         )
