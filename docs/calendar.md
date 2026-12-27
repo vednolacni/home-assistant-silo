@@ -58,6 +58,12 @@ entities:
   - calendar.siloha_anna
 ```
 
+`listWeek` lists the next seven days with full titles, so it is empty when
+nothing comes out in them. For a whole month choose `dayGridMonth` and give the
+card room: in a section that is two columns wide, `grid_options` with
+`columns: full` and `rows: 10` do well. A low card shows "+1 more" instead of a
+title, and shows it so far down that it seems to belong to the week below.
+
 Between entries the calendar is `off`, and its attributes describe the next
 one. While an entry runs it is `on`.
 
