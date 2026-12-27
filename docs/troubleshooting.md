@@ -32,6 +32,8 @@ Part of the [SiloHA documentation](../README.md#documentation).
   that it passes WebSocket connections on.
 - **Marking as watched is refused.** No key may do it for this profile. It takes
   `watch:write` on the key that reads the library, or on a second key of the same account.
+- **The cards show "Configuration error" after a restart.** The page was opened while Home
+  Assistant was still starting. Reload it once.
 
 ## Reporting a problem
 

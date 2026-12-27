@@ -32,7 +32,9 @@ Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for
 below is for those who prefer it.
 
 If the cards are missing from the list right after the first installation,
-reload the page once.
+reload the page once. Do the same if they show "Configuration error" after a
+restart: a page that was opened while Home Assistant was still starting does not
+know them yet.
 
 ## Silo: now playing
 
