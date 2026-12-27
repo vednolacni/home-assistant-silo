@@ -1,130 +1,128 @@
-![SiloHA: the Silo media server in Home Assistant](docs/images/banner.png)
+<div align="center">
+
+![SiloHA](docs/images/logo.svg)
 
 # SiloHA
 
-![Home Assistant 2026.6 or newer](https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2)
-![Silo API version 2](https://img.shields.io/badge/Silo-API%20v2-F50B4F)
-![MIT license](https://img.shields.io/badge/license-MIT-FA7604)
+### See who is watching, show your library and write to the screen.
 
-SiloHA connects Home Assistant to [Silo](https://github.com/Silo-Server/silo-server),
-the self-hosted media server. It shows who is watching what, puts your library on
-the dashboard, lets you pause, stop and write messages to the screens that are
-playing, and turns what happens on the server into events for your automations.
+<p>
+<a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg" alt="Home Assistant 2026.6 or newer"></a>
+<a href="https://github.com/Silo-Server/silo-server"><img src="https://img.shields.io/badge/Silo-API%20v2-F50B4F.svg" alt="Silo API version 2"></a>
+<a href="https://github.com/vednolacni/SiloHA#guides"><img src="https://img.shields.io/badge/Marketplace%20%C2%B7%20HACS-custom%20repository-41BDF5.svg" alt="A custom repository for the Marketplace and for HACS"></a>
+<a href="https://github.com/vednolacni/SiloHA#good-to-know"><img src="https://img.shields.io/badge/Status-early%20preview-FA7604.svg" alt="Early preview"></a>
+<a href="https://github.com/vednolacni/SiloHA/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT license"></a>
+</p>
 
-It runs locally: Home Assistant talks to your Silo server directly, with an API
-key you give it.
+A [Home Assistant](https://www.home-assistant.io/) integration for your own [Silo](https://github.com/Silo-Server/silo-server) media server. It talks only to that server, with an API key you give it.
 
-![The three dashboard cards: now playing, who is watching and the library](docs/images/cards.png)
+<p>
+<a href="https://github.com/vednolacni/SiloHA#get-started">Get started</a> &middot;
+<a href="https://github.com/vednolacni/SiloHA#dashboard-cards">Dashboard cards</a> &middot;
+<a href="https://github.com/vednolacni/SiloHA#guides">Guides</a> &middot;
+<a href="https://github.com/vednolacni/SiloHA#documentation">Documentation</a> &middot;
+<a href="https://github.com/vednolacni/SiloHA#good-to-know">Good to know</a> &middot;
+<a href="https://github.com/vednolacni/SiloHA/blob/main/CHANGELOG.md">What is new</a>
+</p>
 
-The three dashboard cards that come with SiloHA. Every title and name in the
-pictures on this page is invented.
+![The three dashboard cards of SiloHA side by side: now playing, who is watching and the library](docs/images/cards.png)
 
-> **Community project.** SiloHA is not affiliated with or endorsed by the Silo
-> project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.
+<sub>A community project. Not affiliated with or endorsed by the Silo project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.</sub>
 
-> **New software.** Version 0.1.0 has not been released yet. It is tested against
-> a simulated Silo server and has not yet run as a whole against a real one. Read
-> [Limits and honest notes](#limits-and-honest-notes), and please
-> [report](https://github.com/vednolacni/SiloHA/issues) what works and what does
-> not.
+</div>
 
-## What you get
+> [!IMPORTANT]
+> **Early preview.** Version 0.1.0 has not been released yet. It is tested against a simulated Silo server and has not yet run as a whole against a real one. [Good to know](https://github.com/vednolacni/SiloHA#good-to-know) says what has been tried. If you try it, please [report](https://github.com/vednolacni/SiloHA/issues) what works and what does not.
 
-- **Who is watching.** A media player for every profile and every playback
-  device, with title, artwork, position and the technical details of the stream.
-  Sensors count the streams, how many of them are converted or remote, and their
-  bitrate.
-- **Control and messages.** Pause, resume and stop from Home Assistant, end a
-  session for good, and write a text message to one screen, one person or every
-  screen that is playing.
-- **The library on your dashboard.** Recently added, continue watching, next up,
-  favorites or a whole library as a card, with details, cast, seasons and
-  episodes. Mark a title as watched or make it a favorite.
-- **Automations.** Events when playback starts, pauses, resumes, stops and
-  reaches the end credits, when movies and episodes arrive, and when somebody
-  asks for a title.
-- **Media requests.** See what people asked for, and approve or decline it, for
-  example from a notification on your phone.
-- **Release calendar and watch time.** A calendar of the coming episodes and
-  movies for each profile, and how long was watched today, on the whole server
-  and per profile.
-- **Looking after the server.** CPU, memory, disk and network use, errors and
-  warnings, a pending restart, backups with a button that starts one, open
-  problem reports, and buttons that scan your libraries.
-- **Start a title on a TV (experimental).** Pair a TV with its Android TV Remote,
-  Android Debug Bridge, Apple TV or Roku integration, then start movies, episodes
-  and series from automations, the media browser or the library card. Nobody has
-  seen this work on a real TV yet.
+## Features
 
-The texts are in English and Slovenian. What you get depends on your API key: see
-[API keys](#api-keys).
+| See what is playing | Know who is watching |
+| :---: | :---: |
+| ![The now playing card: a poster, the title, the progress and buttons for pause and stop](docs/images/feature-now-playing.png) | ![The who is watching card: a row for each stream with the person, the screen and the time left](docs/images/feature-who-is-watching.png) |
+| Poster, progress, pause and stop, for one profile or one screen | A row for each stream: who, on which screen, and how long is left |
 
-## Install
+| Your library on the dashboard | Every detail of a title |
+| :---: | :---: |
+| ![The library card with one large new title above a row of posters](docs/images/feature-library.png) | ![The details of a series: buttons to play it, mark it as watched and open it in Silo, its description, and a season with its episodes](docs/images/feature-details.png) |
+| What is new, what to continue, what is next, your favorites or a whole library | Seasons and episodes, cast and versions. Mark a title as watched or make it a favorite |
 
-SiloHA needs Home Assistant 2026.6.0 or newer and a Silo server with version 2 of
-its native API (`/api/v2`) that Home Assistant can reach.
+| Write to the screen | Start it on the TV |
+| :---: | :---: |
+| ![The now playing card with a field for a message, and the note that it was shown on the screen](docs/images/feature-message.png) | ![The details of a movie with a choice of three TVs to play it on](docs/images/feature-play-on-tv.png) |
+| A text on the screen that is playing: one screen, one person or everybody | An experiment: the TV's own integration opens the title in Silo's app |
 
-The Marketplace and HACS can only install from a public repository. Until this one
-is public, copy the files by hand.
+Make it yours:
 
-<!-- ha-marketplace:exclude-start -->
+| Stream details and the room's remote | A cover that fills the card |
+| :---: | :---: |
+| ![The now playing card with the quality of the stream, a power button, a volume slider and a field for a message](docs/images/feature-stream-details.png) | ![The now playing card as one large picture, with the title and the buttons on it](docs/images/feature-cover.png) |
+| Quality, conversion and bitrate, with the power and volume of the TV or receiver in the room | The poster as the whole card, with the title and the buttons on it |
 
-**Home Assistant 2026.11 or newer: Marketplace**
+| A shelf for what comes next | A search for the whole library |
+| :---: | :---: |
+| ![A row of posters to continue watching, each with its progress](docs/images/feature-shelves.png) | ![A library with a search field above two titles](docs/images/feature-search.png) |
+| Continue watching, next up or favorites, as one row to scroll | Find a title, or filter and sort a library the way you like it |
 
-1. Go to **Settings > Marketplace** and select **Add from link** in the upper-right
-   corner. The Marketplace asks you to connect GitHub if you have not done so.
-2. Enter `https://github.com/vednolacni/SiloHA` and select **Add**.
-3. Open **SiloHA** in the list and select **Install**.
+| A row, a grid, a list or one large title | Pause or stop any screen |
+| :---: | :---: |
+| ![A library as a list with small posters, years, ratings and genres](docs/images/feature-list.png) | ![The who is watching card with the quality of each stream and buttons for pause and stop in every row](docs/images/feature-controls.png) |
+| Four layouts for every shelf | Who is watching can show the stream details and the buttons in every row |
 
-**Home Assistant 2026.6 to 2026.10: HACS**
+The pictures show the cards on a demo page, with invented titles and names.
 
-1. In HACS, open the menu in the top right corner and choose **Custom
-   repositories**.
-2. Enter `https://github.com/vednolacni/SiloHA` and choose the type **Integration**.
-3. Find **SiloHA** in HACS, download it, and restart Home Assistant.
+Also built in:
 
-**By hand**
+- 🔔 **Automations.** Events when playback starts, pauses, resumes, stops and reaches the end credits, when movies and episodes arrive, and when somebody asks for a title.
+- 🎬 **Media requests.** See what people asked for, and approve or decline it from a notification on your phone.
+- 📅 **A release calendar** for each profile you choose, with the coming episodes and movies of the titles it follows.
+- ⏱️ **Watch time.** How long and how often was watched today, on the whole server and for each profile.
+- 🩺 **The server's health.** CPU, memory, disk and network, errors and warnings, a pending restart, backups and open problem reports.
+- 🔘 **Buttons** that scan your libraries and start a backup.
+- 📺 **A media player** for every profile and every playback device, and Home Assistant's media browser for a paired TV.
+- 🔑 **The key you have is enough.** SiloHA tries what your API key may do and creates only what the key can serve.
+- 🌍 **English and Slovenian.**
 
-1. Copy the folder `custom_components/siloha` from this repository to
-   `custom_components/siloha` in your Home Assistant configuration folder (the one
-   with `configuration.yaml`).
-2. Restart Home Assistant.
+<details>
+<summary><b>Every feature in detail</b></summary>
 
-<!-- ha-marketplace:exclude-end -->
+All of it in more words:
 
-## Set up
+- **Who is watching.** A media player for every profile and every playback device, with title, artwork, position and the technical details of the stream. Sensors count the streams, how many of them are converted or remote, and their bitrate. [Entities](docs/entities.md) lists them all.
+- **Control and messages.** Pause, resume and stop from Home Assistant, end a session for good, and write a text message to one screen, one person or every screen that is playing. See [Actions](docs/actions.md) and [On-screen messages](docs/messages.md).
+- **The library on your dashboard.** Recently added, continue watching, next up, favorites or a whole library as a card, with details, cast, seasons and episodes. Mark a title as watched or make it a favorite. See [Dashboard cards](docs/cards.md).
+- **Automations.** Events when playback starts, pauses, resumes, stops and reaches the end credits, when movies and episodes arrive, and when somebody asks for a title. [Events](docs/events.md) has their fields, and [Examples](docs/examples.md) nine automations and scripts to copy.
+- **Media requests.** See what people asked for, and approve or decline it, for example from a notification on your phone. See [Media requests](docs/requests.md).
+- **Release calendar and watch time.** A calendar of the coming episodes and movies for each profile, and how long was watched today, on the whole server and per profile. See [Release calendar](docs/calendar.md) and [Watch time, plays and end credits](docs/viewing.md).
+- **Looking after the server.** CPU, memory, disk and network use, errors and warnings, a pending restart, backups with a button that starts one, open problem reports, and buttons that scan your libraries. See [Looking after the server](docs/server.md).
+- **Start a title on a TV (experimental).** Pair a TV with its Android TV Remote, Android Debug Bridge, Apple TV or Roku integration, then start movies, episodes and series from automations, the media browser or the library card. Nobody has seen this work on a real TV yet. See [Start a title on a TV](docs/launch.md).
 
-1. **Create an API key in Silo.** If you administer the server and want
-   everything, create one key **without scopes** on the API keys page of Silo's
-   administration (`/admin/api-keys`). Silo shows the key only once.
-   [API keys](#api-keys) lists the other choices.
-2. **Add the integration.** Go to **Settings > Devices & services > Add
-   integration** and choose **SiloHA**, or use this button:
+What you get depends on your API key: **API keys** under [Guides](https://github.com/vednolacni/SiloHA#guides) says which key gives what.
+
+</details>
+
+## Get started
+
+You need Home Assistant **2026.6** or newer, and a Silo server with version 2 of its API (`/api/v2`) that Home Assistant can reach.
+
+1. **Install it** as a custom repository, from the Marketplace or with HACS. **Installing** under [Guides](https://github.com/vednolacni/SiloHA#guides) has the steps, also for copying the files by hand.
+2. **Create an API key in Silo.** If you administer the server and want everything, create one key **without scopes** on the API keys page of Silo's administration (`/admin/api-keys`). Silo shows the key only once. **API keys** under [Guides](https://github.com/vednolacni/SiloHA#guides) lists the other choices.
+3. **Add the integration.** Go to **Settings > Devices & services > Add integration** and choose **SiloHA**, or use this button:
 
    [![Open your Home Assistant instance and start setting up SiloHA.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=siloha)
 
-3. **Enter the server address and the key.** The address looks like
-   `http://silo.local:8070`. After a key without scopes, SiloHA offers to create
-   the second key it needs for live updates. Accept, then choose the profile whose
-   library the sensors use.
-4. **Add the cards.** Open a dashboard, choose **Edit dashboard**, then **Add
-   card**, and search for "Silo".
+4. **Enter the server's address and the key.** The address looks like `http://silo.local:8070`. After a key without scopes, SiloHA offers to create the second key it needs for live updates. Accept, then choose the profile whose library the sensors use.
+5. **Add the cards.** Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for "Silo".
 
-Every step, the options and how to renew a key are in
-[Setup and options](docs/setup.md).
+Every step, the options and how to renew a key are in [Setup and options](docs/setup.md).
 
 ## Dashboard cards
 
-The cards come with the integration; there is nothing else to install, and every
-card has a form for its options. All options are in
-[Dashboard cards](docs/cards.md). The cards have run on a demo page with invented
-data, not yet inside a real Home Assistant.
+The three cards come with the integration. There is nothing else to install, and each card has a form for its options.
 
-### Now playing
+<details>
+<summary><b>Silo: now playing</b>: one profile or one screen, with its buttons</summary>
 
-What one profile or one device is playing: poster, progress, pause, resume and
-stop. On request it also shows the stream details, a box for a message to that
-screen, and the power and volume of the television or receiver in the same room.
+What one profile or one device is playing: poster, progress, pause, resume and stop. On request it also shows the stream details, a box for a message to that screen, and the power and volume of the television or receiver in the same room.
 
 ![The now playing card in its two layouts, light and dark](docs/images/card-now-playing.png)
 
@@ -133,7 +131,10 @@ type: custom:siloha-now-playing-card
 entity: media_player.siloha_living_room_tv
 ```
 
-### Who is watching
+</details>
+
+<details>
+<summary><b>Silo: who is watching</b>: everybody at once</summary>
 
 Everyone who is watching something right now, one row per screen.
 
@@ -143,11 +144,12 @@ Everyone who is watching something right now, one row per screen.
 type: custom:siloha-who-is-watching-card
 ```
 
-### Library
+</details>
 
-A shelf of titles as one profile sees them: recently added, continue watching,
-next up, favorites or a whole library, as a carousel, a grid, a list or with one
-large featured title.
+<details>
+<summary><b>Silo: library</b>: a shelf of titles, and the details of each</summary>
+
+A shelf of titles as one profile sees them: recently added, continue watching, next up, favorites or a whole library, as a carousel, a grid, a list or with one large featured title.
 
 ![The library card with a featured title and as a list](docs/images/card-library.png)
 
@@ -157,17 +159,65 @@ entity: media_player.siloha_anna
 source: continue_watching
 ```
 
-A tap on a title opens its details: description, cast, versions, seasons and
-episodes, watched marks and favorites, a script of your own, and for a paired TV
-the button "Play on ...".
+A tap on a title opens its details: description, cast, versions, seasons and episodes, watched marks and favorites, a script of your own, and for a paired TV the button "Play on ...".
 
 ![The details of a movie and of a series, opened from the library card](docs/images/card-library-details.png)
 
-## On-screen messages
+</details>
 
-Write a text that appears on the screens that are playing: one screen, one person
-or all of them. It works from the card, from an automation and from Home
-Assistant's own **Notify** actions.
+Every option of the three cards is in [Dashboard cards](docs/cards.md). So far the cards have run on a demo page with invented data, not inside a real Home Assistant.
+
+## Guides
+
+<!-- ha-marketplace:exclude-start -->
+
+<details>
+<summary><b>Installing</b>: from the Marketplace, with HACS or by hand</summary>
+
+The Marketplace and HACS can only install from a public repository. Until this one is public, copy the files by hand.
+
+**Home Assistant 2026.11 or newer, from the Marketplace:**
+
+1. Go to **Settings > Marketplace** and select **Add from link** in the upper-right corner. The Marketplace asks you to connect GitHub if you have not done so.
+2. Enter `https://github.com/vednolacni/SiloHA` and select **Add**.
+3. Open **SiloHA** in the list and select **Install**.
+
+**Home Assistant 2026.6 to 2026.10, with HACS:**
+
+1. In HACS, open the menu in the top right corner and choose **Custom repositories**.
+2. Enter `https://github.com/vednolacni/SiloHA` and choose the type **Integration**.
+3. Find **SiloHA** in HACS, download it, and restart Home Assistant.
+
+**By hand:**
+
+1. Copy the folder `custom_components/siloha` from this repository to `custom_components/siloha` in your Home Assistant configuration folder (the one with `configuration.yaml`).
+2. Restart Home Assistant.
+
+</details>
+
+<!-- ha-marketplace:exclude-end -->
+
+<details>
+<summary><b>API keys</b>: which key gives what</summary>
+
+An API key is a text that starts with `sa_`. It always acts for the Silo account it belongs to and can never do more than that account may.
+
+| You | Create in Silo | You get |
+| --- | --- | --- |
+| administer the server and want everything | One key **without scopes**. SiloHA offers to create the second key it needs for live updates | Everything |
+| administer the server and do not want to hand out full access | One key with the scopes `admin:monitor:read`, `admin:sessions:control`, `catalog:read`, `watch:read` and `watch:write` | Everything except library scans, metadata refreshes, the library size, backups, deciding media requests and the release calendar |
+| are not an administrator | One key with the scopes `catalog:read` and `watch:write` | The library and its card, but not who is watching |
+
+SiloHA does not ask what kind of key it was given. It tries what the key can do and creates only the entities the key can serve. A key without scopes on an administrator account can do nearly everything that administrator can, so treat it like a password.
+
+Why there are two keys, what each scope is for and when SiloHA deletes the key it created: [API keys](docs/keys.md).
+
+</details>
+
+<details>
+<summary><b>On-screen messages</b>: from a card, an automation or a notification</summary>
+
+Write a text that appears on the screens that are playing: one screen, one person or all of them. It works from the card, from an automation and from Home Assistant's own **Notify** actions.
 
 ![The message box of the now playing card after a message was shown](docs/images/message.png)
 
@@ -179,14 +229,14 @@ data:
   message: Dinner is ready.
 ```
 
-Only an app that has a live control connection to Silo shows a message. How to
-tell, and what the answer of the action says, is in
-[On-screen messages](docs/messages.md).
+Only an app that has a live control connection to Silo shows a message. How to tell, and what the answer of the action says, is in [On-screen messages](docs/messages.md).
 
-## Automations
+</details>
 
-Everything SiloHA notices becomes an event of the type `siloha_event` and the
-state of an event entity. This tells your phone when somebody starts to watch:
+<details>
+<summary><b>Automations</b>: react to what happens on the server</summary>
+
+Everything SiloHA notices becomes an event of the type `siloha_event` and the state of an event entity. This tells your phone when somebody starts to watch:
 
 ```yaml
 alias: Somebody started watching
@@ -204,92 +254,90 @@ actions:
         {{ trigger.event.data.title or 'something' }}
 ```
 
-[Events](docs/events.md) lists every event and its fields, and
-[Examples](docs/examples.md) has nine automations and scripts to copy.
+[Events](docs/events.md) lists every event and its fields, and [Examples](docs/examples.md) has nine automations and scripts to copy.
 
-## API keys
+</details>
 
-An API key is a text that starts with `sa_`. It always acts for the Silo account it
-belongs to and can never do more than that account may.
+<details>
+<summary><b>Start a title on a TV</b>: an experiment with Android TV, Apple TV and Roku</summary>
 
-| You | Create in Silo | You get |
-|---|---|---|
-| administer the server and want everything | One key **without scopes**. SiloHA offers to create the second key it needs for live updates | Everything |
-| administer the server and do not want to hand out full access | One key with the scopes `admin:monitor:read`, `admin:sessions:control`, `catalog:read`, `watch:read` and `watch:write` | Everything except library scans, metadata refreshes, the library size, backups, deciding media requests and the release calendar |
-| are not an administrator | One key with the scopes `catalog:read` and `watch:write` | The library and its card, but not who is watching |
+Silo's server cannot start anything on a device by itself. So SiloHA asks the integration that already controls the TV in Home Assistant to open the title in the Silo app: Android TV Remote, Android Debug Bridge, Apple TV or Roku. **Nobody has seen this work on a real TV yet.**
 
-SiloHA does not ask what kind of key it was given. It tries what the key can do
-and creates only the entities the key can serve. A key without scopes on an
-administrator account can do nearly everything that administrator can, so treat
-it like a password.
+1. Open **Settings > Devices & services > SiloHA > Configure** and choose **Play on a TV (experimental)**.
+2. Under **Playback device**, choose the device as Silo knows it, and under **Media player of the same TV** the player that the other integration made for that TV.
+3. Start a title with **Play on ...** in the library card, from Home Assistant's media browser, or with `media_player.play_media` in an automation.
 
-Why there are two keys, what each scope is for and when SiloHA deletes the key it
-created: [API keys](docs/keys.md).
+![The details of an episode with the button "Play on ...", and the choice between several TVs](docs/images/launch.png)
+
+What you need, what it interrupts and what to do when nothing happens: [Start a title on a TV](docs/launch.md).
+
+</details>
 
 ## Documentation
 
-| Page | What is in it |
-|---|---|
-| [Setup and options](docs/setup.md) | Every step of the setup, the options, new keys or a new address |
-| [API keys](docs/keys.md) | Which key gives what, the scopes, the key SiloHA creates, what you hand over |
-| [Entities](docs/entities.md) | Media players and their attributes, sensors, buttons, calendars, event and notify entities |
-| [Dashboard cards](docs/cards.md) | Every option of the three cards |
-| [Actions](docs/actions.md) | Messages, ending a session, scans, search, watched marks, favorites, media requests |
-| [On-screen messages](docs/messages.md) | Who can receive a message and what the answer says |
-| [Events](docs/events.md) | Playback and library events and their fields |
-| [Media requests](docs/requests.md) | Request events, and approving or declining from your phone |
-| [Release calendar](docs/calendar.md) | The calendar of each profile |
-| [Watch time, plays and end credits](docs/viewing.md) | The sensors for today, and the event when the credits begin |
-| [Looking after the server](docs/server.md) | Backups and problem reports |
-| [Start a title on a TV](docs/launch.md) | Pairing a TV, `media_player.play_media`, the media browser. Experimental |
-| [Examples](docs/examples.md) | Automations and scripts to copy |
-| [Troubleshooting](docs/troubleshooting.md) | Errors during setup, missing entities, reporting a problem, removing SiloHA |
-| [Changelog](CHANGELOG.md) | What changed |
+| For | Read |
+| --- | --- |
+| Setting up | [Setup and options](docs/setup.md) · [API keys](docs/keys.md) · [Troubleshooting](docs/troubleshooting.md) |
+| The dashboard | [Dashboard cards](docs/cards.md) |
+| Automations | [Events](docs/events.md) · [Actions](docs/actions.md) · [Examples](docs/examples.md) |
+| What Home Assistant gets | [Entities](docs/entities.md) |
+| Texts on the screen | [On-screen messages](docs/messages.md) |
+| Requests, releases and viewing | [Media requests](docs/requests.md) · [Release calendar](docs/calendar.md) · [Watch time, plays and end credits](docs/viewing.md) |
+| The server | [Looking after the server](docs/server.md) |
+| A TV | [Start a title on a TV](docs/launch.md) |
+| Releases | [Changelog](CHANGELOG.md) |
 
-## Limits and honest notes
+## Where data goes
 
-- **What Silo's API does not offer to integrations.** For a running session it
-  knows pause, resume, stop, message and end. So SiloHA has no seek, no volume and
-  no next or previous title, and it cannot start playback through the server.
-- **Starting a title on a TV is an experiment.** SiloHA asks the integration that
-  already controls the TV to open the title in Silo's app. Nobody has seen that
-  work on a real TV yet. See [Start a title on a TV](docs/launch.md).
-- **What the setup sends to your server.** A key cannot read its own rights, so
-  SiloHA tries them. Three of these tries are requests that would change something
-  if they named a real thing, and each names one that cannot exist: a command for
-  a session, the removal of a favorite, and the approval of a media request. They
-  are repeated whenever the integration loads.
-- **Without live updates** SiloHA still works, but it asks at intervals. Changes
-  in playback arrive up to one update interval late (10 seconds by default), and
-  something that starts and stops in between is not seen. If a session disappears
-  before Silo has recorded why, SiloHA waits up to two minutes before it reports
-  the stop. With live updates it still reads the list of sessions at intervals, to
-  refresh the position and to catch anything the connection missed.
-- **How often other things are read:** server health and media request counters
-  every minute; profiles, device names and libraries every 30 minutes; library
-  counts every 15 minutes, and soon after a change if there are live updates.
-- **Links to Silo** in the library card use the server address you entered. If
-  people open Silo at another address, enter it in the options as **Address for
-  Open in Silo**.
-- **What has been tested.** Every part has automated tests. They run against a
-  simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A
-  simulation behaves as its authors understood the real thing. Against a real Silo
-  server only single read requests have been tried so far: the sessions, the
-  library, the counters of media requests and problem reports, and the watch time.
-  The integration as a whole has not run in a real Home Assistant yet. No command,
-  message, watched mark, request decision, backup, calendar, credits event or start
-  on a TV has been seen working there, and the cards have only run on a demo page.
+SiloHA talks to your Silo server, at the address you entered and with the key or keys you gave it. The cards get their data and their pictures from Home Assistant. Nothing goes anywhere else, and there is no telemetry.
 
-If you try it, please [open an issue](https://github.com/vednolacni/SiloHA/issues).
-Reports about on-screen messages on different apps, large libraries and servers
-behind a reverse proxy help most. "It works with these versions" is a useful
-report, too.
+<details>
+<summary><b>What goes where, exactly</b></summary>
 
-## Development
+- **Your Silo server.** SiloHA reads the sessions, the library, the server's health and whatever else your key allows. It sends something only when you use it: a command for a session, a message for a screen, a watched mark or a favorite, a scan, a backup, a decision about a media request.
+- **What the setup sends.** A key cannot read its own rights, so SiloHA tries them. Three of these tries are requests that would change something if they named a real thing: a command for a session, the removal of a favorite, and the approval of a media request. Each names a random ID that belongs to nothing. They are repeated whenever the integration loads.
+- **The key SiloHA creates.** Only if you accept the offer during setup, SiloHA creates a second key on your server, named "Home Assistant (SiloHA)". It deletes that key again when you remove the integration or replace the key. [API keys](docs/keys.md) has the details.
+- **Your browser.** A card shows what Home Assistant passes on. Two buttons lead out of Home Assistant, and only when you tap them: **Open in Silo** opens your server's own page, and **Trailer** opens the trailer on YouTube or Vimeo.
+- **A TV.** To start a title, SiloHA hands a link with the title's ID to the integration of the TV you paired.
+- **Diagnostics.** What you download for a bug report describes the connection and what your keys can do. It leaves out the keys, the server's address, who uses the server and what they watch.
 
-The client, the models and the handling of live events do not import Home
-Assistant, so their tests run anywhere. The cards have tests of their own and a
-demo page in `dev/cards`.
+</details>
+
+## Good to know
+
+- **No seek, no volume, no next title.** For a running session Silo's API offers pause, resume, stop, message and end. SiloHA cannot start playback through the server either.
+- **Starting a title on a TV is an experiment.** Nobody has seen it work on a real TV yet.
+- **Without live updates** SiloHA still works, but it asks at intervals: a change in playback arrives up to 10 seconds late by default.
+- **Links to Silo** in the library card use the server address you entered. If people open Silo at another address, enter it in the options as **Address for Open in Silo**.
+
+<details>
+<summary><b>What has been tested, and what has not</b></summary>
+
+Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing.
+
+Against a real Silo server only single read requests have been tried so far: the sessions, the library, the counters of media requests and problem reports, and the watch time. The integration as a whole has not run in a real home yet. No command, message, watched mark, request decision, backup, calendar, credits event or start on a TV has been seen working there, and the cards have only run on a demo page.
+
+If you try it, please [open an issue](https://github.com/vednolacni/SiloHA/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.
+
+</details>
+
+<details>
+<summary><b>How often SiloHA asks the server</b></summary>
+
+- **With live updates** changes arrive at once. SiloHA still reads the list of sessions at intervals, to refresh the position and to catch anything the connection missed.
+- **Without live updates** something that starts and stops between two reads is not seen. If a session disappears before Silo has recorded why, SiloHA waits up to two minutes before it reports the stop.
+- **Other things:** server health and media request counters every minute; profiles, device names and libraries every 30 minutes; library counts every 15 minutes, and soon after a change if there are live updates.
+
+</details>
+
+## Contributing
+
+Reports are welcome, and so are pull requests: [open an issue](https://github.com/vednolacni/SiloHA/issues) to say what works, what does not, or what is missing.
+
+<details>
+<summary><b>How it is built and tested</b></summary>
+
+The client, the models and the handling of live events do not import Home Assistant, so their tests run anywhere. The cards have tests of their own and a demo page in `dev/cards`.
 
 ```bash
 python -m pip install -r requirements_core.txt
@@ -304,6 +352,16 @@ python -m pip install -r requirements_test.txt
 pytest tests/ha
 ```
 
+The pictures of the feature grid are made by `dev/readme/tiles.py` from screenshots of the cards, all at one size, so one can be replaced without the others.
+
+</details>
+
+## Credits
+
+Built for [Silo](https://github.com/Silo-Server/silo-server), the self-hosted media server. SiloHA contains no Silo source code.
+
+The idea and the list of features follow [JellyHA](https://github.com/zupancicmarko/JellyHA), which does the same for Jellyfin. SiloHA contains none of its code either.
+
 ## License
 
-[MIT](LICENSE). SiloHA contains no Silo source code.
+[MIT](LICENSE). Not affiliated with or endorsed by the Silo project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.
