@@ -352,6 +352,10 @@ class SiloHub:
             for profile in usable_profiles(self.profiles)
         )
 
+    def can_write_state_for(self, profile_id: str) -> bool:
+        """Whether watched and favorite can be set for this one profile."""
+        return self._writer(profile_id) is not None
+
     def _writer(self, profile_id: str) -> SiloClient | None:
         """A client whose key may write the watch state of a profile the hub browses as.
 

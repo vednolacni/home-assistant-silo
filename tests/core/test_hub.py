@@ -1419,6 +1419,21 @@ async def test_a_write_never_goes_to_a_key_of_another_account(
     assert (silo.watched, heard) == (set(), [])
 
 
+async def test_writing_is_told_for_each_profile(
+    silo: FakeSilo, http: aiohttp.ClientSession, viewer: dict[str, Any], viewer_profile: str
+) -> None:
+    """A second key bound to one profile writes for that one, not for its neighbor."""
+    other = silo.add_profile("Second viewer", user=viewer)
+    reader = silo.add_key(user=viewer, scopes=("catalog:read",))
+    writer = silo.add_key(user=viewer, scopes=("catalog:read", "watch:write"), profile=other)
+    hub = await build_hub(http, silo.url, [reader, writer])
+
+    assert hub.can_write_state
+    assert hub.can_write_state_for(other["id"])
+    assert not hub.can_write_state_for(viewer_profile)
+    assert not hub.can_write_state_for("nobody")
+
+
 def test_a_key_bound_to_another_profile_does_not_write() -> None:
     """Same account, but the server shows the key a different profile only."""
     reader, writer = (

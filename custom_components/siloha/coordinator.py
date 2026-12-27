@@ -8,7 +8,7 @@ timers, the config entry, the device registry and the event bus.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 import logging
@@ -24,6 +24,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import SiloAuthError, SiloError
+from .artwork import PictureRef, PictureStore
+from .browse import LibraryReader
 from .catalog import CatalogNews, SiloLibraryData, card_title, catalog_card, read_library
 from .const import (
     DEFAULT_SCAN_INTERVAL,
@@ -556,6 +558,34 @@ class SilohaRuntime:
     server: SiloServerCoordinator
     library: SiloLibraryCoordinator | None
     realtime: SiloRealtime | None = None
+    #: Reads titles for dashboards. None when no key may browse the catalog.
+    reader: LibraryReader | None = field(init=False, default=None)
+    pictures: PictureStore | None = field(init=False, default=None)
+    #: Ends the subscriptions of library cards, one callback for each.
+    watchers: set[CALLBACK_TYPE] = field(init=False, default_factory=set)
+
+    def __post_init__(self) -> None:
+        """Prepare what library cards ask for. Nothing is read yet."""
+        if self.library is None:
+            return
+        self.reader = LibraryReader(self.hub, time.monotonic)
+        self.pictures = PictureStore(
+            self.hub.client(Capability.CATALOG).fetch_image, self._read_title, time.monotonic
+        )
+
+    async def _read_title(self, ref: PictureRef) -> dict[str, Any]:
+        if self.reader is None:
+            return {}
+        return await self.reader.read_item(
+            ref.profile_id, ref.content_id, poster_size=ref.size, backdrop_size=ref.size
+        )
+
+    async def async_close(self) -> None:
+        """Let go of what library cards hold, when the entry unloads."""
+        for end in list(self.watchers):
+            end()
+        if self.pictures is not None:
+            await self.pictures.close()
 
     @callback
     def async_handle_frame(self, frame: dict[str, Any]) -> None:

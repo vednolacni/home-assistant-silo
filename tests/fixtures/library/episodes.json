@@ -1,0 +1,97 @@
+{
+  "items": [
+    {
+      "content_id": "episode-sample-1",
+      "title": "Matchsticks",
+      "media_type": "episode",
+      "series_id": "series-sample-1",
+      "air_date": "2022-03-01",
+      "overview": "The lamp needs a new keeper.",
+      "season_number": 1,
+      "episode_number": 1,
+      "runtime": 31,
+      "watched": true,
+      "quality": {
+        "resolution": "1080p",
+        "audio": "AAC",
+        "audio_channels": "2.0"
+      },
+      "images": {
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-1/backdrop/500?v=5a0093bf8c0c&authSig=sample-signature",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
+      },
+      "open_url": "http://silo.local:8070/item/episode-sample-1"
+    },
+    {
+      "content_id": "episode-sample-2",
+      "title": "Low Water",
+      "media_type": "episode",
+      "series_id": "series-sample-1",
+      "air_date": "2022-03-02",
+      "overview": "The lamp needs a new keeper.",
+      "season_number": 1,
+      "episode_number": 2,
+      "runtime": 31,
+      "watched": true,
+      "quality": {
+        "resolution": "1080p",
+        "audio": "AAC",
+        "audio_channels": "2.0"
+      },
+      "images": {
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-2/backdrop/500?v=bef097aa0190&authSig=sample-signature",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
+      },
+      "open_url": "http://silo.local:8070/item/episode-sample-2"
+    },
+    {
+      "content_id": "episode-sample-3",
+      "title": "The Spare Bulb",
+      "media_type": "episode",
+      "series_id": "series-sample-1",
+      "air_date": "2022-03-03",
+      "overview": "The lamp needs a new keeper.",
+      "season_number": 1,
+      "episode_number": 3,
+      "runtime": 31,
+      "progress": {
+        "position": 612.5,
+        "duration": 1860.0
+      },
+      "watched": false,
+      "quality": {
+        "resolution": "1080p",
+        "audio": "AAC",
+        "audio_channels": "2.0"
+      },
+      "images": {
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-3/backdrop/500?v=6cd4a90c3412&authSig=sample-signature",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
+      },
+      "open_url": "http://silo.local:8070/item/episode-sample-3"
+    },
+    {
+      "content_id": "episode-sample-4",
+      "title": "Fog <b>Rota</b>",
+      "media_type": "episode",
+      "series_id": "series-sample-1",
+      "air_date": "2022-03-04",
+      "overview": "The lamp needs a new keeper.",
+      "season_number": 1,
+      "episode_number": 4,
+      "runtime": 31,
+      "watched": false,
+      "quality": {
+        "resolution": "1080p",
+        "audio": "AAC",
+        "audio_channels": "2.0"
+      },
+      "images": {
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-4/backdrop/500?v=65b8abffad10&authSig=sample-signature",
+        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
+      },
+      "spoiler": true,
+      "open_url": "http://silo.local:8070/item/episode-sample-4"
+    }
+  ]
+}

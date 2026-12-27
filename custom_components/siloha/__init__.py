@@ -58,6 +58,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the integration's actions and serve its dashboard cards."""
     async_setup_services(hass)
     await async_register_cards(hass)
+    if hass.http is not None:
+        # Needs the web server, which Home Assistant can run without.
+        from .library_api import async_register_library_api
+
+        async_register_library_api(hass)
     return True
 
 
@@ -145,6 +150,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bo
         hub=hub, events=events, sessions=sessions, server=server, library=library
     )
     entry.runtime_data = runtime
+    entry.async_on_unload(runtime.async_close)
 
     channels = ["sessions"] if sessions.enabled else []
     if library is not None:

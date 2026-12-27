@@ -1,0 +1,18 @@
+{
+  "profile": {
+    "name": "Marta"
+  },
+  "libraries": [
+    {
+      "id": "1",
+      "name": "Movies",
+      "media_type": "movies"
+    },
+    {
+      "id": "2",
+      "name": "Shows",
+      "media_type": "series"
+    }
+  ],
+  "can_write": true
+}

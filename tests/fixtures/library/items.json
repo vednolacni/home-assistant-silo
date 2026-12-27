@@ -1,0 +1,120 @@
+{
+  "items": [
+    {
+      "content_id": "movie-sample-1",
+      "title": "Granite Tide",
+      "media_type": "movie",
+      "added_at": "2026-12-20T18:30:00.000Z",
+      "content_rating": "PG-13",
+      "overview": "A harbour pilot finds a chart that shows tomorrow's coastline.",
+      "year": 2024,
+      "runtime": 127,
+      "rating_tmdb": 7.4,
+      "rating_imdb": 7.1,
+      "genres": [
+        "Drama",
+        "Mystery"
+      ],
+      "progress": {
+        "position": 1800.0,
+        "duration": 7620.0
+      },
+      "watched": false,
+      "favorite": true,
+      "quality": {
+        "resolution": "4K",
+        "hdr": "Dolby Vision",
+        "audio": "TrueHD",
+        "audio_channels": "7.1"
+      },
+      "images": {
+        "poster": "/api/siloha/image/sample-entry/sample-profile/movie-sample-1/poster/500?v=c32d56e000c7&authSig=sample-signature",
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/movie-sample-1/backdrop/1280?v=61a9f4cc1bb1&authSig=sample-signature",
+        "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"
+      },
+      "open_url": "http://silo.local:8070/item/movie-sample-1",
+      "next_up": false
+    },
+    {
+      "content_id": "series-sample-1",
+      "title": "Paper Lighthouses",
+      "media_type": "series",
+      "added_at": "2026-12-18T09:00:00.000Z",
+      "overview": "Five keepers share one lamp and no plan.",
+      "year": 2022,
+      "rating_tmdb": 8.1,
+      "genres": [
+        "Comedy"
+      ],
+      "watched": false,
+      "favorite": false,
+      "unwatched_count": 5,
+      "images": {
+        "poster": "/api/siloha/image/sample-entry/sample-profile/series-sample-1/poster/500?v=a9ff5719debe&authSig=sample-signature",
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/series-sample-1/backdrop/1280?v=cb5ffb79b661&authSig=sample-signature",
+        "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"
+      },
+      "open_url": "http://silo.local:8070/item/series-sample-1",
+      "next_up": false
+    },
+    {
+      "content_id": "episode-sample-3",
+      "title": "The Spare Bulb",
+      "media_type": "episode",
+      "added_at": "2026-12-19T09:00:00.000Z",
+      "series_id": "series-sample-1",
+      "series_title": "Paper Lighthouses",
+      "season_number": 1,
+      "episode_number": 3,
+      "runtime": 31,
+      "progress": {
+        "position": 612.5,
+        "duration": 1860.0
+      },
+      "watched": false,
+      "favorite": false,
+      "images": {
+        "poster": "/api/siloha/image/sample-entry/sample-profile/episode-sample-3/poster/500?v=609e1792032e&authSig=sample-signature",
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-3/backdrop/1280?v=97919d3dee1e&authSig=sample-signature",
+        "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"
+      },
+      "open_url": "http://silo.local:8070/item/episode-sample-3",
+      "next_up": false
+    },
+    {
+      "content_id": "episode-sample-4",
+      "title": "Fog <b>Rota</b>",
+      "media_type": "episode",
+      "added_at": "2026-12-19T09:05:00.000Z",
+      "series_id": "series-sample-1",
+      "series_title": "Paper Lighthouses",
+      "overview": "Somebody has to stay awake.",
+      "season_number": 1,
+      "episode_number": 4,
+      "runtime": 31,
+      "watched": false,
+      "favorite": false,
+      "images": {
+        "poster": "/api/siloha/image/sample-entry/sample-profile/episode-sample-4/poster/500?v=e3ce5615ab6c&authSig=sample-signature",
+        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-4/backdrop/1280?v=3654efc620bc&authSig=sample-signature",
+        "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"
+      },
+      "spoiler": true,
+      "open_url": "http://silo.local:8070/item/episode-sample-4",
+      "next_up": true
+    },
+    {
+      "content_id": "movie-sample-2",
+      "title": "Untitled Reel",
+      "media_type": "movie",
+      "added_at": "2026-12-01T09:00:00.000Z",
+      "watched": false,
+      "favorite": false,
+      "open_url": "http://silo.local:8070/item/movie-sample-2",
+      "next_up": false
+    }
+  ],
+  "next_cursor": "sample-cursor",
+  "total": 6,
+  "total_exact": true
+}

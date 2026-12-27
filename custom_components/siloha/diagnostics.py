@@ -20,7 +20,9 @@ from .const import (
     CONF_CREATED_KEY_ID,
     CONF_SECONDARY_API_KEY,
     CONF_SERVER_ID,
+    OPT_DASHBOARD_PROFILES,
     OPT_PROFILE_ID,
+    OPT_PUBLIC_URL,
 )
 from .coordinator import SilohaConfigEntry, SilohaRuntime
 
@@ -32,6 +34,9 @@ TO_REDACT_ENTRY = {
     CONF_CREATED_KEY_ID,
     # The id of a person's profile.
     OPT_PROFILE_ID,
+    OPT_DASHBOARD_PROFILES,
+    # An address, like the server's own.
+    OPT_PUBLIC_URL,
 }
 TO_REDACT_HUB = {"url", "server_id"}
 #: Fields of the server documents that name the host, a place in its storage,

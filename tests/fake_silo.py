@@ -946,6 +946,35 @@ class FakeSilo:
         self.history: dict[str, dict[str, Any]] = {}
         #: ``GET /home/sections`` rows.
         self.home: list[dict[str, Any]] = []
+        #: Rows of a library's page by library id, shaped like the Home rows.
+        self.library_pages: dict[str, list[dict[str, Any]]] = {}
+        #: ``GET /catalog/series/{id}/seasons`` rows by series id.
+        self.seasons: dict[str, list[dict[str, Any]]] = {}
+        #: Episode rows by series id and season number.
+        self.episodes: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        #: ``GET /images/capabilities``. ``allowed`` is added per caller.
+        self.image_features: dict[str, Any] = {
+            "state": "available",
+            "revision": "images-1",
+            "param": "image_size",
+            "sizes": ["small", "medium", "large", "original"],
+            "slot_width_params": {
+                "poster": "poster_width",
+                "backdrop": "backdrop_width",
+                "logo": "logo_width",
+                "still": "still_width",
+                "photo": "photo_width",
+            },
+            "episode_parent_artwork": True,
+            "episode_still_provenance": True,
+        }
+        #: ``GET /catalog/search/capabilities``. ``allowed`` is added per caller.
+        self.search_features: dict[str, Any] = {
+            "state": "available",
+            "revision": "search-1",
+            "provider": "postgres",
+            "video_with_episodes_scope": True,
+        }
         #: Library jobs by id.
         self.jobs: dict[str, dict[str, Any]] = {}
         #: ``(user id, profile id, content id)`` of everything marked watched.
@@ -1426,6 +1455,36 @@ class FakeSilo:
         }
         self.home.append(section)
         return section
+
+    def add_season(
+        self,
+        series: Mapping[str, Any],
+        number: int,
+        episodes: Iterable[Mapping[str, Any]] = (),
+        **fields: Any,
+    ) -> dict[str, Any]:
+        """Add a season to a series. Its episodes are rows without type or series."""
+        rows = [
+            {
+                "content_id": f"episode-fake-{next(self._ids):04d}",
+                "season_number": number,
+                "episode_number": index,
+                "title": f"Episode {index}",
+                "files": [],
+                **episode,
+            }
+            for index, episode in enumerate(episodes, start=1)
+        ]
+        season: dict[str, Any] = {
+            "content_id": f"season-fake-{next(self._ids):04d}",
+            "season_number": number,
+            "title": f"Season {number}",
+            "episode_count": len(rows),
+            **fields,
+        }
+        self.seasons.setdefault(series["content_id"], []).append(season)
+        self.episodes[(series["content_id"], number)] = rows
+        return season
 
     def add_artwork(
         self, key: str, data: bytes = b"\xff\xd8fake-jpeg", content_type: str | None = "image/jpeg"
@@ -2430,6 +2489,8 @@ class FakeSilo:
         """Watch state of an item for the acting profile."""
         who = ((call.user or {})["id"], (call.profile or {})["id"], content_id)
         return {
+            # What an item says itself, such as the counts of a series.
+            **self.items.get(content_id, {}).get("user_state", {}),
             "in_watchlist": False,
             "is_favorite": who in self.favorites,
             "not_interested": False,
@@ -2443,6 +2504,16 @@ class FakeSilo:
         query = call.request.query
         rows = list(self.items.values())
         kind = query.get("type")
+        if kind == "video_with_episodes":
+            # Without a search it lists what "video" does.
+            kind = None if query.get("q") else "video"
+            rows = [row for row in rows if row["type"] in ("movie", "series", "episode")]
+        if query.get("source") == "favorites":
+            rows = [row for row in rows if self._state(call, row["content_id"])["is_favorite"]]
+        elif query.get("source", "query") != "query":
+            raise _invalid("query.source", "unsupported", "the fake does not have this source")
+        for wanted in self._watched_rules(query.get("groups")):
+            rows = [row for row in rows if self._state(call, row["content_id"])["played"] is wanted]
         if kind == "video":
             rows = [row for row in rows if row["type"] in ("movie", "series")]
         elif kind:
@@ -2477,6 +2548,17 @@ class FakeSilo:
         document["total_exact"] = not call.flag("skip_total")
         document["window_cursor"] = _encode_cursor(0)
         return document
+
+    @staticmethod
+    def _watched_rules(groups: str | None) -> list[bool]:
+        """What the rule groups of a query ask. The fake knows one rule."""
+        wanted: list[bool] = []
+        for group in json.loads(groups) if groups else ():
+            for rule in group["rules"]:
+                if rule["field"] != "watched" or rule["op"] != "is":
+                    raise _invalid("query.groups", "invalid_value", "unknown rule")
+                wanted.append(rule["value"])
+        return wanted
 
     def _item(self, content_id: str) -> dict[str, Any]:
         item = self.items.get(content_id)
@@ -2518,6 +2600,88 @@ class FakeSilo:
                 for section in self.home
             ]
         }
+
+    def _layout(self, sections: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        left_out = ("items", "total_count")
+        return [
+            {name: value for name, value in section.items() if name not in left_out}
+            for section in sections
+        ]
+
+    def _section(self, call: _Call, sections: Iterable[dict[str, Any]], name: str) -> Any:
+        section = next((row for row in sections if row["id"] == call.params[name]), None)
+        if section is None:
+            raise _Problem(404, "not_found", "No such section.")
+        cards = [
+            {**card, "user_state": self._state(call, card["content_id"])}
+            for card in section["items"]
+        ]
+        return {**section, "items": cards}
+
+    @_operation(
+        "GET",
+        "/home/layout",
+        scopes=("catalog:read",),
+        profile="required",
+        query=("include_items", "item_limit", *_IMAGE_QUERY),
+    )
+    def _get_home_layout(self, call: _Call) -> Any:
+        return {"sections": self._layout(self.home), "included_sections": []}
+
+    @_operation(
+        "GET",
+        "/home/sections/{id}/items",
+        scopes=("catalog:read",),
+        profile="required",
+        query=("item_limit", *_IMAGE_QUERY),
+    )
+    def _get_home_section(self, call: _Call) -> Any:
+        return self._section(call, self.home, "id")
+
+    @_operation("GET", "/library/{id}/layout", scopes=("catalog:read",), profile="required")
+    def _get_library_layout(self, call: _Call) -> Any:
+        return {"sections": self._layout(self.library_pages.get(call.params["id"], []))}
+
+    @_operation(
+        "GET",
+        "/library/{id}/sections/{section_id}/items",
+        scopes=("catalog:read",),
+        profile="required",
+        query=_IMAGE_QUERY,
+    )
+    def _get_library_section(self, call: _Call) -> Any:
+        return self._section(call, self.library_pages.get(call.params["id"], []), "section_id")
+
+    @_operation(
+        "GET",
+        "/catalog/series/{id}/seasons",
+        scopes=("catalog:read",),
+        profile="required",
+        query=("library_id", "include_artwork", *_IMAGE_QUERY),
+    )
+    def _list_seasons(self, call: _Call) -> Any:
+        return {"items": self.seasons.get(self._item(call.params["id"])["content_id"], [])}
+
+    @_operation(
+        "GET",
+        "/catalog/series/{id}/seasons/{num}/episodes",
+        scopes=("catalog:read",),
+        profile="required",
+        query=("library_id", *_IMAGE_QUERY),
+    )
+    def _list_season_episodes(self, call: _Call) -> Any:
+        rows = self.episodes.get((call.params["id"], int(call.params["num"])))
+        if rows is None:
+            raise _Problem(404, "not_found", "No such season.")
+        return {"items": rows}
+
+    @_operation("GET", "/images/capabilities", scopes=ACCOUNT_SCOPES, profile="optional")
+    def _get_image_features(self, call: _Call) -> Any:
+        return self._feature(self.image_features)
+
+    @_operation("GET", "/catalog/search/capabilities", scopes=("catalog:read",), profile="required")
+    def _get_search_features(self, call: _Call) -> Any:
+        return self._feature(self.search_features)
 
     def _mark(self, call: _Call, marks: set[tuple[str, str, str]], *, add: bool) -> None:
         item = self._item(call.params["id"])

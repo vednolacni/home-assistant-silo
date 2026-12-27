@@ -685,6 +685,53 @@ class SiloClient:
         sections = data.get("sections") if isinstance(data, dict) else None
         return [section for section in sections or [] if isinstance(section, dict)]
 
+    async def home_layout(self, profile_id: str) -> list[dict[str, Any]]:
+        """Home rows without their cards, which spares the server the work."""
+        data = await self.request("GET", "/home/layout", profile_id=profile_id)
+        return _rows(data, "sections")
+
+    async def home_section_items(
+        self, profile_id: str, section_id: str, **params: Any
+    ) -> dict[str, Any]:
+        """One Home row with every card it holds."""
+        path = f"/home/sections/{quote(section_id, safe='')}/items"
+        return _mapping(await self.request("GET", path, params=params, profile_id=profile_id))
+
+    async def library_layout(self, profile_id: str, library_id: str) -> list[dict[str, Any]]:
+        """Rows of a library's page without their cards."""
+        path = f"/library/{quote(library_id, safe='')}/layout"
+        return _rows(await self.request("GET", path, profile_id=profile_id), "sections")
+
+    async def library_section_items(
+        self, profile_id: str, library_id: str, section_id: str, **params: Any
+    ) -> dict[str, Any]:
+        """One row of a library's page with every card it holds."""
+        path = f"/library/{quote(library_id, safe='')}/sections/{quote(section_id, safe='')}/items"
+        return _mapping(await self.request("GET", path, params=params, profile_id=profile_id))
+
+    async def series_seasons(
+        self, profile_id: str, series_id: str, **params: Any
+    ) -> list[dict[str, Any]]:
+        """Seasons of a series with the profile's progress."""
+        path = f"/catalog/series/{quote(series_id, safe='')}/seasons"
+        return await self.items(path, params=params, profile_id=profile_id)
+
+    async def season_episodes(
+        self, profile_id: str, series_id: str, season_number: int, **params: Any
+    ) -> list[dict[str, Any]]:
+        """Episodes of one season with the profile's progress. Season 0 holds specials."""
+        path = f"/catalog/series/{quote(series_id, safe='')}/seasons/{int(season_number)}/episodes"
+        return await self.items(path, params=params, profile_id=profile_id)
+
+    async def image_capabilities(self, profile_id: str | None = None) -> dict[str, Any]:
+        """Which picture sizes a read may ask for, and by which parameters."""
+        return _mapping(await self.request("GET", "/images/capabilities", profile_id=profile_id))
+
+    async def search_capabilities(self, profile_id: str) -> dict[str, Any]:
+        """What the catalog search understands."""
+        path = "/catalog/search/capabilities"
+        return _mapping(await self.request("GET", path, profile_id=profile_id))
+
     async def set_watched(self, profile_id: str, content_id: str, watched: bool) -> None:
         """Mark an item, season or series watched or unwatched."""
         method = "POST" if watched else "DELETE"
@@ -700,6 +747,11 @@ class SiloClient:
 
 def _mapping(data: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
+
+
+def _rows(data: Any, member: str) -> list[dict[str, Any]]:
+    rows = data.get(member) if isinstance(data, dict) else None
+    return [row for row in rows or [] if isinstance(row, dict)]
 
 
 def _items(data: Any) -> list[dict[str, Any]]:
