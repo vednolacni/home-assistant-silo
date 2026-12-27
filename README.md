@@ -378,6 +378,10 @@ Built for [Silo](https://github.com/Silo-Server/silo-server), the self-hosted me
 
 The idea and the list of features follow [JellyHA](https://github.com/zupancicmarko/JellyHA), which does the same for Jellyfin. SiloHA contains none of its code either.
 
+## AI disclosure
+
+SiloHA was made with the help of AI. The code, the tests and this documentation were written with Claude, by Anthropic.
+
 ## License
 
 [MIT](LICENSE). Not affiliated with or endorsed by the Silo project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.
