@@ -37,7 +37,7 @@ This page describes the playback and library events. What happens to a media req
 | `username`, `user_id` | The account |
 | `profile_name`, `profile_id` | The profile |
 | `device_id`, `device_platform`, `client_name` | The device and the app |
-| `position`, `duration` | In seconds |
+| `position`, `duration` | In seconds. The position is the last one the player reported, which can be up to 20 seconds old |
 | `progress_percent` | 0 to 100 |
 | `play_method`, `stream_location` | As on the [media player](entities.md#media-players) |
 | `session_id` | Silo's ID of the session |

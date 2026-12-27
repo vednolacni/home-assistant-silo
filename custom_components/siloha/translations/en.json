@@ -135,7 +135,7 @@
       },
       "tv": {
         "title": "Play on a TV",
-        "description": "Experimental: this was not yet seen working on any real TV, whichever way it is controlled. SiloHA opens a title in the Silo app on a TV through the integration that already controls that TV in Home Assistant. This works with the integrations Android TV Remote, Android Debug Bridge, Apple TV and Roku. The list shows the devices that have played something from Silo before.",
+        "description": "Experimental: this has worked on one Android TV so far, and nobody has tried an Apple TV or a Roku yet. SiloHA opens a title in the Silo app on a TV through the integration that already controls that TV in Home Assistant: Android TV Remote, Android Debug Bridge, Apple TV or Roku. The list shows the devices that have played something from Silo before.",
         "data": {
           "device": "Playback device"
         },
@@ -145,7 +145,7 @@
       },
       "launcher": {
         "title": "Pair {device}",
-        "description": "Choose the media player that controls the same TV as {device}. A title plays as the profile that is open in the Silo app on the TV, whoever starts it here. If the app shows its profile picker, nothing starts until somebody picks a profile on the TV. Starting a title interrupts what the TV is playing. Not one of the four integrations was tried with a real TV yet.",
+        "description": "Choose the media player that controls the same TV as {device}. A title plays as the profile that is open in the Silo app on the TV, whoever starts it here. If the app shows its profile picker, nothing starts until somebody picks a profile on the TV. Starting a title interrupts what the TV is playing.",
         "data": {
           "launcher": "Media player of the same TV"
         },

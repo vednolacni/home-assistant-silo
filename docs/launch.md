@@ -5,10 +5,10 @@ Part of the [SiloHA documentation](../README.md#documentation).
 SiloHA can start a movie, an episode or a series on a TV: from an automation, from
 Home Assistant's media browser, and from the library card.
 
-> **This is an experiment. Nobody has seen it work on a real TV yet**, with none of
-> the four integrations below. It was tried only against stand-ins. The form of
-> each command was worked out by reading the source code of Home Assistant and of the
-> Silo apps.
+> **This is an experiment. It has worked on one Android TV so far**, with version 1.2.0
+> of Silo's app, through Android TV Remote and through Android Debug Bridge. Nobody has
+> tried an Apple TV or a Roku yet. The form of those two commands was worked out by
+> reading the source code of Home Assistant and of the Silo apps.
 
 Silo's server cannot start anything on a device by itself. So SiloHA takes a detour:
 it asks the integration that already controls the TV in Home Assistant to open the
@@ -16,8 +16,8 @@ title in the Silo app. Then it watches the server to see whether the title plays
 
 | Integration of the TV | What it is told | Seen working on a real device |
 |---|---|---|
-| Android TV Remote | Open the link `silo://play/<id>` | not yet |
-| Android Debug Bridge | Open the same link in the Silo app, with a command | not yet |
+| Android TV Remote | Open the link `silo://play/<id>` | yes, on one TV |
+| Android Debug Bridge | Open the same link in the Silo app, with a command | yes, on one TV |
 | Apple TV | Open the link `silo://play/<id>` | not yet |
 | Roku | Start the Silo app with the ID of the title | not yet |
 
@@ -59,6 +59,8 @@ after you rename the entity of its media player.
 - **The profile picker stops it.** If the app asks who is watching, nothing plays
   until somebody chooses.
 - **It interrupts the TV.** Whatever plays there ends, without a question.
+- **A title that plays there already is left alone**, and a paused one goes on. Silo's
+  app for Android TV froze when it was sent the title that it was playing.
 - **It does not turn the TV on.** Do that first, for example with the TV's own
   integration.
 
@@ -86,8 +88,9 @@ data:
   Name a movie or an episode yourself then.
 - The options `enqueue` and `announce` have no effect.
 
-The action ends when Silo sees the title play on the TV, and fails after 20 seconds
-without that. SiloHA does not try again by itself. In an automation that should go on
+The action ends when Silo sees the title play on the TV. With Silo's app open, that
+took a second or two on the TV it was tried on. The action fails after 20 seconds
+without it, and SiloHA does not try again by itself. In an automation that should go on
 regardless, set `continue_on_error: true`.
 
 Turn on the TV, wait until its media player is there, and start the next episode:
@@ -164,7 +167,9 @@ counts only for the account whose key reads the library.
 
 - An Apple TV that is not connected ignores the command without an error. You then see
   the message that nothing started.
-- If the title plays on the TV already, that counts as started, after 20 seconds.
+- What plays on the TV is what Silo says. If the TV was switched off in the middle of
+  a title, Silo notices it after about a minute. Until then the same title counts as
+  playing, and is not opened again.
 - Some apps report a different ID for what they play. Then the message may say that
   nothing started although it did. Please report this as well.
 - SiloHA knows the last network address of a TV only since its last start. If it

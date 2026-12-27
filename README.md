@@ -49,7 +49,7 @@ A [Home Assistant](https://www.home-assistant.io/) integration for your own [Sil
 | Write to the screen | Start it on the TV |
 | :---: | :---: |
 | ![The now playing card with a field for a message, and the note that it was shown on the screen](docs/images/feature-message.webp) | ![The details of a movie with a choice of three TVs to play it on](docs/images/feature-play-on-tv.webp) |
-| A text on the screen that is playing: one screen, one person or everybody | An experiment: the TV's own integration opens the title in Silo's app |
+| A text on the screen that is playing: one screen, one person or everybody | The TV's own integration opens the title in Silo's app. Seen working on an Android TV |
 
 Make it yours:
 
@@ -94,7 +94,7 @@ All of it in more words:
 - **Media requests.** See what people asked for, and approve or decline it, for example from a notification on your phone. See [Media requests](docs/requests.md).
 - **Release calendar and watch time.** A calendar of the coming episodes and movies for each profile, and how long was watched today, on the whole server and per profile. See [Release calendar](docs/calendar.md) and [Watch time, plays and end credits](docs/viewing.md).
 - **Looking after the server.** CPU, memory, disk and network use, errors and warnings, a pending restart, backups with a button that starts one, open problem reports, and buttons that scan your libraries. See [Looking after the server](docs/server.md).
-- **Start a title on a TV (experimental).** Pair a TV with its Android TV Remote, Android Debug Bridge, Apple TV or Roku integration, then start movies, episodes and series from automations, the media browser or the library card. Nobody has seen this work on a real TV yet. See [Start a title on a TV](docs/launch.md).
+- **Start a title on a TV (experimental).** Pair a TV with its Android TV Remote, Android Debug Bridge, Apple TV or Roku integration, then start movies, episodes and series from automations, the media browser or the library card. It has worked on one Android TV so far. Nobody has tried an Apple TV or a Roku yet. See [Start a title on a TV](docs/launch.md).
 
 What you get depends on your API key: **API keys** under [Guides](https://github.com/vednolacni/SiloHA#guides) says which key gives what.
 
@@ -261,7 +261,7 @@ actions:
 <details>
 <summary><b>Start a title on a TV</b>: an experiment with Android TV, Apple TV and Roku</summary>
 
-Silo's server cannot start anything on a device by itself. So SiloHA asks the integration that already controls the TV in Home Assistant to open the title in the Silo app: Android TV Remote, Android Debug Bridge, Apple TV or Roku. **Nobody has seen this work on a real TV yet.**
+Silo's server cannot start anything on a device by itself. So SiloHA asks the integration that already controls the TV in Home Assistant to open the title in the Silo app: Android TV Remote, Android Debug Bridge, Apple TV or Roku. **It has worked on one Android TV so far**, through Android TV Remote and through Android Debug Bridge. Nobody has tried an Apple TV or a Roku yet.
 
 1. Open **Settings > Devices & services > SiloHA > Configure** and choose **Play on a TV (experimental)**.
 2. Under **Playback device**, choose the device as Silo knows it, and under **Media player of the same TV** the player that the other integration made for that TV.
@@ -306,7 +306,7 @@ SiloHA talks to your Silo server, at the address you entered and with the key or
 ## Good to know
 
 - **No seek, no volume, no next title.** For a running session Silo's API offers pause, resume, stop, message and end. SiloHA cannot start playback through the server either.
-- **Starting a title on a TV is an experiment.** Nobody has seen it work on a real TV yet.
+- **Starting a title on a TV is an experiment.** It has worked on one Android TV so far. Nobody has tried an Apple TV or a Roku yet.
 - **Without live updates** SiloHA still works, but it asks at intervals: a change in playback arrives up to 10 seconds late by default.
 - **Links to Silo** in the library card use the server address you entered. If people open Silo at another address, enter it in the options as **Address for Open in Silo**.
 
@@ -318,17 +318,18 @@ Every part has automated tests. They run against a simulated Silo server, in two
 Seen working there:
 
 - The setup, the options, the diagnostics, and a restart of Home Assistant while something was playing.
-- Live updates, the media players, the sensors and the release calendar.
-- The events for the start and the stop of a playback, with Silo's app for Android TV, played directly and converted.
-- The three cards and their forms in a Chromium browser, on a wide screen and at the width of a phone, with the search, the details and the seasons of the library card.
+- Live updates, the media players for direct and converted streams, the sensors and the release calendar.
+- Pause, resume, stop and end, and a message on the screen, with Silo's app for Android TV.
+- The events for a start, a pause, a resume, a stop and the end credits.
+- The start of an episode and of a series on an Android TV, through Android TV Remote and through Android Debug Bridge, and the media browser of a paired TV.
+- The three cards and their forms in a Chromium browser, on a wide screen and at the width of a phone, with their buttons, the message box, the search, the details and the seasons.
 - Searching, reading the details of a title, marking it as watched and making it a favorite.
+- The buttons that scan a library and start a backup.
 
 Not seen working on anything real yet:
 
-- Pause, resume, stop and end, and a message on a screen.
-- The event for the end credits.
-- The start of a title on a TV, and the media browser of a paired TV.
-- Library scans, metadata refreshes, the start of a backup, and decisions about media requests.
+- The start of a title on an Apple TV or a Roku.
+- Metadata refreshes, and decisions about media requests.
 - Other apps than Silo's for Android TV. The cards in Firefox and in the apps of Home Assistant.
 
 If you try it, please [open an issue](https://github.com/vednolacni/SiloHA/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.

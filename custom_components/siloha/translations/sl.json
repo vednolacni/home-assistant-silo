@@ -135,7 +135,7 @@
       },
       "tv": {
         "title": "Predvajanje na televizorju",
-        "description": "Preizkusno: delovanje še ni bilo potrjeno na nobenem pravem televizorju, ne glede na način upravljanja. SiloHA odpre vsebino v aplikaciji Silo na televizorju prek integracije, ki ta televizor v Home Assistantu že upravlja. Deluje z integracijami Android TV Remote, Android Debug Bridge, Apple TV in Roku. Na seznamu so naprave, ki so že kdaj kaj predvajale iz aplikacije Silo.",
+        "description": "Preizkusno: doslej je delovalo na enem televizorju z Android TV, z napravama Apple TV in Roku pa tega še nihče ni preizkusil. SiloHA odpre vsebino v aplikaciji Silo na televizorju prek integracije, ki ta televizor v Home Assistantu že upravlja: Android TV Remote, Android Debug Bridge, Apple TV ali Roku. Na seznamu so naprave, ki so že kdaj kaj predvajale iz aplikacije Silo.",
         "data": {
           "device": "Naprava za predvajanje"
         },
@@ -145,7 +145,7 @@
       },
       "launcher": {
         "title": "Povezovanje naprave {device}",
-        "description": "Izberite predvajalnik, ki upravlja isti televizor kot {device}. Vsebina se predvaja v profilu, ki je odprt v aplikaciji Silo na televizorju, ne glede na to, kdo jo zažene tukaj. Če aplikacija prikazuje izbiro profila, se nič ne začne, dokler nekdo na televizorju ne izbere profila. Zagon vsebine prekine to, kar televizor predvaja. Nobena od štirih integracij še ni bila preizkušena s pravim televizorjem.",
+        "description": "Izberite predvajalnik, ki upravlja isti televizor kot {device}. Vsebina se predvaja v profilu, ki je odprt v aplikaciji Silo na televizorju, ne glede na to, kdo jo zažene tukaj. Če aplikacija prikazuje izbiro profila, se nič ne začne, dokler nekdo na televizorju ne izbere profila. Zagon vsebine prekine to, kar televizor predvaja.",
         "data": {
           "launcher": "Predvajalnik istega televizorja"
         },

@@ -18,10 +18,11 @@ talks to the Silo server itself, and no picture is loaded from it directly.
 
 > **Tried in one real Home Assistant so far**, version 2026.12.3 with a real Silo
 > server, in a Chromium browser, on a wide screen and at the width of a phone.
-> The library card was also operated in WebKit, the engine of Safari, but only on
-> a test page. Firefox, the apps of Home Assistant and a screen reader have not
-> been tried, and nobody has paused a real player or sent it a message from a
-> card yet. If a card shows "Custom element doesn't exist" or looks wrong, please
+> The buttons for pause and resume, the message box and the volume were used with a
+> real TV there. The library card was also operated in WebKit, the engine of
+> Safari, but only on a test page. Firefox, the apps of Home Assistant and a
+> screen reader have not been tried. If a card shows "Custom element doesn't
+> exist" or looks wrong, please
 > [report it](https://github.com/vednolacni/SiloHA/issues) with your Home
 > Assistant version and browser.
 

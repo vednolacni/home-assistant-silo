@@ -6,10 +6,9 @@ Besides playback and the library, SiloHA shows two things an administrator of a
 Silo server wants to know: whether the backups work, and whether viewers have
 reported problems.
 
-> **Nobody has started a real backup with it yet.** The sensors were seen in Home
-> Assistant with the values of one real server, and a key with scopes was refused
-> the backups there, as expected. The button has only run against a stand-in for
-> the server. If something behaves differently, please
+> **Tried with one real server so far.** The sensors showed its values, a backup that
+> was started with the button was finished seconds later, and a key with scopes was
+> refused the backups, as expected. If something behaves differently, please
 > [report it](https://github.com/vednolacni/SiloHA/issues).
 
 ## What you need

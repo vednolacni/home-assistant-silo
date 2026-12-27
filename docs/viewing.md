@@ -5,10 +5,9 @@ Part of the [SiloHA documentation](../README.md#documentation).
 This page describes two things: sensors that say how much was watched today, and
 an event that tells your automations when the end credits begin.
 
-> **The end credits have not been seen with a real Silo server yet.** Their event
-> was tried only against a stand-in for the server: the one real server SiloHA
-> has run with knew of no title where the credits begin. The watch time and the
-> plays were seen there, and counted while something was watched.
+> **Seen with one real Silo server so far.** The event for the end credits came
+> there for two episodes of a series, about a second after the moment that Silo
+> names. The watch time and the plays counted while something was watched.
 
 ## Watch time and plays today
 
@@ -91,8 +90,8 @@ that point, SiloHA fires `siloha_event` with the type `credits_started`, and the
 entity `event.siloha_playback` shows the same.
 
 **Many titles have no such mark, and films have it least often.** On the one real
-server that was looked at, none of the 28 newest titles had one. For a title
-without it nothing happens.
+server that was looked at, none of the 28 newest titles had one, while episodes of
+an older series did. For a title without it nothing happens.
 
 It needs two things:
 

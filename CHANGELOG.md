@@ -96,7 +96,8 @@ with version 2 of the native API. Entity names and actions can still change befo
 - Pair a playback device with the media player that Android TV Remote, Android Debug Bridge,
   Apple TV or Roku made for the same TV. Then start a movie, an episode or a series with
   `media_player.play_media`, from Home Assistant's media browser, or with "Play on ..." in the
-  library card. Nobody has seen this work on a real TV yet.
+  library card. It has worked on one Android TV so far. A title that plays there already is left
+  alone, and a paused one goes on.
 
 **Documentation**
 
@@ -125,5 +126,12 @@ Found when SiloHA first ran in a real Home Assistant.
   their upper part when they do not fit.
 - The card picker suggests the library card for the player of a profile.
 - The library card no longer flashes a thick frame when a dashboard opens.
+
+Found when SiloHA first controlled a real TV.
+
+- A title that the TV plays already is not sent to it again. Silo's app for Android TV froze when
+  it was. Tapping twice sends a title once.
+- The position of what plays stays where it was when it is paused or resumed from Home Assistant.
+  It used to jump back by up to 20 seconds, to the last report of the player.
 
 [Unreleased]: https://github.com/vednolacni/SiloHA/commits/main
