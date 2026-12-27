@@ -179,75 +179,6 @@ class LibraryField {
   }
 }
 
-const DIRECTION = "siloha_direction";
-/** What the choice of a direction means for the option `descending`. */
-const DIRECTIONS = { default: undefined, ascending: false, descending: true };
-
-/**
- * The choice between a default, ascending and descending.
- *
- * The option is true, false or not set at all. A switch would show the last two
- * alike, and Home Assistant's own choice knows no value but text. So this field
- * puts that choice on the form and translates. Home Assistant's form makes an
- * element `ha-form-<type>` for a field that has a type and no selector.
- */
-class DirectionField extends HTMLElement {
-  constructor() {
-    super();
-    this._inner = document.createElement("ha-selector");
-    this.addEventListener("value-changed", (event) => {
-      if (event.target === this) return;
-      event.stopPropagation();
-      const value = DIRECTIONS[event.detail.value];
-      this.dispatchEvent(
-        new CustomEvent("value-changed", { detail: { value }, bubbles: true, composed: true }),
-      );
-    });
-  }
-
-  connectedCallback() {
-    if (!this._inner.isConnected) this.append(this._inner);
-  }
-
-  set schema(field) {
-    this._schema = field;
-    this._inner.selector = field.choice;
-  }
-
-  /** Read by the form, to know which option an event is about. */
-  get schema() {
-    return this._schema;
-  }
-
-  set data(value) {
-    const known = Object.keys(DIRECTIONS).find((name) => DIRECTIONS[name] === value);
-    Object.assign(this._inner, { value: known ?? "default", required: false });
-  }
-
-  set hass(hass) {
-    this._inner.hass = hass;
-  }
-
-  set label(label) {
-    this._inner.label = label;
-  }
-
-  set helper(helper) {
-    this._inner.helper = helper;
-  }
-
-  set disabled(disabled) {
-    this._inner.disabled = disabled;
-  }
-}
-
-function directionField(t) {
-  const name = `ha-form-${DIRECTION}`;
-  if (!customElements.get(name)) customElements.define(name, DirectionField);
-  const { selector } = choice(t, "descending", Object.keys(DIRECTIONS));
-  return { name: "descending", type: DIRECTION, choice: selector };
-}
-
 export function libraryForm() {
   const t = texts();
   const show = (name) => flag(name, LIBRARY_DEFAULTS);
@@ -269,10 +200,10 @@ export function libraryForm() {
         grid(choice(t, "media_type", ["all", ...MEDIA_TYPES]), amount("limit", 1, 100)),
         group(
           t,
-          "order",
+          "arrange",
           "mdi:sort",
           grid(pick("filter"), pick("sort")),
-          directionField(t),
+          pick("order"),
         ),
         group(
           t,

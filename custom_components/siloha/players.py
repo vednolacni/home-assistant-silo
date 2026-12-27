@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
@@ -54,6 +55,40 @@ def device_unique_id(entry: SilohaConfigEntry, device_id: str, platform: str) ->
 
 def _fallback_device_name(device_id: str) -> str:
     return f"Device {device_id[:8]}"
+
+
+@dataclass(frozen=True, slots=True)
+class KnownDevice:
+    """A playback device that has a media player."""
+
+    device_id: str
+    name: str
+    #: What Silo's app runs on, as the app says.
+    platform: str | None
+
+
+@callback
+def async_known_devices(hass: HomeAssistant, entry: SilohaConfigEntry) -> list[KnownDevice]:
+    """Playback devices with a media player, by name. The entry may be unloaded."""
+    prefix = _device_prefix(entry)
+    registry = dr.async_get(hass)
+    known = []
+    for entity in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id):
+        if entity.domain != Platform.MEDIA_PLAYER or not entity.unique_id.startswith(prefix):
+            continue
+        device_id = entity.unique_id[len(prefix) :]
+        device = registry.async_get(entity.device_id) if entity.device_id else None
+        name = ""
+        if device is not None:
+            name = device.name_by_user or (device.name or "").removesuffix(DEVICE_SUFFIX)
+        known.append(
+            KnownDevice(
+                device_id,
+                name or _fallback_device_name(device_id),
+                device.model if device else None,
+            )
+        )
+    return sorted(known, key=lambda device: device.name.casefold())
 
 
 class PlayerRoster:

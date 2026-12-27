@@ -15,6 +15,7 @@ const ICONS = {
   "mdi:television-classic": ["M3 8h18v11H3zM8 3l4 5 4-5M16 11v5", true],
   "mdi:television-classic-off": ["M3 8h18v11H3zM8 3l4 5 4-5M3 3l18 18", true],
   "mdi:television": ["M3 5h18v12H3zM8 20h8", true],
+  "mdi:television-play": ["M3 5h18v12H3zM8 20h8M10.500 8.500v5l4-2.500z", true],
   "mdi:sofa-outline": ["M6 11V6h12v5M3 11h3v4h12v-4h3v7H3zM5 18v2M19 18v2", true],
   "mdi:check-circle-outline": ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12l3 3 5-6", true],
   "mdi:information-outline": ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7v1.5", true],
@@ -98,27 +99,6 @@ class DemoForm extends HTMLElement {
   }
 
   _field(field) {
-    if (field.type && !["grid", "expandable"].includes(field.type)) {
-      // Such a field is an element of its own, made and heard as Home Assistant does it.
-      const own = document.createElement(`ha-form-${field.type}`);
-      Object.assign(own, {
-        schema: field,
-        data: this.data[field.name],
-        label: this.computeLabel(field),
-        helper: this.computeHelper(field),
-        disabled: false,
-        hass: this.hass,
-      });
-      // Heard from outside, as there: what the element keeps to itself must not arrive.
-      const box = document.createElement("div");
-      box.addEventListener("value-changed", (event) => {
-        event.stopPropagation();
-        this._change(event.target.schema.name, event.detail.value);
-        this.draw();
-      });
-      box.append(own);
-      return box;
-    }
     if (field.type === "grid") {
       const box = document.createElement("div");
       box.style.cssText =
@@ -210,43 +190,10 @@ class DemoForm extends HTMLElement {
   }
 }
 
-/** Home Assistant's choice from a list. Like that one, it knows no value but text. */
-class DemoSelector extends HTMLElement {
-  connectedCallback() {
-    this.draw();
-  }
-
-  set value(value) {
-    this._value = value;
-    this.draw();
-  }
-
-  draw() {
-    if (!this.isConnected) return;
-    const label = document.createElement("label");
-    label.style.cssText = "display: grid; gap: 4px;";
-    const input = document.createElement("select");
-    for (const { value, label: name } of this.selector.select.options) {
-      input.append(new Option(name, value, false, typeof value === "string" && value === this._value));
-    }
-    input.addEventListener("change", () => {
-      this.dispatchEvent(
-        new CustomEvent("value-changed", { detail: { value: input.value }, bubbles: true, composed: true }),
-      );
-    });
-    const help = document.createElement("small");
-    help.textContent = this.helper ?? "";
-    help.style.cssText = "color: var(--secondary-text-color);";
-    label.append(this.label ?? "", input, help);
-    this.replaceChildren(label);
-  }
-}
-
 /** The cards wait for this name and read the language of the editor from it. */
 class DemoApp extends HTMLElement {}
 
 customElements.define("ha-icon", DemoIcon);
 customElements.define("ha-card", DemoCard);
 customElements.define("ha-form", DemoForm);
-customElements.define("ha-selector", DemoSelector);
 customElements.define("home-assistant", DemoApp);

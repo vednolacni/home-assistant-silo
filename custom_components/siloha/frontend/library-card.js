@@ -45,6 +45,7 @@ export class LibraryCard extends SilohaCard {
       layout: "carousel",
       filter: "all",
       sort: "added",
+      order: "default",
       tap_action: "details",
       empty: "message",
     };
@@ -97,6 +98,7 @@ export class LibraryCard extends SilohaCard {
       const after = hass.states[entity];
       if (Boolean(before) !== Boolean(after) || isAvailable(before) !== isAvailable(after)) return true;
     }
+    if (this._details.isAffected(hass)) return true;
     if (!this._config.show_now_playing) return false;
     return (
       previous.entities !== hass.entities ||
@@ -506,6 +508,36 @@ export class LibraryCard extends SilohaCard {
     const message = this._t("library_script_started", { name: this._scriptName });
     fire(this, "hass-notification", { message });
     this._say(message);
+  }
+
+  /**
+   * Start a title on a TV. Returns null, or the reason why it did not start.
+   *
+   * SiloHA answers once Silo sees the title play there, or gives up waiting.
+   * Home Assistant's own message would appear behind the dialog, so the reason
+   * is read here, in the same way.
+   */
+  async _playOn(entityId, item) {
+    const hass = this._hass;
+    try {
+      await hass.callService(
+        "media_player",
+        "play_media",
+        { media_content_id: item.content_id, media_content_type: item.media_type },
+        { entity_id: entityId },
+        false,
+      );
+      return null;
+    } catch (error) {
+      const { translation_domain: domain, translation_key: key, translation_placeholders: values } = error ?? {};
+      if (!domain || !key) return "";
+      try {
+        const localize = await hass.loadBackendTranslation("exceptions", domain);
+        return localize(`component.${domain}.exceptions.${key}.message`, values) || "";
+      } catch {
+        return "";
+      }
+    }
   }
 
   get _scriptName() {

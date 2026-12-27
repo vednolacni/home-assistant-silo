@@ -581,6 +581,15 @@ img.waiting {
   gap: var(--ha-space-2, 8px);
   margin-block: var(--ha-space-3, 12px);
 }
+/* Set apart, or the names of the TVs would look like further actions. */
+.targets {
+  padding-inline-start: var(--ha-space-3, 12px);
+  border-inline-start: 2px solid var(--accent);
+}
+.targets-title {
+  width: 100%;
+  color: var(--text-2);
+}
 .action {
   display: inline-flex;
   align-items: center;

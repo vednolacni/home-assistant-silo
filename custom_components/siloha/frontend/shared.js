@@ -12,6 +12,7 @@ export const FEATURE = {
   PAUSE: 1,
   VOLUME_SET: 4,
   VOLUME_MUTE: 8,
+  PLAY_MEDIA: 512,
   VOLUME_STEP: 1024,
   STOP: 4096,
   PLAY: 16384,

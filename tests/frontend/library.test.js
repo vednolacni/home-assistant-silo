@@ -26,6 +26,7 @@ import {
   readPage,
   scriptVariables,
   silohaPlayers,
+  playTargets,
   suggestProfile,
   tapAction,
   watchedFraction,
@@ -49,8 +50,8 @@ test("defaults and limits of the options", () => {
   assert.equal(plainConfig.limit, 12);
   assert.equal(plainConfig.library, undefined);
   assert.equal(plainConfig.columns, undefined);
-  assert.equal(plainConfig.descending, undefined);
-  assert.equal(config({ descending: null }).descending, undefined);
+  assert.equal(plainConfig.order, "default");
+  assert.equal(config({ order: null }).order, "default");
   assert.equal(config({ limit: 1000 }).limit, 100);
   assert.equal(config({ limit: 0 }).limit, 12);
   assert.equal(config({ limit: "8" }).limit, 8);
@@ -72,7 +73,7 @@ test("options that make no sense are refused", () => {
   assert.throws(() => config({ media_type: "song" }), /media_type/);
   assert.throws(() => config({ script: "light.a" }), /script/);
   assert.throws(() => config({ tap_action: "play" }), /tap_action/);
-  assert.throws(() => config({ descending: "ascending" }), /descending/);
+  assert.throws(() => config({ order: true }), /order/);
   assert.throws(() => libraryConfig(undefined));
 });
 
@@ -93,7 +94,7 @@ test("what is asked for which options", () => {
   });
   assert.deepEqual(
     itemsRequest(
-      config({ source: "library", library: 2, media_type: "movie", filter: "unwatched", sort: "title", descending: false }),
+      config({ source: "library", library: 2, media_type: "movie", filter: "unwatched", sort: "title", order: "ascending" }),
     ),
     {
       entity_id: ENTITY,
@@ -110,9 +111,10 @@ test("what is asked for which options", () => {
 test("a direction is sent only when somebody chose one", () => {
   const direction = (fields) => itemsRequest(config({ source: "library", sort: "title", ...fields }));
   assert.equal("descending" in direction(), false);
-  assert.equal(direction({ descending: true }).descending, true);
-  assert.equal(direction({ descending: false }).descending, false);
-  assert.equal("descending" in direction({ source: "favorites", descending: true }), false);
+  assert.equal("descending" in direction({ order: "default" }), false);
+  assert.equal(direction({ order: "descending" }).descending, true);
+  assert.equal(direction({ order: "ascending" }).descending, false);
+  assert.equal("descending" in direction({ source: "favorites", order: "descending" }), false);
 });
 
 test("a search replaces the source and keeps the library", () => {
@@ -365,6 +367,33 @@ test("a new card starts with the player of a profile", () => {
   assert.equal(suggestProfile({ states: {}, entities: {} }), "");
 });
 
+test("a title plays on paired devices only", () => {
+  const hass = house();
+  const movie = item({ media_type: "movie" });
+  assert.deepEqual(playTargets(hass, movie, "en"), []);
+
+  const pair = (id, name, extra) => {
+    Object.assign(hass.states[id], extra);
+    Object.assign(hass.states[id].attributes, { friendly_name: name, supported_features: 512 | 131072 });
+  };
+  pair("media_player.siloha_tv", "Living room TV (Silo)");
+  pair("media_player.siloha_den", "Den TV");
+  // One that is away, one that somebody hid, and a TV of another integration.
+  pair("media_player.siloha_new", "Attic TV", { state: "unavailable" });
+  pair("media_player.siloha_eva", "Hidden TV");
+  hass.entities["media_player.siloha_eva"].hidden = true;
+  hass.states["media_player.other"] = { state: "idle", attributes: { supported_features: 512 } };
+
+  const names = (media_type) => playTargets(hass, item({ media_type }), "en").map(({ name }) => name);
+  assert.deepEqual(playTargets(hass, movie, "en"), [
+    { entityId: "media_player.siloha_den", name: "Den TV" },
+    { entityId: "media_player.siloha_tv", name: "Living room TV" },
+  ]);
+  assert.equal(names("episode").length, 2);
+  assert.equal(names("series").length, 2);
+  assert.deepEqual(names("book"), []);
+});
+
 test("a script hears of the title, but gets no pictures", () => {
   const variables = scriptVariables(
     item({ ...EPISODE, images: { poster: "/api/a" }, open_url: "https://silo.example/item/1", watched: false }),
@@ -399,9 +428,6 @@ test("every choice and every empty shelf has a text", () => {
   assert.deepEqual(empty, ["message", "hide"]);
   for (const [name, values] of Object.entries({ ...choices, media_type: ["all", ...MEDIA_TYPES] })) {
     for (const value of values) assert.ok(`edit_${name}_${value}` in TABLES.en, `${name}: ${value}`);
-  }
-  for (const value of ["default", "ascending", "descending"]) {
-    assert.ok(`edit_descending_${value}` in TABLES.en, value);
   }
   for (const source of [...choices.source, "search"]) {
     assert.ok(`library_empty_${source}` in TABLES.en, source);

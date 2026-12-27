@@ -15,11 +15,23 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_API_KEY, CONF_NAME, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.const import (
+    CONF_ADDRESS,
+    CONF_API_KEY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_URL,
+    CONF_VERIFY_SSL,
+    Platform,
+)
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntityFilterSelectorConfig,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -66,14 +78,38 @@ from .const import (
     USER_AGENT,
 )
 from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub, usable_profiles
+from .launch import (
+    INTEGRATIONS,
+    ROKU,
+    Launcher,
+    is_app_id,
+    is_tv,
+    read_launchers,
+    store_launcher,
+    suggest_host,
+)
+from .players import KnownDevice, async_known_devices
+from .shelf import released_profiles
 
 _LOGGER = logging.getLogger(__name__)
 
 #: Form field that drops the stored second key. It is not stored itself.
 CONF_REMOVE_SECONDARY_API_KEY: Final = "remove_secondary_api_key"
+#: Fields of the forms that pair a TV. They end up in ``OPT_LAUNCHERS``.
+CONF_DEVICE: Final = "device"
+CONF_LAUNCHER: Final = "launcher"
+CONF_APP_ID: Final = "app_id"
 
 _KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 _URL_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
+_LAUNCHER_SELECTOR = EntitySelector(
+    EntitySelectorConfig(
+        filter=[
+            EntityFilterSelectorConfig(integration=integration, domain=Platform.MEDIA_PLAYER)
+            for integration in INTEGRATIONS
+        ]
+    )
+)
 
 #: What a second key could still add.
 _WANTED = (
@@ -206,12 +242,22 @@ def _has_pin(profile: Mapping[str, Any]) -> bool:
     return profile.get("has_pin") is True
 
 
-def _released_profiles(hub: SiloHub, stored: list[str] | None) -> list[str]:
-    """Profiles the dashboard may show: the stored choice, or those without a PIN."""
+def _tv_options(
+    devices: Sequence[KnownDevice], launchers: Mapping[str, Launcher]
+) -> list[SelectOptionDict]:
+    """The playback devices, TVs first, with what each is paired with already."""
+    found = {device.device_id: device for device in devices}
+    # A device that was removed keeps its pairing until somebody clears it.
+    gone = [KnownDevice(key, key, None) for key in launchers if key not in found]
+    ordered = sorted(devices, key=lambda device: not is_tv(device.platform))
     return [
-        str(profile["id"])
-        for profile in usable_profiles(hub.profiles)
-        if (not _has_pin(profile) if stored is None else str(profile["id"]) in stored)
+        SelectOptionDict(
+            value=device.device_id,
+            label=f"{device.name} → {launchers[device.device_id].entity_id}"
+            if device.device_id in launchers
+            else device.name,
+        )
+        for device in [*ordered, *gone]
     ]
 
 
@@ -587,8 +633,18 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
 class SilohaOptionsFlow(OptionsFlowWithReload):
     """Options of one Silo server. Changing them reloads the entry."""
 
+    #: The playback device being paired, and what it is paired with.
+    _device: KnownDevice
+    _launcher_id: str
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the options."""
+        """Let the user choose what to set up."""
+        return self.async_show_menu(step_id="init", menu_options=["general", "tv"])
+
+    async def async_step_general(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the options of the server."""
         entry = self.config_entry
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -606,7 +662,7 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
 
         schema = vol.Schema(self._fields())
         return self.async_show_form(
-            step_id="init",
+            step_id="general",
             data_schema=self.add_suggested_values_to_schema(
                 schema, user_input or {OPT_PUBLIC_URL: entry.options.get(OPT_PUBLIC_URL, "")}
             ),
@@ -648,10 +704,13 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
                     SelectSelectorConfig(options=profiles, mode=SelectSelectorMode.DROPDOWN)
                 )
             if hub.has(Capability.CATALOG):
+                released = released_profiles(current, hub.profiles)
                 fields[
                     vol.Optional(
                         OPT_DASHBOARD_PROFILES,
-                        default=_released_profiles(hub, current.get(OPT_DASHBOARD_PROFILES)),
+                        default=[
+                            option["value"] for option in profiles if option["value"] in released
+                        ],
                     )
                 ] = SelectSelector(
                     SelectSelectorConfig(
@@ -662,3 +721,119 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
                 )
         fields[vol.Optional(OPT_PUBLIC_URL)] = _URL_SELECTOR
         return fields
+
+    # ------------------------------------------------------------ play on a TV
+
+    async def async_step_tv(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask on which playback device titles should be started."""
+        entry = self.config_entry
+        devices = async_known_devices(self.hass, entry)
+        options = _tv_options(devices, read_launchers(entry.options))
+        if not options:
+            return self.async_abort(reason="no_devices")
+        if user_input is not None:
+            chosen = user_input[CONF_DEVICE]
+            self._device = next(
+                (device for device in devices if device.device_id == chosen),
+                KnownDevice(chosen, chosen, None),
+            )
+            return await self.async_step_launcher()
+        return self.async_show_form(
+            step_id="tv",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DEVICE): SelectSelector(
+                        SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN)
+                    )
+                }
+            ),
+            last_step=False,
+        )
+
+    async def async_step_launcher(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask what controls that TV in Home Assistant."""
+        errors: dict[str, str] = {}
+        stored = read_launchers(self.config_entry.options).get(self._device.device_id)
+        if user_input is not None:
+            chosen = user_input.get(CONF_LAUNCHER)
+            if not chosen:
+                # The frontend leaves an emptied field out, which ends the pairing.
+                return self._async_store_launcher(None)
+            # The selector filters only what it offers, not what is sent.
+            entity = er.async_get(self.hass).async_get(chosen)
+            if (
+                entity is None
+                or entity.domain != Platform.MEDIA_PLAYER
+                or entity.platform not in INTEGRATIONS
+            ):
+                errors[CONF_LAUNCHER] = "invalid_launcher"
+            else:
+                self._launcher_id = entity.entity_id
+                if entity.platform == ROKU:
+                    return await self.async_step_roku_app()
+                return self._async_store_launcher(Launcher(entity.entity_id))
+        suggested = stored.entity_id if stored else self._suggest_launcher()
+        return self.async_show_form(
+            step_id="launcher",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(CONF_LAUNCHER): _LAUNCHER_SELECTOR}),
+                user_input or {CONF_LAUNCHER: suggested},
+            ),
+            errors=errors,
+            description_placeholders={"device": self._device.name},
+        )
+
+    async def async_step_roku_app(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the id of Silo's app, which differs between installations."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            app_id = _clean(user_input[CONF_APP_ID])
+            if is_app_id(app_id):
+                return self._async_store_launcher(Launcher(self._launcher_id, app_id))
+            errors[CONF_APP_ID] = "invalid_app_id"
+        stored = read_launchers(self.config_entry.options).get(self._device.device_id)
+        known = stored.app_id if stored and stored.entity_id == self._launcher_id else None
+        return self.async_show_form(
+            step_id="roku_app",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required(CONF_APP_ID): TextSelector()}),
+                user_input or {CONF_APP_ID: known or ""},
+            ),
+            errors=errors,
+            description_placeholders={"device": self._device.name},
+        )
+
+    @callback
+    def _async_store_launcher(self, launcher: Launcher | None) -> ConfigFlowResult:
+        return self.async_create_entry(
+            data=store_launcher(self.config_entry.options, self._device.device_id, launcher)
+        )
+
+    @callback
+    def _suggest_launcher(self) -> str | None:
+        """The entity of the one TV at the address where the device played last.
+
+        Only an offer: the address may be that of a proxy, or somebody else's
+        by now.
+        """
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return None
+        address = self.config_entry.runtime_data.device_addresses.get(self._device.device_id)
+        hosts = [
+            (entry.entry_id, entry.data.get(CONF_HOST) or entry.data.get(CONF_ADDRESS))
+            for integration in INTEGRATIONS
+            for entry in self.hass.config_entries.async_entries(integration)
+        ]
+        entry_id = suggest_host(address, hosts)
+        if entry_id is None:
+            return None
+        players = [
+            entity.entity_id
+            for entity in er.async_entries_for_config_entry(er.async_get(self.hass), entry_id)
+            if entity.domain == Platform.MEDIA_PLAYER and entity.disabled_by is None
+        ]
+        return players[0] if len(players) == 1 else None

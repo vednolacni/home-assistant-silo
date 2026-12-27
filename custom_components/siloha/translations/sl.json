@@ -105,6 +105,14 @@
     "step": {
       "init": {
         "title": "Možnosti SiloHA",
+        "description": "Kaj želite nastaviti?",
+        "menu_options": {
+          "general": "Splošno",
+          "tv": "Predvajanje na televizorju (preizkusno)"
+        }
+      },
+      "general": {
+        "title": "Splošno",
         "description": "Ko shranite, se integracija znova naloži.",
         "data": {
           "scan_interval": "Interval posodabljanja",
@@ -122,10 +130,45 @@
           "dashboard_profiles": "Profili, katerih knjižnico smejo prikazati kartice na nadzorni plošči. Vsak, ki lahko odpre nadzorno ploščo v tem Home Assistantu, vidi knjižnico, napredek in priljubljene profila, ki ga tu izberete, in lahko spreminja njegove oznake ogledanega in priljubljene, če ključ API to dovoljuje. PIN, nastavljen v aplikaciji Silo, profila tu ne varuje.",
           "public_url": "Neobvezno. Naslov, na katerem uporabniki vaše nadzorne plošče odprejo Silo v brskalniku. SiloHA ga uporablja le za povezave in ne preverja, ali je dosegljiv. Če ga pustite praznega, velja naslov strežnika."
         }
+      },
+      "tv": {
+        "title": "Predvajanje na televizorju",
+        "description": "Preizkusno: delovanje še ni bilo potrjeno na nobenem pravem televizorju, ne glede na način upravljanja. SiloHA odpre vsebino v aplikaciji Silo na televizorju prek integracije, ki ta televizor v Home Assistantu že upravlja. Deluje z integracijami Android TV Remote, Android Debug Bridge, Apple TV in Roku. Na seznamu so naprave, ki so že kdaj kaj predvajale iz aplikacije Silo.",
+        "data": {
+          "device": "Naprava za predvajanje"
+        },
+        "data_description": {
+          "device": "Naprava, kot jo pozna Silo. Puščica kaže, s čim je že povezana."
+        }
+      },
+      "launcher": {
+        "title": "Povezovanje naprave {device}",
+        "description": "Izberite predvajalnik, ki upravlja isti televizor kot {device}. Vsebina se predvaja v profilu, ki je odprt v aplikaciji Silo na televizorju, ne glede na to, kdo jo zažene tukaj. Če aplikacija prikazuje izbiro profila, se nič ne začne, dokler nekdo na televizorju ne izbere profila. Zagon vsebine prekine to, kar televizor predvaja. Nobena od štirih integracij še ni bila preizkušena s pravim televizorjem.",
+        "data": {
+          "launcher": "Predvajalnik istega televizorja"
+        },
+        "data_description": {
+          "launcher": "Če SiloHA predlaga predvajalnik, ima ta enak omrežni naslov, kot ga je naprava imela nazadnje. Preverite, ali je pravi. Če polje pustite prazno, se povezava odstrani."
+        }
+      },
+      "roku_app": {
+        "title": "Aplikacija Silo na napravi Roku",
+        "description": "Za zagon aplikacije na napravi Roku, ki pripada napravi {device}, je potreben ID aplikacije. Aplikacija iz trgovine in razvojna namestitev imata različna, zato ga SiloHA ne ugiba.",
+        "data": {
+          "app_id": "ID aplikacije"
+        },
+        "data_description": {
+          "app_id": "Na napravi Roku odprite aplikacijo Silo in v Home Assistantu med orodji za razvijalce pod stanji poiščite atribut app_id njenega predvajalnika."
+        }
       }
     },
     "error": {
-      "invalid_url": "To ni veljaven naslov. Vnesite ga kot v brskalniku, na primer silo.local:8070."
+      "invalid_url": "To ni veljaven naslov. Vnesite ga kot v brskalniku, na primer silo.local:8070.",
+      "invalid_launcher": "Izberite predvajalnik ene od integracij Android TV Remote, Android Debug Bridge, Apple TV ali Roku.",
+      "invalid_app_id": "To ni ID aplikacije. Vsebuje lahko le črke, števke, pike, vezaje in podčrtaje."
+    },
+    "abort": {
+      "no_devices": "Znana ni še nobena naprava za predvajanje. Na televizorju enkrat kaj predvajajte iz aplikacije Silo in preverite, ali so v splošnih možnostih vklopljene entitete za naprave."
     }
   },
   "entity": {
@@ -395,7 +438,7 @@
             }
           },
           "requested_by": {
-            "name": "Zahteval"
+            "name": "Kdo je zahteval"
           },
           "requested_by_profile_id": {
             "name": "ID profila, ki je zahteval"
@@ -833,6 +876,36 @@
     },
     "request_failed": {
       "message": "Silo je zavrnil zahtevo: {error}"
+    },
+    "invalid_content_id": {
+      "message": "To ni ID vsebine v aplikaciji Silo. Uporabite ID vsebine, na primer iz dejanja za iskanje."
+    },
+    "launcher_missing": {
+      "message": "Predvajalnik {launcher}, s katerim je povezan ta televizor, ne obstaja več ali ne more zaganjati aplikacij. Televizor znova povežite v možnostih SiloHA."
+    },
+    "launcher_unavailable": {
+      "message": "Televizor ni dosegljiv, ker predvajalnik {launcher} ni na voljo. Vklopite televizor in poskusite znova."
+    },
+    "launcher_without_app": {
+      "message": "Manjka ID aplikacije Silo za {launcher}. Televizor znova povežite v možnostih SiloHA."
+    },
+    "title_not_playable": {
+      "message": "Vsebina {content_id} ni ne film ne serija, zato je na televizorju ni mogoče zagnati."
+    },
+    "no_episode_to_play": {
+      "message": "Silo za {content_id} ne navaja naslednje epizode. Izberite epizodo."
+    },
+    "launch_failed": {
+      "message": "Televizorju prek {launcher} ni bilo mogoče naročiti predvajanja: {error}"
+    },
+    "start_not_confirmed": {
+      "message": "Televizor je prejel naročilo za predvajanje, vendar Silo ni zaznal začetka. Čakanje v sekundah: {seconds}. Aplikacija Silo morda čaka na izbiro profila, morda ni nameščena ali pa je televizor v pripravljenosti."
+    },
+    "browse_failed": {
+      "message": "Silo ni mogel našteti vsebin knjižnice: {error}"
+    },
+    "browse_not_found": {
+      "message": "Silo tega nima ali pa profil tega ne sme videti. Vrnite se nazaj in poskusite znova."
     }
   },
   "services": {
@@ -1044,6 +1117,15 @@
     }
   },
   "selector": {
+    "media_browser": {
+      "options": {
+        "continue_watching": "Nadaljuj z ogledom",
+        "recently_added": "Nedavno dodano",
+        "more": "Več",
+        "season": "Sezona",
+        "specials": "Posebne epizode"
+      }
+    },
     "library_type": {
       "options": {
         "movies": "Filmi",

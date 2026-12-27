@@ -315,11 +315,19 @@ def _flow_steps() -> dict[str, tuple[set[str], set[str]]]:
     return steps
 
 
-def _flow_errors() -> set[str]:
+def _options_flow() -> ast.ClassDef:
+    return next(
+        item
+        for item in _tree("config_flow").body
+        if isinstance(item, ast.ClassDef) and "Options" in item.name
+    )
+
+
+def _flow_errors(part: ast.AST | None = None) -> set[str]:
     """Error keys: what is put into ``errors`` and what the helpers return for it."""
     module = "config_flow"
     found: set[str] = set()
-    for function in _functions(_tree(module)):
+    for function in _functions(part or _tree(module)):
         returns_key = function.returns and "str | None" in ast.unparse(function.returns)
         for node in ast.walk(function):
             values: list[ast.expr] = []
@@ -337,9 +345,9 @@ def _flow_errors() -> set[str]:
     return {key for key in found if isinstance(key, str)}
 
 
-def _flow_aborts() -> set[str]:
+def _flow_aborts(part: ast.AST | None = None) -> set[str]:
     found: set[str] = set()
-    for node in ast.walk(_tree("config_flow")):
+    for node in ast.walk(part or _tree("config_flow")):
         found.update(HELPER_ABORTS.get(_called(node), ()))
         if _called(node) == "async_abort":
             found.update(_strings("config_flow", _keyword(node, "reason")))
@@ -348,7 +356,7 @@ def _flow_aborts() -> set[str]:
 
 def test_every_form_has_its_texts() -> None:
     steps = _flow_steps()
-    assert {"config.step.user", "options.step.init"} <= steps.keys()
+    assert {"config.step.user", "options.step.general", "options.step.tv"} <= steps.keys()
     used = {f"{step}.{part}" for step in steps for part in ("title", "description")}
     used |= {
         f"{step}.{part}.{field}"
@@ -371,11 +379,33 @@ def test_forms_use_only_the_placeholders_they_are_given() -> None:
 
 
 def test_every_result_of_the_flow_has_a_text() -> None:
-    errors, aborts = _flow_errors(), _flow_aborts()
+    options = _options_flow()
+    own = _flow_errors(options), _flow_aborts(options)
+    others = [item for item in _tree("config_flow").body if item is not options]
+    errors = {key for part in others for key in _flow_errors(part)}
+    aborts = {key for part in others for key in _flow_aborts(part)}
     assert "invalid_auth" in errors
     assert "already_configured" in aborts
+    assert "invalid_launcher" in own[0]
+    assert "no_devices" in own[1]
     used = {f"config.error.{key}" for key in errors} | {f"config.abort.{key}" for key in aborts}
+    used |= {f"options.error.{key}" for key in own[0]} | {f"options.abort.{key}" for key in own[1]}
     assert not _missing(used), f"flow results without an English text: {_missing(used)}"
+
+
+def test_every_menu_entry_has_a_text_and_a_step() -> None:
+    options = _options_flow()
+    steps = {function.name for function in _functions(options)}
+    menus = [node for node in ast.walk(options) if _called(node) == "async_show_menu"]
+    assert menus, "the menu of the options was not found"
+    for menu in menus:
+        (step,) = _strings("config_flow", _keyword(menu, "step_id"))
+        entries = _strings("config_flow", _keyword(menu, "menu_options"))
+        assert entries
+        assert {f"async_step_{entry}" for entry in entries} <= steps
+        used = {f"options.step.{step}.menu_options.{entry}" for entry in entries}
+        used |= {f"options.step.{step}.{part}" for part in ("title", "description")}
+        assert not _missing(used), f"a menu without an English text: {_missing(used)}"
 
 
 def test_the_first_step_names_the_scopes_of_a_monitoring_key() -> None:

@@ -220,10 +220,13 @@ const twoPlayers = {
 WATCHERS.push({ type: WHO, label: "auto: the TV once, and a stream without a device", config: { title: "Who is watching" }, home: twoPlayers });
 
 /* The library card */
-const shelf = (options = {}) => ({
+const shelf = ({ tvs = 1, ...options } = {}) => ({
   library: options,
+  answer: options.answer,
   fill: (home) => {
-    home.addPlayer("tv", "playing", { ...MOVIE, media_content_id: WATCHED_ID }, { profile: "Bor" });
+    home.addPlayer("tv", "playing", { ...MOVIE, media_content_id: WATCHED_ID }, { profile: "Bor" }, { paired: tvs > 0 });
+    if (tvs > 1) home.addPlayer("den", "idle", {}, { device: "Den" }, { paired: true });
+    if (tvs > 2) home.addPlayer("guest", "idle", {}, { device: "Upstairs guest bedroom television" }, { paired: true });
     home.set("script.movie_night", "off", { friendly_name: "Movie night" });
     return home.addPlayer("ana", "idle", {}, {}, { device: false, name: "Ana" });
   },
@@ -381,6 +384,9 @@ show(
   [{ theme: "light", language: "en", dir: "rtl" }],
 );
 
+/** Press "Play on ...", the first button of the details. */
+const plays = (card) => card.shadowRoot.querySelector(".action").click();
+
 /* Dialogs cover the page, so each has an address of its own: ?details=movie&look=dark */
 const DETAILS = {
   movie: library("Details of a movie", { script: "script.movie_night" }, {}, opensDetails(0)),
@@ -389,9 +395,12 @@ const DETAILS = {
   )),
   episode: library("Details of an episode", { source: "continue_watching" }, {}, opensDetails(0)),
   spoiler: library("Details without spoilers", { source: "continue_watching", hide_spoilers: true }, {}, opensDetails(0)),
-  readonly: library("A key that may not write", {}, { writes: false }, opensDetails(4)),
-  denied: library("A user who may not write", {}, { failWrites: "unauthorized" }, opensDetails(3, (card) =>
-    card.shadowRoot.querySelector(".action").click(),
+  readonly: library("A key that may not write", {}, { writes: false, tvs: 0 }, opensDetails(4)),
+  tvs: library("A choice of TVs", { script: "script.movie_night" }, { tvs: 3 }, opensDetails(0, plays)),
+  starting: library("Starting on a TV", {}, { answer: "waiting" }, opensDetails(0, plays)),
+  refused: library("A TV that did not start", {}, { answer: "refused" }, opensDetails(0, plays)),
+  denied: library("A user who may not write", {}, { failWrites: "unauthorized", tvs: 0 }, opensDetails(3, (card) =>
+    card.shadowRoot.querySelector(".action:not([hidden])").click(),
   )),
 };
 const details = params.get("details");

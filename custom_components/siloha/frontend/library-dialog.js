@@ -1,6 +1,7 @@
 /** The details of one title, in a dialog over the dashboard. */
 
 import {
+  fire,
   foreignLine,
   h,
   icon,
@@ -20,6 +21,7 @@ import {
   hidesBackdrop,
   imageWidth,
   itemLines,
+  playTargets,
   qualityBadges,
   ratingText,
   runtimeText,
@@ -241,6 +243,8 @@ export class DetailsDialog {
     this._error = null;
     this._message = null;
     this._busy = false;
+    this._start = null;
+    this._choosing = false;
     this._revealed = false;
     this._noBackdrop = false;
     this._detailed = false;
@@ -332,10 +336,19 @@ export class DetailsDialog {
     this._open = actionLink("mdi:open-in-new");
     this._trailer = actionLink("mdi:filmstrip");
     this._script = actionButton("mdi:script-text-outline", () => this._card._runScript(this.item));
-    // A later "Play on ..." belongs at the start of this row.
+    this._play = actionButton("mdi:television-play", () => this._playPressed());
+    this._targetsTitle = h("span", { id: `${id}-choose`, class: "targets-title", dir: "auto" });
+    this._targets = h("div", {
+      class: "actions targets",
+      id: `${id}-targets`,
+      role: "group",
+      "aria-labelledby": this._targetsTitle.id,
+    });
+    this._targetButtons = new Map();
     this._actions = h(
       "div",
       { class: "actions" },
+      this._play.element,
       this._watched.element,
       this._favorite.element,
       this._open.element,
@@ -386,6 +399,7 @@ export class DetailsDialog {
         this._bar,
         this._remaining,
         this._actions,
+        this._targets,
         this._answer,
         this._overview,
         this._reveal,
@@ -411,11 +425,21 @@ export class DetailsDialog {
     });
     this.element.addEventListener("close", () => {
       this.item = null;
+      this._start = null;
       this._trail = [];
     });
   }
 
   /* ---------- Drawing ---------- */
+
+  /** Whether another TV can be played on, or one goes by another name. */
+  isAffected(hass) {
+    return Boolean(this.item) && this._targetsKey !== JSON.stringify(this._findTargets(hass));
+  }
+
+  _findTargets(hass) {
+    return playTargets(hass, this.item, this.t?.language);
+  }
 
   update() {
     const { item, t, _card: card } = this;
@@ -508,8 +532,47 @@ export class DetailsDialog {
     const { script } = card._config;
     const name = script ? card._scriptName : "";
     this._script.update({ text: name, name: t("details_run", { name }), hidden: !script });
+    this._updateTargets();
     this._actions.hidden = !this._actions.querySelector(":scope > :not([hidden])");
-    setText(this._answer, this._message ? t(this._message) : "");
+    const { _message: message } = this;
+    setText(this._answer, typeof message === "string" ? t(message) : (message?.text ?? ""));
+  }
+
+  /** One TV has its name on the button. With several the button opens a choice. */
+  _updateTargets() {
+    const { t } = this;
+    const targets = this._findTargets(this._card._hass);
+    this._targetsKey = JSON.stringify(targets);
+    const several = targets.length > 1;
+    const busy = Boolean(this._start);
+    this._play.update({
+      text: several ? t("details_play_choose") : t("details_play_on", { name: targets[0]?.name ?? "" }),
+      name: several ? t("details_play_choose_name") : undefined,
+      busy,
+      hidden: !targets.length,
+    });
+    const button = this._play.element;
+    if (several) {
+      setAttribute(button, "aria-expanded", String(this._choosing));
+      setAttribute(button, "aria-controls", this._targets.id);
+    } else {
+      button.removeAttribute("aria-expanded");
+      button.removeAttribute("aria-controls");
+    }
+    this._targets.hidden = !several || !this._choosing;
+    setText(this._targetsTitle, t("details_play_choose_name"));
+    setChildren(this._targets, [
+      this._targetsTitle,
+      ...targets.map(({ entityId, name }) => {
+        let entry = this._targetButtons.get(entityId);
+        if (!entry) {
+          entry = actionButton("mdi:television", () => this._playOn(entityId));
+          this._targetButtons.set(entityId, entry);
+        }
+        entry.update({ text: name, name: t("details_play_on", { name }), busy });
+        return entry.element;
+      }),
+    ]);
   }
 
   _updateTerms() {
@@ -570,6 +633,38 @@ export class DetailsDialog {
   }
 
   /* ---------- Actions ---------- */
+
+  _playPressed() {
+    const targets = this._findTargets(this._card._hass);
+    if (targets.length === 1) {
+      this._playOn(targets[0].entityId);
+      return;
+    }
+    this._choosing = !this._choosing;
+    this.update();
+  }
+
+  async _playOn(entityId) {
+    const { item, t, _card: card } = this;
+    const target = this._findTargets(card._hass).find((entry) => entry.entityId === entityId);
+    if (!target || this._start) return;
+    const { name } = target;
+    const start = (this._start = {});
+    this._message = { text: t("details_play_starting", { name }) };
+    this.update();
+    const reason = await card._playOn(entityId, item);
+    let text = t("details_play_started", { name });
+    if (reason !== null) text = reason || t("details_play_failed", { name });
+    if (this._start !== start) {
+      // Somebody went on to another title or closed the dialog meanwhile.
+      fire(card, "hass-notification", { message: text });
+      return;
+    }
+    this._start = null;
+    this._message = { text };
+    if (reason === null) this._choosing = false;
+    this.update();
+  }
 
   async _write(field) {
     const { item } = this;

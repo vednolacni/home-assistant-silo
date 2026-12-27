@@ -6,6 +6,7 @@ A profile player answers "what is this person watching", a device player
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import hashlib
 import logging
@@ -13,14 +14,24 @@ from typing import Any
 
 from homeassistant.components.media_player import (
     DOMAIN as MEDIA_PLAYER_DOMAIN,
+    BrowseMedia,
     MediaPlayerDeviceClass,
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
     MediaPlayerState,
     MediaType,
 )
-from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, ServiceResponse, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Context,
+    HassJob,
+    HomeAssistant,
+    ServiceResponse,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
@@ -32,6 +43,23 @@ from .const import DOMAIN
 from .coordinator import SilohaConfigEntry, SilohaRuntime, SiloSessionsCoordinator
 from .entity import object_prefix, server_device_info
 from .hub import Capability
+from .launch import (
+    CONTAINERS,
+    INTEGRATIONS,
+    PLAYABLE,
+    InvalidContentIdError,
+    LaunchCall,
+    MissingAppIdError,
+    build_call,
+    parse_content_id,
+    read_launchers,
+)
+from .media_browser import (
+    BrowsingProfile,
+    async_browse,
+    async_browse_image,
+    async_browsing_profile,
+)
 from .messaging import (
     async_send_message,
     async_send_to_target,
@@ -41,6 +69,8 @@ from .messaging import (
 )
 from .models import SiloProfile, SiloSession, select_session
 from .players import PlayerRoster, device_unique_id, profile_unique_id
+from .services import _request_error
+from .shelf import BACKDROP_SIZE, DEFAULT_POSTER_SIZE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,6 +85,11 @@ MAX_POSTER_RETRIES = 5
 #: frontend asks for a new address at once, and a server that just restarts
 #: would use up the retries in a moment.
 POSTER_RETRY_DELAY = 5.0
+#: Seconds a TV has to show up with the title it was sent.
+START_TIMEOUT = 20.0
+#: Seconds between looks at the sessions meanwhile. Live updates are faster, but
+#: not every key has them, and the usual interval may be longer than the wait.
+START_POLL = 4.0
 
 _MEDIA_TYPES: dict[str, MediaType] = {
     "movie": MediaType.MOVIE,
@@ -402,6 +437,9 @@ class SiloDevicePlayer(SiloPlayer):
     ) -> None:
         """Create the player of one playback device as a device of its own."""
         self._device_id = device_id
+        self._launcher = read_launchers(entry.options).get(device_id)
+        #: Account and profile that played here last, to browse as.
+        self._last_profile: tuple[str, str] | None = None
         super().__init__(entry)
         self._attr_unique_id = device_unique_id(entry, device_id, MEDIA_PLAYER_DOMAIN)
         self._attr_device_info = device_info
@@ -409,3 +447,203 @@ class SiloDevicePlayer(SiloPlayer):
 
     def _sessions(self) -> list[SiloSession]:
         return self.coordinator.sessions_for_device(self._device_id)
+
+    def _refresh(self) -> None:
+        super()._refresh()
+        if (session := self._session) is not None:
+            self._last_profile = session.profile_key
+            if session.client_ip:
+                self._runtime.device_addresses[self._device_id] = session.client_ip
+        if self._launcher is not None:
+            self._attr_supported_features |= MediaPlayerEntityFeature.PLAY_MEDIA
+            if self._runtime.reader is not None:
+                self._attr_supported_features |= MediaPlayerEntityFeature.BROWSE_MEDIA
+
+    # -------------------------------------------------------- starting a title
+
+    async def _browsing_profile(self) -> BrowsingProfile | None:
+        return await async_browsing_profile(self._entry, self._last_profile)
+
+    async def async_browse_media(
+        self,
+        media_content_type: str | None = None,
+        media_content_id: str | None = None,
+    ) -> BrowseMedia:
+        """Show the library, to pick a title that this TV should play."""
+        return await async_browse(
+            self.hass,
+            self._entry,
+            await self._browsing_profile(),
+            lambda content_id, image_id: self.get_browse_image_url("title", content_id, image_id),
+            media_content_type,
+            media_content_id,
+        )
+
+    async def async_get_browse_image(
+        self,
+        media_content_type: str,
+        media_content_id: str,
+        media_image_id: str | None = None,
+    ) -> tuple[bytes | None, str | None]:
+        """Fetch a picture that the media browser shows."""
+        return await async_browse_image(
+            self._runtime, await self._browsing_profile(), media_content_id, media_image_id
+        )
+
+    async def async_play_media(self, media_type: str, media_id: str, **kwargs: Any) -> None:
+        """Start a title in Silo's app on this TV and wait until it plays."""
+        # Before anything is awaited: Home Assistant forgets the context when a
+        # state is written later on, and without it the call below would be made
+        # with everybody's rights instead of the caller's.
+        context = self._context
+        try:
+            content_id = parse_content_id(media_id)
+        except InvalidContentIdError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="invalid_content_id"
+            ) from err
+        integration = self._launcher_integration()
+        content_id, kind = await self._async_title_to_play(media_type, content_id)
+        call = self._build_call(integration, content_id, kind)
+        before = {(row.session_id, row.media_item_id) for row in self._sessions()}
+        await self._async_launch(call, context)
+        await self._async_confirm(content_id, before)
+
+    def _launcher_integration(self) -> str:
+        """Integration of the paired entity, if that can take a call now."""
+        entity_id = self._launcher.entity_id if self._launcher else ""
+        entity = er.async_get(self.hass).async_get(entity_id)
+        state = self.hass.states.get(entity_id)
+        if entity is None or state is None or entity.platform not in INTEGRATIONS:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="launcher_missing",
+                translation_placeholders={"launcher": entity_id},
+            )
+        if state.state == STATE_UNAVAILABLE:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="launcher_unavailable",
+                translation_placeholders={"launcher": entity_id},
+            )
+        return entity.platform
+
+    async def _async_title_to_play(self, media_type: str, content_id: str) -> tuple[str, str]:
+        """Id and kind of what the TV is sent.
+
+        A series stands for the episode that the profile would watch next. The
+        library also decides when the caller does not say what the title is.
+        """
+        kind = str(media_type).casefold()
+        if kind in PLAYABLE:
+            return content_id, kind
+        reader, profile = self._runtime.reader, await self._browsing_profile()
+        if reader is None or profile is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="catalog_unavailable",
+                translation_placeholders={"server": self._entry.title},
+            )
+        try:
+            row = await reader.read_item(
+                profile.profile_id,
+                content_id,
+                poster_size=DEFAULT_POSTER_SIZE,
+                backdrop_size=BACKDROP_SIZE,
+            )
+        except SiloError as err:
+            raise _request_error(err, content_id=content_id) from err
+        kind = str(row.get("type") or "")
+        if kind in PLAYABLE:
+            return content_id, kind
+        if kind not in CONTAINERS:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="title_not_playable",
+                translation_placeholders={"content_id": content_id},
+            )
+        try:
+            return parse_content_id(row.get("play_content_id") or ""), "episode"
+        except InvalidContentIdError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="no_episode_to_play",
+                translation_placeholders={"content_id": content_id},
+            ) from err
+
+    def _build_call(self, integration: str, content_id: str, kind: str) -> LaunchCall:
+        assert self._launcher is not None
+        try:
+            return build_call(integration, self._launcher, content_id, kind)
+        except MissingAppIdError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="launcher_without_app",
+                translation_placeholders={"launcher": self._launcher.entity_id},
+            ) from err
+
+    async def _async_launch(self, call: LaunchCall, context: Context | None) -> None:
+        """Have the other integration open the app, with the caller's rights."""
+        try:
+            await self.hass.services.async_call(
+                call.domain,
+                call.service,
+                call.data,
+                blocking=True,
+                context=context,
+                target={"entity_id": call.entity_id},
+            )
+        except Unauthorized:
+            raise
+        except Exception as err:
+            # Some of the integrations let the errors of their libraries out.
+            _LOGGER.debug("Starting a title through %s failed", call.entity_id, exc_info=True)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="launch_failed",
+                translation_placeholders={
+                    "launcher": call.entity_id,
+                    "error": str(err) or type(err).__name__,
+                },
+            ) from err
+
+    async def _async_confirm(self, content_id: str, before: set[tuple[str, str | None]]) -> None:
+        """Wait until the title plays here.
+
+        None of the TVs says what became of a link, so Silo is asked. A profile
+        picker or an app that is missing shows only in that nothing starts.
+        """
+        changed = asyncio.Event()
+        remove_listener = self.coordinator.async_add_listener(changed.set)
+        loop = self.hass.loop
+        deadline = loop.time() + START_TIMEOUT
+        try:
+            while not self._has_started(content_id, before):
+                left = deadline - loop.time()
+                if left <= 0:
+                    break
+                changed.clear()
+                try:
+                    async with asyncio.timeout(min(left, START_POLL)):
+                        await changed.wait()
+                except TimeoutError:
+                    await self.coordinator.async_refresh()
+            else:
+                return
+        finally:
+            remove_listener()
+        if any(row.media_item_id == content_id for row in self._sessions()):
+            # It played this title before the call already, and still does.
+            return
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="start_not_confirmed",
+            translation_placeholders={"seconds": str(round(START_TIMEOUT))},
+        )
+
+    def _has_started(self, content_id: str, before: set[tuple[str, str | None]]) -> bool:
+        return any(
+            (row.session_id, row.media_item_id) not in before
+            and row.media_item_id in (content_id, None)
+            for row in self._sessions()
+        )

@@ -5,6 +5,8 @@ const VOLUME_SET = 4;
 const VOLUME_MUTE = 8;
 const STOP = 4096;
 const PLAY = 16384;
+const PLAY_MEDIA = 512;
+const BROWSE_MEDIA = 131072;
 export const FULL_CONTROL = PAUSE | PLAY | STOP;
 
 export const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -92,6 +94,13 @@ export class Home {
       hassUrl: (path) => library?.picture(path) ?? new URL(path, location.href).href,
       connection: library,
       callService: (...call) => this._callService(...call),
+      loadBackendTranslation: async () => (key, values) =>
+        key.endsWith("start_not_confirmed.message")
+          ? {
+              en: `The TV was told to play the title, but Silo saw nothing start there within ${values.seconds} seconds.`,
+              sl: `Televizor je dobil ukaz za predvajanje, vendar Silo v ${values.seconds} sekundah tam ni zaznal predvajanja.`,
+            }[language]
+          : "",
     };
   }
 
@@ -126,13 +135,15 @@ export class Home {
   }
 
   /** Add a player with the attributes that SiloHA's media_player.py gives it. */
-  addPlayer(id, state, media = {}, session = {}, { device = true, name, control = FULL_CONTROL } = {}) {
+  addPlayer(id, state, media = {}, session = {}, { device = true, name, control = FULL_CONTROL, paired = false } = {}) {
     const entityId = `media_player.siloha_${id}`;
     const friendly = name ?? session.device ?? "Living room TV";
     this._register(entityId, device, device ? undefined : friendly);
+    // What a device can do that is paired with the entity of the same TV.
+    const starts = paired ? PLAY_MEDIA | BROWSE_MEDIA : 0;
     const base = { device_class: "tv", friendly_name: device ? `${friendly} (Silo)` : friendly };
     if (state !== "playing" && state !== "paused") {
-      this.set(entityId, state, { ...base, supported_features: 0 });
+      this.set(entityId, state, { ...base, supported_features: starts });
       return entityId;
     }
     const { picture, at = 0.38, ...item } = media;
@@ -150,7 +161,7 @@ export class Home {
       client: "Silo for Android TV 1.4.0 (1400)",
       session_count: 1,
       ...session,
-      supported_features: control,
+      supported_features: control | starts,
     });
     return entityId;
   }
@@ -173,6 +184,15 @@ export class Home {
       return { context: { id: "demo" } };
     }
     if (service === "send_message") return this._message(entityId, returnResponse);
+    if (service === "play_media") {
+      await wait(this.answer === "waiting" ? 60000 : 1200);
+      if (this.answer !== "refused") return { context: { id: "demo" } };
+      throw {
+        translation_domain: "siloha",
+        translation_key: "start_not_confirmed",
+        translation_placeholders: { seconds: "20" },
+      };
+    }
     await wait(700);
     const { state, attributes } = this.hass.states[entityId];
     const position = () => {

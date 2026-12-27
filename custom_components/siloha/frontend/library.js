@@ -6,10 +6,13 @@
 import {
   channelName,
   episodeNumber,
+  FEATURE,
   finite,
   formatDuration,
   formatNumber,
+  hasFeature,
   isActive,
+  isAvailable,
   isMediaPlayer,
   playerKind,
   withDefaults,
@@ -25,6 +28,7 @@ export const LIBRARY_DEFAULTS = {
   layout: "carousel",
   filter: "all",
   sort: "added",
+  order: "default",
   limit: 12,
   show_title: true,
   show_year: true,
@@ -46,6 +50,7 @@ export const LIBRARY_CHOICES = {
   layout: ["carousel", "grid", "list", "featured"],
   filter: ["all", "unwatched", "watched"],
   sort: ["added", "title", "year", "rating", "release"],
+  order: ["default", "ascending", "descending"],
   tap_action: ["details", "open", "script", "none"],
   empty: ["message", "hide"],
 };
@@ -63,9 +68,6 @@ export function libraryConfig(config) {
   }
   if (merged.script && !(typeof merged.script === "string" && merged.script.startsWith("script."))) {
     throw new Error('Option "script" must be a script');
-  }
-  if (merged.descending !== undefined && typeof merged.descending !== "boolean") {
-    throw new Error('Option "descending" must be true or false');
   }
   if (!merged.media_type || merged.media_type === "all") merged.media_type = undefined;
   else if (!MEDIA_TYPES.includes(merged.media_type)) {
@@ -97,8 +99,8 @@ export function itemsRequest(config, query = "") {
   if (request.source === "library") {
     request.filter = config.filter;
     request.sort = config.sort;
-    // Unset, the server knows best: titles from A to Z, all else from the top.
-    if (config.descending !== undefined) request.descending = config.descending;
+    // By default the server decides: titles from A to Z, all else from the top.
+    if (config.order !== "default") request.descending = config.order === "descending";
   }
   return request;
 }
@@ -385,6 +387,32 @@ export function suggestProfile(hass) {
         playerKind(hass, { ...hass.entities[entityId], entity_id: entityId }) === "profile",
     ) ?? ""
   );
+}
+
+/* ---------- Playing on a TV ---------- */
+
+const PLAYABLE = ["movie", "series", "episode"];
+
+/**
+ * The players that can start a title: id and name, sorted by name.
+ *
+ * SiloHA gives this ability only to a device that somebody paired with the
+ * entity that controls the same TV.
+ */
+export function playTargets(hass, item, language) {
+  if (!PLAYABLE.includes(item.media_type)) return [];
+  return silohaPlayers(hass)
+    .filter((entityId) => {
+      const stateObj = hass.states?.[entityId];
+      const { hidden } = hass.entities[entityId];
+      return !hidden && isAvailable(stateObj) && hasFeature(stateObj, FEATURE.PLAY_MEDIA);
+    })
+    .map((entityId) => {
+      const name = hass.states[entityId].attributes.friendly_name || entityId;
+      // SiloHA's devices bear this mark, to tell them from others of the same TV.
+      return { entityId, name: name.replace(/ \(Silo\)$/, "") };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, language, { numeric: true }));
 }
 
 /* ---------- Scripts ---------- */

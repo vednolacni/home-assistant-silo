@@ -105,6 +105,14 @@
     "step": {
       "init": {
         "title": "SiloHA options",
+        "description": "What would you like to set up?",
+        "menu_options": {
+          "general": "General",
+          "tv": "Play on a TV (experimental)"
+        }
+      },
+      "general": {
+        "title": "General",
         "description": "Saving reloads the integration.",
         "data": {
           "scan_interval": "Update interval",
@@ -122,10 +130,45 @@
           "dashboard_profiles": "The profiles whose library the dashboard cards may show. Everyone who can open a dashboard in this Home Assistant sees the library, progress and favorites of a profile you select here, and can change its watched marks and favorites if the API key allows it. A PIN set in Silo does not protect the profile here.",
           "public_url": "Optional. The address at which the people who use your dashboard open Silo in a browser. SiloHA only uses it for links and does not check whether it can be reached. Leave empty to use the server address."
         }
+      },
+      "tv": {
+        "title": "Play on a TV",
+        "description": "Experimental: this was not yet seen working on any real TV, whichever way it is controlled. SiloHA opens a title in the Silo app on a TV through the integration that already controls that TV in Home Assistant. This works with the integrations Android TV Remote, Android Debug Bridge, Apple TV and Roku. The list shows the devices that have played something from Silo before.",
+        "data": {
+          "device": "Playback device"
+        },
+        "data_description": {
+          "device": "The device as Silo knows it. An arrow shows what it is already paired with."
+        }
+      },
+      "launcher": {
+        "title": "Pair {device}",
+        "description": "Choose the media player that controls the same TV as {device}. A title plays as the profile that is open in the Silo app on the TV, whoever starts it here. If the app shows its profile picker, nothing starts until somebody picks a profile on the TV. Starting a title interrupts what the TV is playing. Not one of the four integrations was tried with a real TV yet.",
+        "data": {
+          "launcher": "Media player of the same TV"
+        },
+        "data_description": {
+          "launcher": "If SiloHA suggests a player, it has the same network address as the device had last. Check that it is the right one. Leave the field empty to end the pairing."
+        }
+      },
+      "roku_app": {
+        "title": "Silo app on the Roku",
+        "description": "Starting an app on the Roku that belongs to {device} needs the ID of the app. It differs between an app from the store and one installed for development, so SiloHA does not guess it.",
+        "data": {
+          "app_id": "App ID"
+        },
+        "data_description": {
+          "app_id": "Open the Silo app on the Roku and look at the attribute app_id of its media player in Home Assistant, under Developer tools and States."
+        }
       }
     },
     "error": {
-      "invalid_url": "This is not a valid address. Enter it as in your browser, for example silo.local:8070."
+      "invalid_url": "This is not a valid address. Enter it as in your browser, for example silo.local:8070.",
+      "invalid_launcher": "Choose a media player of one of the integrations Android TV Remote, Android Debug Bridge, Apple TV or Roku.",
+      "invalid_app_id": "This is not an app ID. It has only letters, digits, dots, hyphens and underscores."
+    },
+    "abort": {
+      "no_devices": "No playback device is known yet. Play something from Silo on the TV once, and make sure that the entities for playback devices are turned on in the general options."
     }
   },
   "entity": {
@@ -833,6 +876,36 @@
     },
     "request_failed": {
       "message": "Silo rejected the request: {error}"
+    },
+    "invalid_content_id": {
+      "message": "This is not the ID of a title in Silo. Use a content ID, for example one from the search action."
+    },
+    "launcher_missing": {
+      "message": "The media player {launcher} that this TV is paired with no longer exists or cannot start apps. Pair the TV again in the SiloHA options."
+    },
+    "launcher_unavailable": {
+      "message": "The TV cannot be reached, because {launcher} is unavailable. Turn the TV on and try again."
+    },
+    "launcher_without_app": {
+      "message": "The ID of the Silo app for {launcher} is missing. Pair the TV again in the SiloHA options."
+    },
+    "title_not_playable": {
+      "message": "The item {content_id} is neither a movie nor a series, so it cannot be started on a TV."
+    },
+    "no_episode_to_play": {
+      "message": "Silo names no episode to play next for {content_id}. Choose an episode."
+    },
+    "launch_failed": {
+      "message": "The TV could not be told to play the title through {launcher}: {error}"
+    },
+    "start_not_confirmed": {
+      "message": "The TV was told to play the title, but Silo saw nothing start within {seconds} seconds. The Silo app may be waiting at its profile picker, it may not be installed, or the TV may be asleep."
+    },
+    "browse_failed": {
+      "message": "Silo could not list the library: {error}"
+    },
+    "browse_not_found": {
+      "message": "Silo does not have this, or the profile may not see it. Go back and open it again."
     }
   },
   "services": {
@@ -1044,6 +1117,15 @@
     }
   },
   "selector": {
+    "media_browser": {
+      "options": {
+        "continue_watching": "Continue watching",
+        "recently_added": "Recently added",
+        "more": "More",
+        "season": "Season",
+        "specials": "Specials"
+      }
+    },
     "library_type": {
       "options": {
         "movies": "Movies",

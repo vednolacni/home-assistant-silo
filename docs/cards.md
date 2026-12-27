@@ -137,7 +137,10 @@ A tap opens the details: description, cast, quality, versions, and for a series
 its seasons and episodes. From there a title can be marked watched or made a
 favorite, opened in Silo, or its trailer opened in a new tab.
 
-**The card starts no playback.** It has no play button. "Open in Silo" opens the
+**It can start a title on a TV, as an experiment.** Pair a TV in the options of
+SiloHA first, as [Start a title on a TV](launch.md) describes. The details then
+have a button "Play on ..." with the name of the TV, or a choice when you paired
+several. Without a paired TV there is no such button. "Open in Silo" opens the
 title's page in Silo's web app, in a new tab.
 
 ### Before you start
@@ -166,7 +169,7 @@ title's page in Silo's web app, in a new tab.
 | `media_type` | all | Only `movie`, `series` or `episode`. Works for favorites, too: with `movie` the shelf holds the favorite movies only. |
 | `filter` | `all` | With `source: library`: `all`, `unwatched` or `watched`. |
 | `sort` | `added` | With `source: library`: `added`, `title`, `year`, `rating` or `release`. |
-| `descending` | by sort | With `source: library`: `true` or `false` sets the direction. Without it titles run from A to Z, everything else newest or highest first. |
+| `order` | `default` | With `source: library`: `default`, `ascending` or `descending`. By default titles run from A to Z, everything else newest or highest first. |
 | `limit` | `12` | How many titles to load at first, up to 100. More follow as you scroll, or with "Show more" in the grid. |
 | `layout` | `carousel` | `carousel` is one row to scroll, `grid` shows posters in rows, `list` puts the text beside small posters, `featured` shows the first title large above a row with the rest. |
 | `columns` | by width | The number of columns of the grid. |
@@ -214,6 +217,9 @@ Things to know:
   `series_title`, `season_number`, `episode_number`, `open_url` and others.
   What Silo does not know is not set, so give such variables a default. The
   script runs with the rights of the user who taps.
+- **"Play on ..." for a series** starts the next episode of the profile that
+  watched on that TV last, not of the profile the card shows. If nothing starts,
+  the details say why.
 - **"Open in Silo" leads to the server address** that SiloHA uses, unless an
   administrator enters another one in the options under "Address for Open in
   Silo". That address must be reachable from the device you tap on.

@@ -21,6 +21,7 @@ from .const import (
     CONF_SECONDARY_API_KEY,
     CONF_SERVER_ID,
     OPT_DASHBOARD_PROFILES,
+    OPT_LAUNCHERS,
     OPT_PROFILE_ID,
     OPT_PUBLIC_URL,
 )
@@ -37,6 +38,8 @@ TO_REDACT_ENTRY = {
     OPT_DASHBOARD_PROFILES,
     # An address, like the server's own.
     OPT_PUBLIC_URL,
+    # Ids of playback devices, and names of entities.
+    OPT_LAUNCHERS,
 }
 TO_REDACT_HUB = {"url", "server_id"}
 #: Fields of the server documents that name the host, a place in its storage,

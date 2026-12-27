@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 import pytest
 
@@ -21,10 +22,12 @@ from tests.ha.conftest import (
     SERVER_ID,
     MockConfigEntry,
     make_entry,
+    poll,
     settle,
     setup_entry,
     wait_for,
 )
+from tests.ha.test_launch import add_launcher
 
 FLOW_URL = "/api/config/config_entries/flow"
 
@@ -739,11 +742,22 @@ async def test_the_offer_of_a_second_key_can_be_left_out(
 # --------------------------------------------------------------------- options
 
 
-async def open_options(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
-    """Open the options form."""
+async def open_menu(hass: HomeAssistant, entry: MockConfigEntry, choice: str) -> Any:
+    """Open the options and choose an entry of their menu."""
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "init"
+    assert result["menu_options"] == ["general", "tv"]
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": choice}
+    )
+
+
+async def open_options(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
+    """Open the form with the general options."""
+    result = await open_menu(hass, entry, "general")
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "general"
     return result
 
 
@@ -951,6 +965,145 @@ async def test_options_of_an_entry_that_is_not_loaded(
     }
 
 
+# --------------------------------------------------------------- play on a TV
+
+
+async def with_tv(hass: HomeAssistant, silo: FakeSilo, **options: Any) -> MockConfigEntry:
+    """An entry that knows a tablet and a TV."""
+    silo.add_device("Attic tablet", device_id="tab-1")
+    silo.add_device("Living room TV", device_id="tv-1")
+    silo.add_session(device_id="tab-1", device_platform="ios")
+    silo.add_session(device_id="tv-1", device_platform="tvos", client_ip="192.0.2.10")
+    return await setup_entry(hass, make_entry(silo, silo.add_key(), options=options))
+
+
+async def choose_tv(hass: HomeAssistant, entry: MockConfigEntry, device_id: str = "tv-1") -> Any:
+    """Go on to the form that asks for the launcher."""
+    result = await open_menu(hass, entry, "tv")
+    assert result["step_id"] == "tv"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"device": device_id}
+    )
+    assert result["step_id"] == "launcher"
+    return result
+
+
+async def test_a_tv_is_paired_and_the_pairing_ended(hass: HomeAssistant, silo: FakeSilo) -> None:
+    """The other options stay, and so does the pairing when those are saved."""
+    entry = await with_tv(hass, silo, scan_interval=30)
+    launcher = add_launcher(hass, "apple_tv")
+
+    result = await open_menu(hass, entry, "tv")
+    _, selector = field_of(result, "device")
+    assert selector.config["options"] == [
+        {"value": "tv-1", "label": "Living room TV"},
+        {"value": "tab-1", "label": "Attic tablet"},
+    ]
+    result = await choose_tv(hass, entry)
+    assert result["description_placeholders"] == {"device": "Living room TV"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"launcher": launcher}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await settle(hass)
+    pairing = {"tv-1": {"entity_id": launcher}}
+    assert dict(entry.options) == {"scan_interval": 30, "launchers": pairing}
+
+    result = await open_options(hass, entry)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"scan_interval": 20})
+    await settle(hass)
+    assert entry.options["launchers"] == pairing
+
+    # The pairing is shown in the list and in the field, and an empty field ends it.
+    result = await open_menu(hass, entry, "tv")
+    assert field_of(result, "device")[1].config["options"][0]["label"] == (
+        f"Living room TV → {launcher}"
+    )
+    result = await choose_tv(hass, entry)
+    assert field_of(result, "launcher")[0].description == {"suggested_value": launcher}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await settle(hass)
+    assert "launchers" not in entry.options
+    assert entry.options["scan_interval"] == 20
+
+
+async def test_a_roku_needs_the_id_of_the_app(hass: HomeAssistant, silo: FakeSilo) -> None:
+    """It is asked for, never guessed."""
+    entry = await with_tv(hass, silo)
+    launcher = add_launcher(hass, "roku")
+    result = await choose_tv(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"launcher": launcher}
+    )
+    assert result["step_id"] == "roku_app"
+    assert field_of(result, "app_id")[0].description == {"suggested_value": ""}
+    for bad in ("", "a b"):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"app_id": bad}
+        )
+        assert result["errors"] == {"app_id": "invalid_app_id"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"app_id": " 123456 "}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await settle(hass)
+    assert entry.options["launchers"] == {"tv-1": {"entity_id": launcher, "app_id": "123456"}}
+
+
+@pytest.mark.parametrize("platform", ["cast", "siloha"])
+async def test_a_player_that_cannot_open_a_link(
+    hass: HomeAssistant, silo: FakeSilo, platform: str
+) -> None:
+    """The form does not offer it, but a request can name it."""
+    entry = await with_tv(hass, silo)
+    result = await choose_tv(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"launcher": add_launcher(hass, platform)}
+    )
+    assert result["errors"] == {"launcher": "invalid_launcher"}
+
+
+async def test_the_tv_at_the_same_address_is_suggested(hass: HomeAssistant, silo: FakeSilo) -> None:
+    """Never stored by itself, and not when two could be meant."""
+    entry = await with_tv(hass, silo)
+    tv = MockConfigEntry(domain="apple_tv", data={"address": "192.0.2.10"})
+    tv.add_to_hass(hass)
+    player = er.async_get(hass).async_get_or_create(
+        "media_player", "apple_tv", "one", config_entry=tv
+    )
+    MockConfigEntry(domain="roku", data={"host": "192.0.2.11"}).add_to_hass(hass)
+
+    result = await choose_tv(hass, entry)
+    suggestion = {"suggested_value": player.entity_id}
+    assert field_of(result, "launcher")[0].description == suggestion
+    assert "launchers" not in entry.options
+    result = await choose_tv(hass, entry, "tab-1")
+    assert field_of(result, "launcher")[0].description == {"suggested_value": None}
+
+    MockConfigEntry(domain="androidtv", data={"host": "192.0.2.10"}).add_to_hass(hass)
+    result = await choose_tv(hass, entry)
+    assert field_of(result, "launcher")[0].description == {"suggested_value": None}
+
+
+async def test_no_device_has_played_yet(hass: HomeAssistant, silo: FakeSilo) -> None:
+    entry = await setup_entry(hass, make_entry(silo, silo.add_key()))
+    result = await open_menu(hass, entry, "tv")
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_devices"
+
+
+async def test_the_pairing_of_a_removed_device_can_be_ended(
+    hass: HomeAssistant, silo: FakeSilo
+) -> None:
+    options = {"launchers": {"gone": {"entity_id": "media_player.old"}}}
+    entry = await setup_entry(hass, make_entry(silo, silo.add_key(), options=options))
+    result = await choose_tv(hass, entry, "gone")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert dict(entry.options) == {}
+
+
 # ------------------------------------------------------------ through the frontend
 
 
@@ -992,7 +1145,10 @@ async def test_the_forms_reach_the_frontend(
     await hass.async_block_till_done()
     (entry,) = hass.config_entries.async_entries(DOMAIN)
 
-    form = await send("/api/config/config_entries/options/flow", {"handler": entry.entry_id})
+    options_url = "/api/config/config_entries/options/flow"
+    menu = await send(options_url, {"handler": entry.entry_id})
+    assert menu["type"] == "menu"
+    form = await send(f"{options_url}/{menu['flow_id']}", {"next_step_id": "general"})
     assert names(form) == [
         "scan_interval",
         "profile_players",
@@ -1001,6 +1157,16 @@ async def test_the_forms_reach_the_frontend(
         "dashboard_profiles",
         "public_url",
     ]
+    silo.add_session(device_id="tv-1", client_name="Silo TV")
+    await poll(hass, entry)
+    menu = await send(options_url, {"handler": entry.entry_id})
+    path = f"{options_url}/{menu['flow_id']}"
+    form = await send(path, {"next_step_id": "tv"})
+    assert names(form) == ["device"]
+    form = await send(path, {"device": "tv-1"})
+    assert names(form) == ["launcher"]
+    form = await send(path, {"launcher": add_launcher(hass, "roku")})
+    assert names(form) == ["app_id"]
     form = await send(FLOW_URL, {"handler": DOMAIN, "entry_id": entry.entry_id})
     assert form["step_id"] == "reconfigure"
     assert "remove_secondary_api_key" in names(form)

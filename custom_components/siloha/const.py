@@ -26,6 +26,8 @@ OPT_DEVICE_PLAYERS: Final = "device_players"
 OPT_DASHBOARD_PROFILES: Final = "dashboard_profiles"
 #: Address of Silo's web app as the people at home reach it, for links to Silo.
 OPT_PUBLIC_URL: Final = "public_url"
+#: What starts Silo's app on the TV of a playback device, by the device's id.
+OPT_LAUNCHERS: Final = "launchers"
 
 DEFAULT_SCAN_INTERVAL: Final = 10
 MIN_SCAN_INTERVAL: Final = 5

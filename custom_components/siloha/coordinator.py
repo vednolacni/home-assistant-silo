@@ -569,6 +569,8 @@ class SilohaRuntime:
     pictures: PictureStore | None = field(init=False, default=None)
     #: Ends the subscriptions of library cards, one callback for each.
     watchers: set[CALLBACK_TYPE] = field(init=False, default_factory=set)
+    #: Address each playback device was last seen at, to find its TV again.
+    device_addresses: dict[str, str] = field(init=False, default_factory=dict)
     #: Open media requests. None when they cannot be read or are switched off.
     requests: SiloRequestsCoordinator | None = field(init=False, default=None)
     #: None when no key may read the backups.
