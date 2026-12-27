@@ -11,6 +11,12 @@ Import the helpers from here so a test works with either:
 plugin later puts a package of the same name on the path, and the one imported
 first is the one Home Assistant searches for integrations.
 
+``aiohttp_client`` is imported here as well. pytest-aiohttp has a fixture of
+the same name, and which of the two a test gets would depend on the order in
+which pytest finds the plugins. A fixture in a conftest goes first. Home
+Assistant's keeps the router open, as a running Home Assistant does, so an
+integration can still be set up after a client has connected.
+
 The integration talks to ``tests/fake_silo.py`` over real connections, so what
 a test waits for is often a round trip. ``wait_for`` polls for it, ``settle``
 waits until the integration has nothing under way. Where time has to pass, the
@@ -44,12 +50,14 @@ try:
         async_capture_events,
         async_fire_time_changed,
     )
+    from pytest_homeassistant.plugins import aiohttp_client
 except ImportError:  # the oldest supported Home Assistant
     from pytest_homeassistant_custom_component.common import (
         MockConfigEntry,
         async_capture_events,
         async_fire_time_changed,
     )
+    from pytest_homeassistant_custom_component.plugins import aiohttp_client  # noqa: F401
 
 __all__ = [
     "DOMAIN",

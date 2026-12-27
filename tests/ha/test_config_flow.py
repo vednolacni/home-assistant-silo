@@ -1107,6 +1107,15 @@ async def test_the_pairing_of_a_removed_device_can_be_ended(
 # ------------------------------------------------------------ through the frontend
 
 
+def test_a_client_keeps_the_router_open(aiohttp_client: Any) -> None:
+    """The client is Home Assistant's, not the one of pytest-aiohttp.
+
+    Only the first lets an integration register its views after a client has
+    connected, which is what happens when somebody adds SiloHA in the interface.
+    """
+    assert aiohttp_client.__module__.startswith("pytest_homeassistant")
+
+
 async def test_the_forms_reach_the_frontend(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str, hass_client: Any
 ) -> None:
