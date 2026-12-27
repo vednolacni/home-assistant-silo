@@ -6,10 +6,8 @@ SiloHA adds a calendar to Home Assistant for each released profile. It shows
 which new episodes and movies are coming, among the titles that are already
 known to your Silo library and that this profile follows.
 
-> **Read from a real Silo server, not seen in Home Assistant yet.** The release
-> calendar of one real server was read, and its rows fell on the days Silo
-> lists them under. The calendar entity itself has only run against a stand-in
-> for the server. If a date or a title looks wrong, please
+> **Seen with one real Silo server so far.** Its entries stood in Home Assistant
+> on the days Silo lists them under. If a date or a title looks wrong, please
 > [report it](https://github.com/vednolacni/SiloHA/issues).
 
 ## What is in it

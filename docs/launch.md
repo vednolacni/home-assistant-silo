@@ -121,7 +121,7 @@ actions:
   choose the player in the media panel. You find "Continue watching", "Recently added"
   and your libraries, down to the episodes.
 
-![The details of a title with the button "Play on ...", and the choice between several TVs](images/launch.png)
+![The details of a title with the button "Play on ...", and the choice between several TVs](images/launch.webp)
 
 **Every signed-in user of Home Assistant can browse the library of a paired player**,
 also one who may not use that player: Home Assistant does not check rights for browsing.

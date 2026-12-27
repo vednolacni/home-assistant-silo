@@ -25,50 +25,50 @@ A [Home Assistant](https://www.home-assistant.io/) integration for your own [Sil
 <a href="https://github.com/vednolacni/SiloHA/blob/main/CHANGELOG.md">What is new</a>
 </p>
 
-![The three dashboard cards of SiloHA side by side: now playing, who is watching and the library](docs/images/cards.png)
+![The three dashboard cards of SiloHA side by side: now playing, who is watching and the library](docs/images/cards.webp)
 
 <sub>A community project. Not affiliated with or endorsed by the Silo project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.</sub>
 
 </div>
 
 > [!IMPORTANT]
-> **Early preview.** Version 0.1.0 has not been released yet. It is tested against a simulated Silo server and has not yet run as a whole against a real one. [Good to know](https://github.com/vednolacni/SiloHA#good-to-know) says what has been tried. If you try it, please [report](https://github.com/vednolacni/SiloHA/issues) what works and what does not.
+> **Early preview.** Version 0.1.0 has not been released yet. It has run in one real home so far. [Good to know](https://github.com/vednolacni/SiloHA#good-to-know) says what was tried there and what was not. If you try it, please [report](https://github.com/vednolacni/SiloHA/issues) what works and what does not.
 
 ## Features
 
 | See what is playing | Know who is watching |
 | :---: | :---: |
-| ![The now playing card: a poster, the title, the progress and buttons for pause and stop](docs/images/feature-now-playing.png) | ![The who is watching card: a row for each stream with the person, the screen and the time left](docs/images/feature-who-is-watching.png) |
+| ![The now playing card: a poster, the title, the progress and buttons for pause and stop](docs/images/feature-now-playing.webp) | ![The who is watching card: a row for each stream with the person, the screen and the time left](docs/images/feature-who-is-watching.webp) |
 | Poster, progress, pause and stop, for one profile or one screen | A row for each stream: who, on which screen, and how long is left |
 
 | Your library on the dashboard | Every detail of a title |
 | :---: | :---: |
-| ![The library card with one large new title above a row of posters](docs/images/feature-library.png) | ![The details of a series: buttons to play it, mark it as watched and open it in Silo, its description, and a season with its episodes](docs/images/feature-details.png) |
+| ![The library card with one large new title above a row of posters](docs/images/feature-library.webp) | ![The details of a series: buttons to play it, mark it as watched and open it in Silo, its description, and how much of each season is watched](docs/images/feature-details.webp) |
 | What is new, what to continue, what is next, your favorites or a whole library | Seasons and episodes, cast and versions. Mark a title as watched or make it a favorite |
 
 | Write to the screen | Start it on the TV |
 | :---: | :---: |
-| ![The now playing card with a field for a message, and the note that it was shown on the screen](docs/images/feature-message.png) | ![The details of a movie with a choice of three TVs to play it on](docs/images/feature-play-on-tv.png) |
+| ![The now playing card with a field for a message, and the note that it was shown on the screen](docs/images/feature-message.webp) | ![The details of a movie with a choice of three TVs to play it on](docs/images/feature-play-on-tv.webp) |
 | A text on the screen that is playing: one screen, one person or everybody | An experiment: the TV's own integration opens the title in Silo's app |
 
 Make it yours:
 
 | Stream details and the room's remote | A cover that fills the card |
 | :---: | :---: |
-| ![The now playing card with the quality of the stream, a power button, a volume slider and a field for a message](docs/images/feature-stream-details.png) | ![The now playing card as one large picture, with the title and the buttons on it](docs/images/feature-cover.png) |
+| ![The now playing card with the quality of the stream, a power button, a volume slider and a field for a message](docs/images/feature-stream-details.webp) | ![The now playing card as one large picture, with the title and the buttons on it](docs/images/feature-cover.webp) |
 | Quality, conversion and bitrate, with the power and volume of the TV or receiver in the room | The poster as the whole card, with the title and the buttons on it |
 
 | A shelf for what comes next | A search for the whole library |
 | :---: | :---: |
-| ![A row of posters to continue watching, each with its progress](docs/images/feature-shelves.png) | ![A library with a search field above two titles](docs/images/feature-search.png) |
+| ![A row of posters to continue watching, each with its progress](docs/images/feature-shelves.webp) | ![A library with a search field above the movies it found](docs/images/feature-search.webp) |
 | Continue watching, next up or favorites, as one row to scroll | Find a title, or filter and sort a library the way you like it |
 
 | A row, a grid, a list or one large title | Pause or stop any screen |
 | :---: | :---: |
-| ![A library as a list with small posters, years, ratings and genres](docs/images/feature-list.png) | ![The who is watching card with the quality of each stream and buttons for pause and stop in every row](docs/images/feature-controls.png) |
+| ![A library as a list with small posters, years, ratings and genres](docs/images/feature-list.webp) | ![The who is watching card with the quality of each stream and buttons for pause and stop in every row](docs/images/feature-controls.webp) |
 | Four layouts for every shelf | Who is watching can show the stream details and the buttons in every row |
 
-The pictures show the cards on a demo page, with invented titles and names.
+The pictures were taken in a real Home Assistant, with titles from a real Silo library. Who is watching, where and how far is made up for them.
 
 Also built in:
 
@@ -124,7 +124,7 @@ The three cards come with the integration. There is nothing else to install, and
 
 What one profile or one device is playing: poster, progress, pause, resume and stop. On request it also shows the stream details, a box for a message to that screen, and the power and volume of the television or receiver in the same room.
 
-![The now playing card in its two layouts, light and dark](docs/images/card-now-playing.png)
+![The now playing card in its two layouts, light and dark](docs/images/card-now-playing.webp)
 
 ```yaml
 type: custom:siloha-now-playing-card
@@ -138,7 +138,7 @@ entity: media_player.siloha_living_room_tv
 
 Everyone who is watching something right now, one row per screen.
 
-![The who is watching card, light and dark](docs/images/card-who-is-watching.png)
+![The who is watching card, light and dark](docs/images/card-who-is-watching.webp)
 
 ```yaml
 type: custom:siloha-who-is-watching-card
@@ -151,7 +151,7 @@ type: custom:siloha-who-is-watching-card
 
 A shelf of titles as one profile sees them: recently added, continue watching, next up, favorites or a whole library, as a carousel, a grid, a list or with one large featured title.
 
-![The library card with a featured title and as a list](docs/images/card-library.png)
+![The library card with a featured title and as a list](docs/images/card-library.webp)
 
 ```yaml
 type: custom:siloha-library-card
@@ -161,11 +161,11 @@ source: continue_watching
 
 A tap on a title opens its details: description, cast, versions, seasons and episodes, watched marks and favorites, a script of your own, and for a paired TV the button "Play on ...".
 
-![The details of a movie and of a series, opened from the library card](docs/images/card-library-details.png)
+![The details of a movie and of a series, opened from the library card](docs/images/card-library-details.webp)
 
 </details>
 
-Every option of the three cards is in [Dashboard cards](docs/cards.md). So far the cards have run on a demo page with invented data, not inside a real Home Assistant.
+Every option of the three cards is in [Dashboard cards](docs/cards.md).
 
 ## Guides
 
@@ -219,7 +219,7 @@ Why there are two keys, what each scope is for and when SiloHA deletes the key i
 
 Write a text that appears on the screens that are playing: one screen, one person or all of them. It works from the card, from an automation and from Home Assistant's own **Notify** actions.
 
-![The message box of the now playing card after a message was shown](docs/images/message.png)
+![The message box of the now playing card: a text to send, and the note that it was shown](docs/images/message.webp)
 
 ```yaml
 action: siloha.send_message
@@ -267,7 +267,7 @@ Silo's server cannot start anything on a device by itself. So SiloHA asks the in
 2. Under **Playback device**, choose the device as Silo knows it, and under **Media player of the same TV** the player that the other integration made for that TV.
 3. Start a title with **Play on ...** in the library card, from Home Assistant's media browser, or with `media_player.play_media` in an automation.
 
-![The details of an episode with the button "Play on ...", and the choice between several TVs](docs/images/launch.png)
+![The details of an episode with the button "Play on ...", and the choice between several TVs](docs/images/launch.webp)
 
 What you need, what it interrupts and what to do when nothing happens: [Start a title on a TV](docs/launch.md).
 
@@ -313,11 +313,23 @@ SiloHA talks to your Silo server, at the address you entered and with the key or
 <details>
 <summary><b>What has been tested, and what has not</b></summary>
 
-Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing.
+Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing, so SiloHA has also run in one real home: Home Assistant 2026.12.3 and a Silo server, with an administrator's key and a monitoring key. What that showed is fixed and listed in the [changelog](CHANGELOG.md).
 
-Against a real Silo server the reading side has been run, outside Home Assistant: the reading part of the setup with an administrator's key and a monitoring key, a playing session with its poster, the lists and details behind the library card and the media browser, the release calendar, the backups, the watch time and the counters of the server. It showed two differences from the simulation, and both are fixed: Silo refused the order by rating, and a list names the day an episode airs differently than the details do.
+Seen working there:
 
-Nothing that changes anything has been sent to a real server: no command, message, watched mark, request decision, scan or backup. Live updates, the credits event and a start on a TV have not been seen working either. The integration as a whole has not run in a real home yet, and the cards have only run on a demo page.
+- The setup, the options, the diagnostics, and a restart of Home Assistant while something was playing.
+- Live updates, the media players, the sensors and the release calendar.
+- The events for the start and the stop of a playback, with Silo's app for Android TV, played directly and converted.
+- The three cards and their forms in a Chromium browser, on a wide screen and at the width of a phone, with the search, the details and the seasons of the library card.
+- Searching, reading the details of a title, marking it as watched and making it a favorite.
+
+Not seen working on anything real yet:
+
+- Pause, resume, stop and end, and a message on a screen.
+- The event for the end credits.
+- The start of a title on a TV, and the media browser of a paired TV.
+- Library scans, metadata refreshes, the start of a backup, and decisions about media requests.
+- Other apps than Silo's for Android TV. The cards in Firefox and in the apps of Home Assistant.
 
 If you try it, please [open an issue](https://github.com/vednolacni/SiloHA/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.
 

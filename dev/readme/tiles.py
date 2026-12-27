@@ -31,12 +31,12 @@ TILES = [
     ("feature-who-is-watching", "who-many-dark", "dark", 0),
     ("feature-library", "lib-featured-light", "light", 0),
     ("feature-details", "dlg-series-dark", "dark", 190),
-    ("feature-message", "message-light", "light", WHOLE),
+    ("feature-message", "message-shown-light", "light", WHOLE),
     ("feature-play-on-tv", "dlg-tvs-dark", "dark", 205),
     ("feature-stream-details", "now-full-light", "light", WHOLE),
     ("feature-cover", "now-cover-dark", "dark", WHOLE),
     ("feature-shelves", "lib-continue-light", "light", WHOLE),
-    ("feature-search", "lib-search-dark", "dark", WHOLE),
+    ("feature-search", "lib-search-grid-dark", "dark", 0),
     ("feature-list", "lib-list-light", "light", 0),
     ("feature-controls", "who-controls-dark", "dark", WHOLE),
 ]
@@ -171,7 +171,7 @@ def main(raw, out):
     out.mkdir(parents=True, exist_ok=True)
     for name, shot, kind, hidden in TILES:
         picture = tile(raw / f"{shot}.png", kind, hidden)
-        picture.save(out / f"{name}.png", optimize=True)
+        picture.save(out / f"{name}.webp", quality=92, method=6)
 
 
 if __name__ == "__main__":

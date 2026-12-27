@@ -36,11 +36,11 @@ repeat for two seconds after it was delivered.
 long it stays. Some apps do not show the title, so put what matters in the message.
 
 **Which apps can receive one.** The app needs a live control connection to the server.
-Silo has one for its own players, but SiloHA has not been tried with each of them. Apps
-that connect to Silo as Jellyfin apps never have one. They appear as media players and
-can be stopped, but they cannot be paused and cannot show a message. While something
-plays, the attribute `can_show_messages` of the media player tells you whether a message
-is expected to arrive.
+Silo has one for its own players, but nobody has seen a message from SiloHA on a real
+screen yet. Apps that connect to Silo as Jellyfin apps never have one. They appear as
+media players and can be stopped, but they cannot be paused and cannot show a message.
+While something plays, the attribute `can_show_messages` of the media player tells you
+whether a message is expected to arrive.
 
 ## A text box in the interface
 
@@ -80,7 +80,7 @@ script:
 [docs/examples.md](examples.md#4-a-text-box-that-writes-to-one-screen) shows how
 to put a text box on a dashboard.
 
-![The message box of the now playing card after a message was shown](images/message.png)
+![The message box of the now playing card: a text to send, and the note that it was shown](images/message.webp)
 
 The card **Silo: now playing** has such a box built in: switch on its option
 `show_message`, and it also tells you whether the message arrived. See

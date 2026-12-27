@@ -16,16 +16,14 @@ The first two cards read the media players that SiloHA creates and nothing
 else. The library card asks SiloHA for titles, and SiloHA asks Silo. No card
 talks to the Silo server itself, and no picture is loaded from it directly.
 
-> **Not tried in a real Home Assistant yet.** The cards were built and looked at
-> on a test page with stand-ins for Home Assistant's own elements and with
-> invented titles, in Microsoft Edge. The library card was also operated there
-> in WebKit, the engine of Safari. Firefox, the apps of Home Assistant and a
-> screen reader have not been tried. The lists and details behind the library
-> card were read from a real Silo server, but the card itself has not shown
-> them yet. That the cards are served and announced by Home Assistant is covered by
-> the automated tests. If a card shows "Custom element doesn't exist" or looks
-> wrong, please [report it](https://github.com/vednolacni/SiloHA/issues) with
-> your Home Assistant version and browser.
+> **Tried in one real Home Assistant so far**, version 2026.12.3 with a real Silo
+> server, in a Chromium browser, on a wide screen and at the width of a phone.
+> The library card was also operated in WebKit, the engine of Safari, but only on
+> a test page. Firefox, the apps of Home Assistant and a screen reader have not
+> been tried, and nobody has paused a real player or sent it a message from a
+> card yet. If a card shows "Custom element doesn't exist" or looks wrong, please
+> [report it](https://github.com/vednolacni/SiloHA/issues) with your Home
+> Assistant version and browser.
 
 ## Adding a card
 
@@ -38,7 +36,7 @@ reload the page once.
 
 ## Silo: now playing
 
-![The now playing card in its two layouts, light and dark](images/card-now-playing.png)
+![The now playing card in its two layouts, light and dark](images/card-now-playing.webp)
 
 ```yaml
 type: custom:siloha-now-playing-card
@@ -77,6 +75,9 @@ Things to know:
   [On-screen messages](messages.md) for what Silo needs for
   a message to arrive. When Silo cannot reach a screen, the box is closed and
   says so.
+- **The poster is a large one** if SiloHA can read the library and the profile
+  you chose during the setup can see the title. Otherwise it is the small one
+  that belongs to the stream, which looks soft in the layout `cover`.
 - **A movie shows no year**, because the media player holds none.
 
 A card with everything switched on:
@@ -95,7 +96,7 @@ idle: hide
 
 ## Silo: who is watching
 
-![The who is watching card, light and dark](images/card-who-is-watching.png)
+![The who is watching card, light and dark](images/card-who-is-watching.webp)
 
 ```yaml
 type: custom:siloha-who-is-watching-card
@@ -131,7 +132,7 @@ Things to know:
 
 ## Silo: library
 
-![The library card with a featured title and as a list](images/card-library.png)
+![The library card with a featured title and as a list](images/card-library.webp)
 
 ```yaml
 type: custom:siloha-library-card
@@ -146,7 +147,7 @@ A tap opens the details: description, cast, quality, versions, and for a series
 its seasons and episodes. From there a title can be marked watched or made a
 favorite, opened in Silo, or its trailer opened in a new tab.
 
-![The details of a movie and of a series, opened from the library card](images/card-library-details.png)
+![The details of a movie and of a series, opened from the library card](images/card-library-details.webp)
 
 **It can start a title on a TV, as an experiment.** Pair a TV in the options of
 SiloHA first, as [Start a title on a TV](launch.md) describes. The details then
@@ -190,7 +191,7 @@ title's page in Silo's web app, in a new tab.
 | `show_rating` | `false` | The rating, that of TMDB if there is one, otherwise IMDb's. |
 | `show_runtime` | `false` | The runtime. |
 | `show_genres` | `false` | The first two genres. |
-| `show_progress` | `true` | How far a started title was watched. |
+| `show_progress` | `true` | How far a started title was watched. A title that is watched again shows this in place of its check mark. |
 | `show_watched` | `true` | A check mark on watched titles, and the number of unwatched episodes on a series. |
 | `new_badge_days` | `3` | For how many days after it was added an unwatched title is marked as new. `0` turns the mark off. |
 | `show_now_playing` | `true` | Mark a title that somebody is watching, with the name of the profile. |
@@ -200,7 +201,7 @@ title's page in Silo's web app, in a new tab.
 | `script` | none | A script for `tap_action: script`. The details offer it as a button, too. |
 | `empty` | `message` | What the card does when there is nothing to show: `message` says so, `hide` removes the card from the dashboard. With a search field it always stays. |
 
-![Continue watching as a row, and a library with its search field](images/card-library-shelves.png)
+![Continue watching as a row, and a library with its search field](images/card-library-shelves.webp)
 
 Movies nobody on this profile has watched yet, the best rated first, in a grid
 with a search field:
@@ -223,9 +224,9 @@ Things to know:
 - **The shelf keeps itself up to date.** SiloHA tells the card when the library
   or the profile's progress changes, and a card reads again at least every 12
   hours. While Silo does not answer, the titles already on show stay.
-- **The mark for who is watching** appears on movies and episodes. A series is
-  not marked while one of its episodes plays, because the players do not say
-  which series an episode belongs to.
+- **The mark for who is watching** appears on movies, on episodes, and on a
+  series while one of its episodes plays. Silo names the series of a stream only
+  by its title, so another series with the same title is marked as well.
 - **A script receives the title as variables:** `player` (the entity of the
   card), `content_id`, `media_type`, `title`, `year`, `series_id`,
   `series_title`, `season_number`, `episode_number`, `open_url` and others.
