@@ -207,6 +207,12 @@
       "failed_requests": {
         "name": "Neuspele zahteve"
       },
+      "open_problem_reports": {
+        "name": "Odprte prijave težav"
+      },
+      "last_backup": {
+        "name": "Zadnja uspešna varnostna kopija"
+      },
       "library_size": {
         "name": "Velikost knjižnice"
       },
@@ -252,6 +258,26 @@
       "realtime": {
         "name": "Sprotne posodobitve"
       },
+      "backup_problem": {
+        "name": "Težava z varnostnim kopiranjem",
+        "state_attributes": {
+          "warnings": {
+            "name": "Opozorila"
+          },
+          "last_run_status": {
+            "name": "Zadnje kopiranje",
+            "state": {
+              "complete": "Končano",
+              "complete_with_warnings": "Končano z opozorili",
+              "failed": "Neuspelo",
+              "interrupted": "Prekinjeno"
+            }
+          },
+          "last_run_finished": {
+            "name": "Konec zadnjega kopiranja"
+          }
+        }
+      },
       "restart_required": {
         "name": "Potreben ponovni zagon",
         "state": {
@@ -272,6 +298,9 @@
       }
     },
     "button": {
+      "backup_now": {
+        "name": "Ustvari varnostno kopijo"
+      },
       "scan_libraries": {
         "name": "Preglej vse knjižnice"
       },
@@ -297,6 +326,68 @@
       }
     },
     "event": {
+      "requests": {
+        "name": "Zahteve za vsebine",
+        "state_attributes": {
+          "event_type": {
+            "name": "Vrsta dogodka",
+            "state": {
+              "request_submitted": "Oddana",
+              "request_approved": "Odobrena",
+              "request_declined": "Zavrnjena",
+              "request_available": "Na voljo",
+              "request_failed": "Neuspela"
+            }
+          },
+          "request_id": {
+            "name": "ID zahteve"
+          },
+          "title": {
+            "name": "Naslov"
+          },
+          "year": {
+            "name": "Leto"
+          },
+          "media_type": {
+            "name": "Vrsta vsebine",
+            "state": {
+              "movie": "Film",
+              "series": "Serija"
+            }
+          },
+          "seasons": {
+            "name": "Sezone"
+          },
+          "status": {
+            "name": "Stanje",
+            "state": {
+              "pending": "Čaka na odobritev",
+              "approved": "Odobrena",
+              "queued": "V čakalni vrsti",
+              "downloading": "Se prenaša",
+              "completed": "Končana"
+            }
+          },
+          "outcome": {
+            "name": "Izid",
+            "state": {
+              "active": "Dejavna",
+              "declined": "Zavrnjena",
+              "cancelled": "Preklicana",
+              "failed": "Neuspela"
+            }
+          },
+          "requested_by": {
+            "name": "Zahteval"
+          },
+          "requested_by_profile_id": {
+            "name": "ID profila, ki je zahteval"
+          },
+          "requested_by_user_id": {
+            "name": "ID uporabnika, ki je zahteval"
+          }
+        }
+      },
       "playback": {
         "name": "Predvajanje",
         "state_attributes": {
@@ -671,6 +762,27 @@
     "refresh_failed": {
       "message": "Osveževanja metapodatkov ni bilo mogoče začeti za: {libraries}. Odgovor strežnika: {error}"
     },
+    "requests_unavailable": {
+      "message": "Ključi API za strežnik {server} ne morejo brati zahtev za vsebine. Potreben je skrbnikov ključ brez izbranih dovoljenj ali z dovoljenjem admin:monitor:read."
+    },
+    "request_decisions_unavailable": {
+      "message": "Ključi API za strežnik {server} ne smejo odločati o zahtevah za vsebine. Potreben je skrbnikov ključ brez izbranih dovoljenj."
+    },
+    "media_requests_disabled": {
+      "message": "Zahteve za vsebine so na strežniku {server} izklopljene. Skrbnik jih lahko vklopi v aplikaciji Silo."
+    },
+    "media_request_not_found": {
+      "message": "Na strežniku Silo ni zahteve za vsebino z ID-jem {request_id}."
+    },
+    "media_request_already_decided": {
+      "message": "O tej zahtevi ni več mogoče odločati, na primer ker je nekdo drug odločil prej. Nič se ni spremenilo. Odgovor strežnika: {error}"
+    },
+    "backup_running": {
+      "message": "Varnostno kopiranje ali obnovitev že poteka. Poskusite znova, ko se konča."
+    },
+    "backup_refused": {
+      "message": "Silo ni začel varnostnega kopiranja: {error}"
+    },
     "item_not_found": {
       "message": "Na strežniku Silo ni vsebine z ID-jem {content_id} ali pa je profil ne sme videti."
     },
@@ -832,6 +944,56 @@
         }
       }
     },
+    "get_requests": {
+      "name": "Pridobi zahteve za vsebine",
+      "description": "Vrne zahteve za vsebine v eni fazi, najnovejše najprej, skupaj s tem, kdo jih je oddal.",
+      "fields": {
+        "view": {
+          "name": "Faza",
+          "description": "Katere zahteve naj vrne. Če je ne izberete, vrne tiste, ki čakajo na odobritev."
+        },
+        "limit": {
+          "name": "Omejitev",
+          "description": "Največje število vrnjenih zahtev."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "approve_request": {
+      "name": "Odobri zahtevo za vsebino",
+      "description": "Odobri zahtevo, ki čaka na odobritev. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Potreben je skrbnikov ključ API brez izbranih dovoljenj.",
+      "fields": {
+        "request_id": {
+          "name": "ID zahteve",
+          "description": "ID zahteve na strežniku Silo. Dobite ga z dejanjem, ki vrne zahteve za vsebine, ali iz dogodkov o zahtevah."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "decline_request": {
+      "name": "Zavrni zahtevo za vsebino",
+      "description": "Zavrne zahtevo, ki še ni bila poslana strežniku za prenose. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Potreben je skrbnikov ključ API brez izbranih dovoljenj.",
+      "fields": {
+        "request_id": {
+          "name": "ID zahteve",
+          "description": "ID zahteve na strežniku Silo. Dobite ga z dejanjem, ki vrne zahteve za vsebine, ali iz dogodkov o zahtevah."
+        },
+        "reason": {
+          "name": "Razlog",
+          "description": "Shrani se pri zahtevi. Ena vrstica, največ 500 znakov."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
     "get_item": {
       "name": "Pridobi podrobnosti vsebine",
       "description": "Vrne podrobnosti ene vsebine: opis, ocene, igralce, slike ter ali jo je profil ogledal ali označil kot priljubljeno. Povezave do slik kmalu potečejo, zato jih ne shranjujte.",
@@ -861,6 +1023,14 @@
         "ebooks": "E-knjige",
         "podcasts": "Podkasti",
         "manga": "Manga"
+      }
+    },
+    "request_view": {
+      "options": {
+        "needs_approval": "Čakajo na odobritev",
+        "in_progress": "V obdelavi",
+        "failed": "Neuspele",
+        "done": "Zaključene"
       }
     },
     "refresh_mode": {

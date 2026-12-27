@@ -46,6 +46,7 @@ MONITOR_CAPABILITIES = {
     Capability.RESOURCES,
     Capability.STATUS,
     Capability.REQUESTS,
+    Capability.ISSUES,
 }
 #: What an unscoped key of an administrator can do: all but the events socket.
 ADMIN_CAPABILITIES = set(Capability) - {Capability.EVENTS}
@@ -111,6 +112,11 @@ async def test_the_probe_changes_nothing_and_mints_one_ticket(
     assert str(uuid.UUID(session_id)) == session_id != playing
     assert (command.body, command.status) == ({}, 422)
     assert silo.commands == []
+    # The one decision is about a request that cannot exist.
+    (decision,) = silo.requests_to("/admin/requests/*/approve")
+    request_id = decision.path.split("/")[3]
+    assert str(uuid.UUID(request_id)) == request_id
+    assert decision.body == {}
 
     assert [(sent.method, sent.path, sent.query) for sent in silo.requests] == [
         ("GET", "/admin/sessions/capabilities", {}),
@@ -127,9 +133,12 @@ async def test_the_probe_changes_nothing_and_mints_one_ticket(
         ("GET", "/admin/requests/counts", {}),
         ("GET", "/admin/stats", {}),
         ("GET", "/libraries", {}),
+        ("GET", "/admin/issues/counts", {}),
+        ("GET", "/admin/backups", {}),
         ("GET", "/scan/capabilities", {}),
+        ("POST", decision.path, {}),
     ]
-    assert all(sent.text == "" for sent in silo.requests if sent is not command)
+    assert all(sent.text == "" for sent in silo.requests if sent not in (command, decision))
     assert len(silo.tickets) == 1
     assert silo.sockets == []
 
@@ -633,6 +642,8 @@ OPTIONAL_READS = [
     ("/admin/requests/counts", Capability.REQUESTS),
     ("/admin/stats", Capability.STATS),
     ("/libraries", Capability.LIBRARIES),
+    ("/admin/issues/counts", Capability.ISSUES),
+    ("/admin/backups", Capability.BACKUPS),
 ]
 #: Reads that decide what the integration sets up.
 CORE_READS = [
@@ -782,6 +793,7 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
     keys = [admin_key, monitor_key] if administrator_first else [monitor_key, admin_key]
 
     item = silo.add_item("Northern Lights")["content_id"]
+    wish = silo.add_request("Paper Harbor")["id"]
     hub = await build_hub(http, silo.url, keys)
 
     assert hub.capabilities == frozenset(Capability)
@@ -803,6 +815,9 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
         Capability.STATS: lambda client: client.admin_stats(),
         Capability.LIBRARIES: lambda client: client.libraries(),
         Capability.SCAN: lambda client: client.scan_capabilities(),
+        Capability.ISSUES: lambda client: client.issue_counts(),
+        Capability.BACKUPS: lambda client: client.backups(),
+        Capability.REQUEST_DECISIONS: lambda client: client.decide_request(wish, "approve"),
     }
     used: dict[Capability, str | None] = {}
     for capability, call in calls.items():

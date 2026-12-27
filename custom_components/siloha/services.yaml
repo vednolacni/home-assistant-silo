@@ -162,6 +162,56 @@ search:
         config_entry:
           integration: siloha
 
+get_requests:
+  fields:
+    view:
+      default: needs_approval
+      selector:
+        select:
+          translation_key: request_view
+          options:
+            - needs_approval
+            - in_progress
+            - failed
+            - done
+    limit:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 50
+          mode: box
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: siloha
+
+approve_request:
+  fields:
+    request_id:
+      required: true
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: siloha
+
+decline_request:
+  fields:
+    request_id:
+      required: true
+      selector:
+        text:
+    reason:
+      example: "This movie is already on a streaming service."
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: siloha
+
 get_item:
   fields:
     content_id:

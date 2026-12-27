@@ -207,6 +207,12 @@
       "failed_requests": {
         "name": "Failed requests"
       },
+      "open_problem_reports": {
+        "name": "Open problem reports"
+      },
+      "last_backup": {
+        "name": "Last successful backup"
+      },
       "library_size": {
         "name": "Library size"
       },
@@ -252,6 +258,26 @@
       "realtime": {
         "name": "Live updates"
       },
+      "backup_problem": {
+        "name": "Backup problem",
+        "state_attributes": {
+          "warnings": {
+            "name": "Warnings"
+          },
+          "last_run_status": {
+            "name": "Last run",
+            "state": {
+              "complete": "Complete",
+              "complete_with_warnings": "Complete with warnings",
+              "failed": "Failed",
+              "interrupted": "Interrupted"
+            }
+          },
+          "last_run_finished": {
+            "name": "Last run finished"
+          }
+        }
+      },
       "restart_required": {
         "name": "Restart required",
         "state": {
@@ -272,6 +298,9 @@
       }
     },
     "button": {
+      "backup_now": {
+        "name": "Back up now"
+      },
       "scan_libraries": {
         "name": "Scan all libraries"
       },
@@ -297,6 +326,68 @@
       }
     },
     "event": {
+      "requests": {
+        "name": "Media requests",
+        "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "request_submitted": "Submitted",
+              "request_approved": "Approved",
+              "request_declined": "Declined",
+              "request_available": "Available",
+              "request_failed": "Failed"
+            }
+          },
+          "request_id": {
+            "name": "Request ID"
+          },
+          "title": {
+            "name": "Title"
+          },
+          "year": {
+            "name": "Year"
+          },
+          "media_type": {
+            "name": "Media type",
+            "state": {
+              "movie": "Movie",
+              "series": "Series"
+            }
+          },
+          "seasons": {
+            "name": "Seasons"
+          },
+          "status": {
+            "name": "Status",
+            "state": {
+              "pending": "Awaiting approval",
+              "approved": "Approved",
+              "queued": "Queued",
+              "downloading": "Downloading",
+              "completed": "Completed"
+            }
+          },
+          "outcome": {
+            "name": "Outcome",
+            "state": {
+              "active": "Active",
+              "declined": "Declined",
+              "cancelled": "Cancelled",
+              "failed": "Failed"
+            }
+          },
+          "requested_by": {
+            "name": "Requested by"
+          },
+          "requested_by_profile_id": {
+            "name": "Requester's profile ID"
+          },
+          "requested_by_user_id": {
+            "name": "Requester's user ID"
+          }
+        }
+      },
       "playback": {
         "name": "Playback",
         "state_attributes": {
@@ -671,6 +762,27 @@
     "refresh_failed": {
       "message": "The metadata refresh could not be started for: {libraries}. The server answered: {error}"
     },
+    "requests_unavailable": {
+      "message": "The API keys of {server} cannot read media requests. This needs an administrator's key without scopes or with the scope admin:monitor:read."
+    },
+    "request_decisions_unavailable": {
+      "message": "The API keys of {server} may not decide media requests. This needs an administrator's key without scopes."
+    },
+    "media_requests_disabled": {
+      "message": "Media requests are switched off on {server}. An administrator can switch them on in Silo."
+    },
+    "media_request_not_found": {
+      "message": "The Silo server has no media request with the ID {request_id}."
+    },
+    "media_request_already_decided": {
+      "message": "This request can no longer be decided, for example because somebody else was faster. Nothing was changed. The server answered: {error}"
+    },
+    "backup_running": {
+      "message": "A backup or a restore is already running. Try again when it has finished."
+    },
+    "backup_refused": {
+      "message": "Silo did not start the backup: {error}"
+    },
     "item_not_found": {
       "message": "The Silo server has no item with the ID {content_id}, or the profile may not see it."
     },
@@ -832,6 +944,56 @@
         }
       }
     },
+    "get_requests": {
+      "name": "Get media requests",
+      "description": "Returns the media requests of one stage, the newest first, with who asked for them.",
+      "fields": {
+        "view": {
+          "name": "Stage",
+          "description": "Which requests to return. Without it, those that await approval."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "The largest number of requests to return."
+        },
+        "config_entry_id": {
+          "name": "Silo server",
+          "description": "The server the action is for. Not needed if only one is set up."
+        }
+      }
+    },
+    "approve_request": {
+      "name": "Approve media request",
+      "description": "Approves a request that awaits approval. Only administrators of Home Assistant and automations can do this. Needs an administrator's API key without scopes.",
+      "fields": {
+        "request_id": {
+          "name": "Request ID",
+          "description": "Silo's ID of the request. The action that returns media requests and the request events provide it."
+        },
+        "config_entry_id": {
+          "name": "Silo server",
+          "description": "The server the action is for. Not needed if only one is set up."
+        }
+      }
+    },
+    "decline_request": {
+      "name": "Decline media request",
+      "description": "Declines a request that has not been sent to a download server yet. Only administrators of Home Assistant and automations can do this. Needs an administrator's API key without scopes.",
+      "fields": {
+        "request_id": {
+          "name": "Request ID",
+          "description": "Silo's ID of the request. The action that returns media requests and the request events provide it."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Stored with the request. One line, at most 500 characters."
+        },
+        "config_entry_id": {
+          "name": "Silo server",
+          "description": "The server the action is for. Not needed if only one is set up."
+        }
+      }
+    },
     "get_item": {
       "name": "Get item details",
       "description": "Returns the details of one item: description, ratings, cast, artwork, and whether the profile has watched it or marked it as a favorite. The artwork links expire soon, so do not store them.",
@@ -861,6 +1023,14 @@
         "ebooks": "E-books",
         "podcasts": "Podcasts",
         "manga": "Manga"
+      }
+    },
+    "request_view": {
+      "options": {
+        "needs_approval": "Awaiting approval",
+        "in_progress": "In progress",
+        "failed": "Failed",
+        "done": "Closed"
       }
     },
     "refresh_mode": {

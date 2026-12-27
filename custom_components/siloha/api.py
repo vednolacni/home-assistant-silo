@@ -41,6 +41,8 @@ _REDIRECTS: Final = frozenset({301, 302, 303, 307, 308})
 #: Sequenced session commands. Terminate has its own contract.
 COMMAND_ACTIONS: Final = ("pause", "resume", "stop", "message")
 MAX_DEADLINE_MS: Final = 10000
+#: What an administrator can decide about a media request.
+REQUEST_DECISIONS: Final = ("approve", "decline")
 
 
 class SiloError(Exception):
@@ -621,6 +623,35 @@ class SiloClient:
     async def request_counts(self) -> dict[str, Any]:
         """Media request queue counters."""
         return _mapping(await self.request("GET", "/admin/requests/counts"))
+
+    async def admin_requests(self, **params: Any) -> dict[str, Any]:
+        """One page of the media requests, the newest first."""
+        return _mapping(await self.request("GET", "/admin/requests", params=params))
+
+    async def decide_request(
+        self, request_id: str, action: str, *, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Approve or decline a media request. Needs an unscoped administrator key.
+
+        It is sent once: the server does not call it safe to repeat.
+        """
+        if action not in REQUEST_DECISIONS:
+            raise ValueError(f"unknown decision: {action}")
+        path = f"/admin/requests/{quote(request_id, safe='')}/{action}"
+        body = {"reason": reason} if reason else {}
+        return _mapping(await self.request("POST", path, json=body))
+
+    async def issue_counts(self) -> dict[str, Any]:
+        """How many problem reports of viewers are open, resolved and dismissed."""
+        return _mapping(await self.request("GET", "/admin/issues/counts"))
+
+    async def backups(self) -> dict[str, Any]:
+        """The server's backups and their state. Needs an unscoped administrator key."""
+        return _mapping(await self.request("GET", "/admin/backups"))
+
+    async def start_backup(self) -> dict[str, Any]:
+        """Start a backup. ``SiloConflictError`` while another one is running."""
+        return _mapping(await self.request("POST", "/admin/backups"))
 
     async def admin_stats(self) -> dict[str, Any]:
         """Dashboard totals. Needs an unscoped administrator key."""

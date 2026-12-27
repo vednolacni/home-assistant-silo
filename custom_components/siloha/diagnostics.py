@@ -79,7 +79,7 @@ TO_REDACT_SERVER = {
     "username",
     "uuid",
 }
-SERVER_DOCUMENTS = ("status", "resources", "requests", "stats")
+SERVER_DOCUMENTS = ("status", "resources", "requests", "stats", "issues")
 #: The technical side of a session. Who watches what is left out.
 SESSION_FIELDS = (
     "media_type",
@@ -131,6 +131,10 @@ def _runtime(runtime: SilohaRuntime) -> dict[str, Any]:
     libraries = runtime.libraries
     sessions = runtime.sessions.data or {}
     coordinators = {"sessions": _coordinator(runtime.sessions), "server": _coordinator(server)}
+    if runtime.requests is not None:
+        coordinators["requests"] = _coordinator(runtime.requests)
+    if runtime.backups is not None:
+        coordinators["backups"] = _coordinator(runtime.backups)
     catalog: dict[str, Any] | None = None
     if library is not None:
         coordinators["library"] = _coordinator(library)

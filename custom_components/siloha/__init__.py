@@ -13,6 +13,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from .admin_data import async_setup_admin_data
 from .api import SiloAuthError, SiloClient, SiloError, SiloNotFoundError, SiloRedirectError
 from .const import (
     CONF_CREATED_KEY_ID,
@@ -33,6 +34,7 @@ from .dashboard import async_register_cards
 from .entity import async_ensure_server_device
 from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub
 from .realtime import RealtimeStop, SiloRealtime
+from .request_services import async_setup_request_services
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,6 +59,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the integration's actions and serve its dashboard cards."""
     async_setup_services(hass)
+    async_setup_request_services(hass)
     await async_register_cards(hass)
     if hass.http is not None:
         # Needs the web server, which Home Assistant can run without.
@@ -151,6 +154,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bo
     )
     entry.runtime_data = runtime
     entry.async_on_unload(runtime.async_close)
+    await async_setup_admin_data(hass, entry)
 
     channels = ["sessions"] if sessions.enabled else []
     if library is not None:

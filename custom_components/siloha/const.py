@@ -63,6 +63,11 @@ EVENT_LIBRARY_ITEM_ADDED: Final = "library_item_added"
 EVENT_LIBRARY_ITEMS_ADDED: Final = "library_items_added"
 EVENT_LIBRARY_ITEM_REMOVED: Final = "library_item_removed"
 EVENT_LIBRARY_ITEMS_REMOVED: Final = "library_items_removed"
+EVENT_REQUEST_SUBMITTED: Final = "request_submitted"
+EVENT_REQUEST_APPROVED: Final = "request_approved"
+EVENT_REQUEST_DECLINED: Final = "request_declined"
+EVENT_REQUEST_AVAILABLE: Final = "request_available"
+EVENT_REQUEST_FAILED: Final = "request_failed"
 
 PLAYBACK_EVENTS: Final = (
     EVENT_PLAYBACK_STARTED,
@@ -76,6 +81,13 @@ LIBRARY_EVENTS: Final = (
     EVENT_LIBRARY_ITEM_REMOVED,
     EVENT_LIBRARY_ITEMS_REMOVED,
 )
+REQUEST_EVENTS: Final = (
+    EVENT_REQUEST_SUBMITTED,
+    EVENT_REQUEST_APPROVED,
+    EVENT_REQUEST_DECLINED,
+    EVENT_REQUEST_AVAILABLE,
+    EVENT_REQUEST_FAILED,
+)
 
 # Services
 SERVICE_SEND_MESSAGE: Final = "send_message"
@@ -86,6 +98,9 @@ SERVICE_MARK_WATCHED: Final = "mark_watched"
 SERVICE_SET_FAVORITE: Final = "set_favorite"
 SERVICE_SEARCH: Final = "search"
 SERVICE_GET_ITEM: Final = "get_item"
+SERVICE_GET_REQUESTS: Final = "get_requests"
+SERVICE_APPROVE_REQUEST: Final = "approve_request"
+SERVICE_DECLINE_REQUEST: Final = "decline_request"
 
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 ATTR_LIBRARY_ID: Final = "library_id"
@@ -102,6 +117,8 @@ ATTR_LIMIT: Final = "limit"
 ATTR_MESSAGE: Final = "message"
 ATTR_TITLE: Final = "title"
 ATTR_REASON: Final = "reason"
+ATTR_REQUEST_ID: Final = "request_id"
+ATTR_VIEW: Final = "view"
 
 #: Words people use for a library type, mapped to Silo's own type names.
 LIBRARY_TYPE_ALIASES: Final[dict[str, tuple[str, ...]]] = {

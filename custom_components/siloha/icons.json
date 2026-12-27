@@ -7,6 +7,12 @@
           "on": "mdi:access-point-network"
         }
       },
+      "backup_problem": {
+        "default": "mdi:cloud-check-outline",
+        "state": {
+          "on": "mdi:cloud-alert-outline"
+        }
+      },
       "restart_required": {
         "default": "mdi:check-circle-outline",
         "state": {
@@ -15,6 +21,9 @@
       }
     },
     "button": {
+      "backup_now": {
+        "default": "mdi:backup-restore"
+      },
       "scan_libraries": {
         "default": "mdi:folder-sync"
       },
@@ -23,6 +32,21 @@
       }
     },
     "event": {
+      "requests": {
+        "default": "mdi:movie-search",
+        "state_attributes": {
+          "event_type": {
+            "default": "mdi:movie-search",
+            "state": {
+              "request_submitted": "mdi:clipboard-plus-outline",
+              "request_approved": "mdi:clipboard-check-outline",
+              "request_declined": "mdi:clipboard-remove-outline",
+              "request_available": "mdi:movie-check",
+              "request_failed": "mdi:clipboard-alert-outline"
+            }
+          }
+        }
+      },
       "playback": {
         "default": "mdi:play-pause",
         "state_attributes": {
@@ -103,6 +127,9 @@
       "failed_requests": {
         "default": "mdi:clipboard-alert-outline"
       },
+      "open_problem_reports": {
+        "default": "mdi:message-alert-outline"
+      },
       "users": {
         "default": "mdi:account-multiple"
       },
@@ -147,6 +174,15 @@
     },
     "search": {
       "service": "mdi:magnify"
+    },
+    "get_requests": {
+      "service": "mdi:clipboard-list-outline"
+    },
+    "approve_request": {
+      "service": "mdi:clipboard-check-outline"
+    },
+    "decline_request": {
+      "service": "mdi:clipboard-remove-outline"
     },
     "get_item": {
       "service": "mdi:information-outline"

@@ -33,6 +33,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .backups import last_success
 from .coordinator import SilohaConfigEntry, SilohaRuntime, card_title
 from .entity import SilohaEntity
 from .hub import Capability
@@ -45,8 +46,8 @@ MAX_SESSION_ROWS = 25
 #: Bound of the 64-bit integers of the API contract.
 _INT64 = 2**63
 
-type Source = Literal["sessions", "server", "library"]
-type ServerDocument = Literal["status", "resources", "requests", "stats"]
+type Source = Literal["sessions", "server", "library", "backups"]
+type ServerDocument = Literal["status", "resources", "requests", "stats", "issues"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -322,6 +323,17 @@ def _takes_requests(runtime: SilohaRuntime) -> bool:
     return runtime.hub.has(Capability.REQUESTS) and enabled is not False
 
 
+def _takes_problem_reports(runtime: SilohaRuntime) -> bool:
+    """Whether reports of viewers can be counted and are switched on."""
+    enabled = _dig(_document(runtime, "issues"), "enabled")
+    return runtime.hub.has(Capability.ISSUES) and enabled is not False
+
+
+def _last_backup(runtime: SilohaRuntime) -> datetime | None:
+    backups = runtime.backups
+    return last_success(backups.data) if backups is not None and backups.data else None
+
+
 def _counts_users(runtime: SilohaRuntime) -> bool:
     return runtime.hub.has(Capability.STATS) or runtime.hub.has(Capability.DIRECTORY)
 
@@ -543,6 +555,23 @@ SENSORS: tuple[SilohaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SilohaSensorEntityDescription(
+        key="open_problem_reports",
+        source="server",
+        document="issues",
+        exists_fn=_takes_problem_reports,
+        value_fn=_counter("issues", "open"),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SilohaSensorEntityDescription(
+        key="last_backup",
+        source="backups",
+        exists_fn=_has(Capability.BACKUPS),
+        value_fn=_last_backup,
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SilohaSensorEntityDescription(
         key="library_size",
         source="server",
         document="stats",
@@ -633,6 +662,8 @@ def _coordinator(runtime: SilohaRuntime, source: Source) -> DataUpdateCoordinato
         return runtime.sessions
     if source == "library":
         return runtime.library
+    if source == "backups":
+        return runtime.backups
     return runtime.server
 
 

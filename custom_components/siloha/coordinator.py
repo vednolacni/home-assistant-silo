@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from functools import partial
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
@@ -44,6 +44,9 @@ from .hub import Capability, SiloHub
 from .models import SiloLibrary, SiloProfile, SiloSession
 from .realtime import SiloRealtime
 from .tracking import RereadGate, SessionTracker, SessionUpdate
+
+if TYPE_CHECKING:
+    from .admin_data import SiloBackupsCoordinator, SiloRequestsCoordinator
 
 __all__ = [
     "SiloLibraryCoordinator",
@@ -271,6 +274,7 @@ class SiloServerData:
     resources: dict[str, Any] | None = None
     requests: dict[str, Any] | None = None
     stats: dict[str, Any] | None = None
+    issues: dict[str, Any] | None = None
 
 
 class SiloServerCoordinator(DataUpdateCoordinator[SiloServerData]):
@@ -330,6 +334,7 @@ class SiloServerCoordinator(DataUpdateCoordinator[SiloServerData]):
             (Capability.RESOURCES, "resources", "system_resources"),
             (Capability.REQUESTS, "requests", "request_counts"),
             (Capability.STATS, "stats", "admin_stats"),
+            (Capability.ISSUES, "issues", "issue_counts"),
         )
         attempted = failed = 0
         last_error: SiloError | None = None
@@ -563,6 +568,10 @@ class SilohaRuntime:
     pictures: PictureStore | None = field(init=False, default=None)
     #: Ends the subscriptions of library cards, one callback for each.
     watchers: set[CALLBACK_TYPE] = field(init=False, default_factory=set)
+    #: Open media requests. None when they cannot be read or are switched off.
+    requests: SiloRequestsCoordinator | None = field(init=False, default=None)
+    #: None when no key may read the backups.
+    backups: SiloBackupsCoordinator | None = field(init=False, default=None)
 
     def __post_init__(self) -> None:
         """Prepare what library cards ask for. Nothing is read yet."""

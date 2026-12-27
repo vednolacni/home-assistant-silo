@@ -59,6 +59,9 @@ class Capability(StrEnum):
     STATS = "stats"  # dashboard totals
     LIBRARIES = "libraries"  # administrator library list
     SCAN = "scan"  # start library scans
+    REQUEST_DECISIONS = "request_decisions"  # approve and decline media requests
+    BACKUPS = "backups"  # read the state of the backups and start one
+    ISSUES = "issues"  # counters of the problem reports of viewers
 
 
 class SiloUnsupportedError(SiloError):
@@ -136,6 +139,26 @@ async def _may_control(client: SiloClient) -> bool:
         return err.status in _ADMITTED
     # The contract has no success for an empty command. A server that gives one
     # did admit the key.
+    return True
+
+
+async def _may_decide_requests(client: SiloClient) -> bool:
+    """Whether this key may approve and decline media requests.
+
+    No document tells, because the list also answers a key that may only
+    watch. So a request that cannot exist is approved: the server makes up
+    numbers for its requests, never a UUID, so nothing can be decided. A key
+    without the right is refused before the operation looks for the request.
+    Nothing else depends on this, so a server failure does not end the probe.
+    """
+    try:
+        await client.decide_request(str(uuid.uuid4()), "approve")
+    except (SiloAuthError, SiloRateLimitError):
+        raise
+    except SiloUnavailableError as err:
+        _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
+    except SiloApiError as err:
+        return err.status in _ADMITTED
     return True
 
 
@@ -245,6 +268,8 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
         (Capability.REQUESTS, client.request_counts),
         (Capability.STATS, client.admin_stats),
         (Capability.LIBRARIES, lambda: client.request("GET", "/libraries")),
+        (Capability.ISSUES, client.issue_counts),
+        (Capability.BACKUPS, client.backups),
     )
     for capability, call in optional:
         if await _admitted(call()):
@@ -252,6 +277,9 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
 
     if _feature_on(await _attempt(client.scan_capabilities())):
         found.add(Capability.SCAN)
+
+    if await _may_decide_requests(client):
+        found.add(Capability.REQUEST_DECISIONS)
 
     return access
 

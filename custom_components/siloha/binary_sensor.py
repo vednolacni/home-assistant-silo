@@ -1,4 +1,4 @@
-"""Binary sensors: the live updates connection and a pending server restart.
+"""Binary sensors: the live updates connection, a pending restart, the backups.
 
 They are described the way the sensors are: a description names the
 coordinator that drives the entity, decides whether it exists and reads the
@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from .backups import has_problem, problem_details
 from .coordinator import SilohaConfigEntry, SilohaRuntime
 from .entity import SilohaEntity
 from .hub import Capability
@@ -30,7 +31,7 @@ from .models import parse_datetime
 
 PARALLEL_UPDATES = 0
 
-type Source = Literal["sessions", "server", "library"]
+type Source = Literal["sessions", "server", "library", "backups"]
 type ServerDocument = Literal["status", "resources", "requests", "stats"]
 
 
@@ -94,6 +95,11 @@ def _restart_attributes(runtime: SilohaRuntime) -> dict[str, Any]:
     return attributes
 
 
+def _backup_report(runtime: SilohaRuntime) -> dict[str, Any]:
+    """The last report on the backups, empty while there is none."""
+    return (runtime.backups.data or {}) if runtime.backups is not None else {}
+
+
 BINARY_SENSORS: tuple[SilohaBinarySensorEntityDescription, ...] = (
     # The sessions coordinator only passes on what the socket reports: see
     # SilohaRuntime.async_handle_realtime_state.
@@ -116,6 +122,15 @@ BINARY_SENSORS: tuple[SilohaBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
+    SilohaBinarySensorEntityDescription(
+        key="backup_problem",
+        source="backups",
+        exists_fn=lambda runtime: runtime.hub.has(Capability.BACKUPS),
+        value_fn=lambda runtime: has_problem(_backup_report(runtime)),
+        attributes_fn=lambda runtime: problem_details(_backup_report(runtime)),
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
 )
 
 
@@ -125,6 +140,8 @@ def _coordinator(runtime: SilohaRuntime, source: Source) -> DataUpdateCoordinato
         return runtime.sessions
     if source == "library":
         return runtime.library
+    if source == "backups":
+        return runtime.backups
     return runtime.server
 
 

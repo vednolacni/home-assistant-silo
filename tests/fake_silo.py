@@ -114,6 +114,7 @@ DEFAULT_PROBLEMS: Final = {
 
 _MAX_SEQUENCE: Final = 9007199254740991
 _COMMANDS: Final = ("pause", "resume", "stop", "message")
+_REQUEST_VIEWS: Final = ("done", "failed", "in_progress", "needs_approval")
 _IMAGE_QUERY: Final = (
     "image_size",
     "poster_width",
@@ -558,6 +559,15 @@ def _check_body(
             raise _invalid(f"body.{name}", "invalid_value", "the value is not acceptable")
 
 
+def _request_view(row: Mapping[str, Any]) -> str:
+    """The view of the request list that holds a request."""
+    if row["outcome"] == "failed":
+        return "failed"
+    if row["outcome"] != "active" or row["status"] == "completed":
+        return "done"
+    return "needs_approval" if row["status"] == "pending" else "in_progress"
+
+
 def _text(low: int = 0, high: int | None = None) -> Callable[[Any], bool]:
     def check(value: Any) -> bool:
         return isinstance(value, str) and len(value) >= low and (high is None or len(value) <= high)
@@ -910,6 +920,40 @@ class FakeSilo:
             "needs_approval": 3,
             "requests_enabled": True,
         }
+        #: Media requests by id, shaped like ``GET /admin/requests`` items. While
+        #: there is one, the counters above are counted from these instead;
+        #: ``requests_enabled`` always comes from ``request_counts``.
+        self.media_requests: dict[str, dict[str, Any]] = {}
+        #: ``GET /admin/issues/counts``.
+        self.issue_counts: dict[str, Any] = {
+            "dismissed": 1,
+            "enabled": True,
+            "open": 2,
+            "resolved": 7,
+        }
+        #: ``GET /admin/backups``, without the two members for a running backup.
+        self.backups: dict[str, Any] = {
+            "busy": False,
+            "destination": "local",
+            "destination_available": True,
+            "enabled": True,
+            "encrypted": False,
+            "items": [],
+            "keep": 7,
+            "key_check": "",
+            "key_confirmed": True,
+            "last_run": {
+                "id": "20261220T030000Z-nightly",
+                "kind": "nightly",
+                "status": "complete",
+                "started_at": "2026-12-20T03:00:00.000Z",
+                "finished_at": "2026-12-20T03:04:00.000Z",
+            },
+            "last_success_at": "2026-12-20T03:04:00.000Z",
+            "other_server_ids": [],
+            "server_id": "silo-fake-7d1c2b",
+            "warnings": [],
+        }
         #: ``GET /admin/stats``.
         self.stats: dict[str, Any] = {
             "active_streams": 0,
@@ -1203,6 +1247,49 @@ class FakeSilo:
             label=label,
         )
         return secret
+
+    def add_request(
+        self,
+        title: str = "Granite Tide",
+        *,
+        status: str = "pending",
+        outcome: str = "active",
+        media_type: str = "movie",
+        user: Mapping[str, Any] | None = None,
+        request_id: str | None = None,
+        **fields: Any,
+    ) -> dict[str, Any]:
+        """Add a media request, made by the first profile of an account.
+
+        Change the row to move the request on, as the server would.
+        """
+        user = user or self.owner
+        number = next(self._ids)
+        # One second apart, so that the order of the list is certain.
+        made = timestamp(datetime(2026, 12, 20, 12, tzinfo=UTC) + timedelta(seconds=number))
+        row: dict[str, Any] = {
+            "id": request_id or str(number),
+            "title": title,
+            "year": 2024,
+            "media_type": media_type,
+            "status": status,
+            "outcome": outcome,
+            "seasons": [],
+            "season_progress": [],
+            "targets": [],
+            "provider": "tmdb",
+            "source": "request",
+            "tmdb_id": str(900000 + number),
+            "is_anime": False,
+            "created_at": made,
+            "updated_at": made,
+            "requested_by_user_id": user["id"],
+            "requested_by_profile_id": self.profiles[user["id"]][0]["id"],
+            "poster_url": f"/api/v2/artwork/requests/{number}",
+        }
+        row.update(fields)
+        self.media_requests[row["id"]] = row
+        return row
 
     async def revoke_key(self, secret: str) -> None:
         """Delete a key and close its events sockets with 4002."""
@@ -2334,7 +2421,111 @@ class FakeSilo:
 
     @_operation("GET", "/admin/requests/counts", access="admin", scopes=(MONITOR,))
     def _get_request_counts(self, call: _Call) -> Any:
-        return self.request_counts
+        if not self.media_requests:
+            return self.request_counts
+        views = [_request_view(row) for row in self.media_requests.values()]
+        return {
+            **{name: views.count(name) for name in _REQUEST_VIEWS},
+            "requests_enabled": self.request_counts["requests_enabled"],
+        }
+
+    @_operation(
+        "GET",
+        "/admin/requests",
+        access="admin",
+        scopes=(MONITOR,),
+        query=(
+            "view",
+            "status",
+            "outcome",
+            "media_type",
+            "requested_by_user_id",
+            "q",
+            "limit",
+            "cursor",
+        ),
+    )
+    def _list_requests(self, call: _Call) -> Any:
+        query = call.request.query
+        for name in ("status", "outcome", "media_type", "requested_by_user_id"):
+            if name in query:
+                raise NotImplementedError(f"the fake does not implement {name}")
+        call.number("limit", 50, 1, 50)
+        view = query.get("view")
+        if view is not None and view not in _REQUEST_VIEWS:
+            raise _invalid("query.view", "invalid_value", "expected a known view")
+        wanted = query.get("q", "").strip()
+        rows = [
+            row
+            for row in self.media_requests.values()
+            if (view is None or _request_view(row) == view)
+            and (wanted.casefold() in row["title"].casefold() or wanted == row["tmdb_id"])
+        ]
+        rows.sort(key=lambda row: row["created_at"], reverse=True)
+        return self._page(call, rows)
+
+    def _decide(self, call: _Call, admitted: Iterable[str], **changes: str) -> Any:
+        _check_body(call.body, optional={"reason": _text()})
+        row = self.media_requests.get(call.params["id"])
+        if row is None:
+            raise _Problem(404, "not_found", "Request not found.")
+        if row["outcome"] != "active" or row["status"] not in admitted:
+            raise _Problem(409, "conflict", "The request is not in a state that allows this.")
+        # Requests that are switched off do not keep an administrator from deciding.
+        row.update(changes)
+        row["updated_at"] = timestamp()
+        if call.body.get("reason"):
+            row["outcome_reason"] = call.body["reason"]
+        return row
+
+    @_operation("POST", "/admin/requests/{id}/approve", access="admin", body="optional")
+    def _approve_request(self, call: _Call) -> Any:
+        return self._decide(call, ("pending",), status="approved")
+
+    @_operation("POST", "/admin/requests/{id}/decline", access="admin", body="optional")
+    def _decline_request(self, call: _Call) -> Any:
+        return self._decide(call, ("pending", "approved"), outcome="declined")
+
+    @_operation("GET", "/admin/issues/counts", access="admin", scopes=(MONITOR,))
+    def _get_issue_counts(self, call: _Call) -> Any:
+        return self.issue_counts
+
+    @_operation("GET", "/admin/backups", access="admin")
+    def _get_backups(self, call: _Call) -> Any:
+        return self.backups
+
+    @_operation("POST", "/admin/backups", access="admin")
+    def _start_backup(self, call: _Call) -> Any:
+        if self.backups["busy"]:
+            raise _Problem(409, "conflict", "Another backup or restore is running.")
+        started = timestamp()
+        backup_id = f"backup-{next(self._ids):04d}"
+        self.backups["busy"] = True
+        self.backups["active"] = {
+            "backup_id": backup_id,
+            "operation": "backup",
+            "started_at": started,
+            "progress": 0,
+            "message": "",
+        }
+        return web.json_response(
+            {"id": backup_id, "kind": "manual", "status": "in_progress"}, status=202
+        )
+
+    def finish_backup(self, status: str = "complete") -> None:
+        """End the running backup."""
+        active = self.backups.pop("active")
+        now = timestamp()
+        self.backups["busy"] = False
+        self.backups["last_run"] = {
+            "id": active["backup_id"],
+            "kind": "manual",
+            "status": status,
+            "started_at": active["started_at"],
+            "finished_at": now,
+        }
+        if status.startswith("complete"):
+            self.backups["last_success_at"] = now
 
     @_operation("GET", "/admin/stats", access="admin", query=("refresh",))
     def _get_stats(self, call: _Call) -> Any:

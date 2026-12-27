@@ -1,25 +1,37 @@
-"""Buttons that start a library scan: one for every library and one per library."""
+"""Buttons that start work on the server: library scans and a backup.
+
+One button scans every library, and each library has one of its own.
+"""
 
 from __future__ import annotations
 
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, ButtonEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
+from .admin_data import SiloBackupsCoordinator
+from .api import SiloConflictError, SiloError
+from .backups import refused_as_busy
 from .const import DOMAIN
 from .coordinator import SilohaConfigEntry, SiloServerCoordinator
 from .entity import SilohaEntity, object_prefix, server_identifier
 from .hub import Capability
 from .models import SiloLibrary
-from .services import async_scan_libraries
+from .services import _request_error, async_scan_libraries
 
 PARALLEL_UPDATES = 0
 
 KEY_SCAN_LIBRARIES = "scan_libraries"
 KEY_SCAN_LIBRARY = "scan_library"
+KEY_BACKUP_NOW = "backup_now"
 
 
 def _library_unique_id(entry: SilohaConfigEntry, library_id: str) -> str:
@@ -31,8 +43,10 @@ async def async_setup_entry(
     entry: SilohaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create the scan buttons and keep creating them as libraries appear."""
+    """Create the backup button and the scan buttons, those as libraries appear."""
     runtime = entry.runtime_data
+    if runtime.backups is not None:
+        async_add_entities([SiloBackupButton(runtime.backups, entry)])
     if not runtime.hub.has(Capability.SCAN):
         return
 
@@ -72,6 +86,50 @@ async def async_setup_entry(
         # Without the administrator's list the libraries are the ones the
         # acting profile sees, and those arrive with the library coordinator.
         entry.async_on_unload(runtime.library.async_add_listener(add_library_buttons))
+
+
+class SiloBackupButton(SilohaEntity[SiloBackupsCoordinator], ButtonEntity):
+    """Start a backup of the server."""
+
+    def __init__(self, coordinator: SiloBackupsCoordinator, entry: SilohaConfigEntry) -> None:
+        """Create the button under the server device."""
+        super().__init__(coordinator, entry, KEY_BACKUP_NOW, BUTTON_DOMAIN)
+
+    async def _async_check_user(self) -> None:
+        """Let only administrators and automations through.
+
+        Home Assistant checks no more than that a user may control the entity.
+        It hands the context of the call to the entity right before the press,
+        and a call without a user comes from an automation.
+        """
+        context = self._context
+        if context is None or not context.user_id:
+            return
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if user is None:
+            raise UnknownUser(context=context, entity_id=self.entity_id)
+        if not user.is_admin:
+            raise Unauthorized(context=context, entity_id=self.entity_id)
+
+    async def async_press(self) -> None:
+        """Start a backup and follow it more closely until it is done."""
+        await self._async_check_user()
+        try:
+            await self.coordinator.async_start_backup()
+        except SiloConflictError as err:
+            # The report tells why, and shows what is running.
+            await self.coordinator.async_refresh()
+            if refused_as_busy(err.code, self.coordinator.data or {}):
+                key = "backup_running"
+            else:
+                key = "backup_refused"
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=key,
+                translation_placeholders={"error": str(err)},
+            ) from err
+        except SiloError as err:
+            raise _request_error(err) from err
 
 
 class SiloScanLibrariesButton(SilohaEntity[SiloServerCoordinator], ButtonEntity):

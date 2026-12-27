@@ -101,6 +101,8 @@ CAPABILITY_ERRORS = {
     Capability.SCAN: "scan_unavailable",
     Capability.LIBRARIES: "libraries_unavailable",
     Capability.CATALOG: "catalog_unavailable",
+    Capability.REQUESTS: "requests_unavailable",
+    Capability.REQUEST_DECISIONS: "request_decisions_unavailable",
 }
 
 _SEPARATORS = re.compile(r"[\s_-]+")

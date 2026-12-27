@@ -227,6 +227,7 @@ async def test_scan_buttons(hass: HomeAssistant, silo: FakeSilo, admin_key: str)
     silo.add_library("Attic", library_id="3", enabled=False)
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     assert {item for item in entity_ids(hass, entry) if item.startswith("button.")} == {
+        "button.siloha_backup_now",
         "button.siloha_scan_libraries",
         "button.siloha_scan_library_movies",
         "button.siloha_scan_library_tv_shows",

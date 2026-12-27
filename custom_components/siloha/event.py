@@ -14,7 +14,7 @@ from homeassistant.components.event import DOMAIN as EVENT_DOMAIN, EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import LIBRARY_EVENTS, PLAYBACK_EVENTS
+from .const import LIBRARY_EVENTS, PLAYBACK_EVENTS, REQUEST_EVENTS
 from .coordinator import SilohaConfigEntry
 from .entity import object_prefix, server_device_info, server_identifier
 
@@ -22,6 +22,7 @@ PARALLEL_UPDATES = 0
 
 KEY_PLAYBACK = "playback"
 KEY_LIBRARY = "library"
+KEY_REQUESTS = "requests"
 
 #: Attribute names the event platform keeps for itself.
 RESERVED_ATTRIBUTES = frozenset({"event_type", "event_types"})
@@ -67,6 +68,8 @@ async def async_setup_entry(
         entities.append(SiloEvent(entry, KEY_PLAYBACK, PLAYBACK_EVENTS))
     if runtime.library is not None:
         entities.append(SiloEvent(entry, KEY_LIBRARY, LIBRARY_EVENTS))
+    if runtime.requests is not None:
+        entities.append(SiloEvent(entry, KEY_REQUESTS, REQUEST_EVENTS))
     async_add_entities(entities)
 
 
