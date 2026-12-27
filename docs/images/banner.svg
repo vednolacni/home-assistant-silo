@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t d">
+  <title id="t">SiloHA</title>
+  <desc id="d">SiloHA: the Silo media server in Home Assistant. Now playing, who is watching, library, messages and automations.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#010D9F"/>
+      <stop offset="1" stop-color="#06096E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.84" cy="0.12" r="0.62">
+      <stop offset="0" stop-color="#18BCF2" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#18BCF2" stop-opacity="0"/>
+    </radialGradient>
+    <!-- the house of the icon, in the icon's own 1024 units -->
+    <linearGradient id="house" gradientUnits="userSpaceOnUse" x1="394.536" y1="-133.441" x2="590.309" y2="1105.627">
+      <stop offset="0" stop-color="#18BCF2"/>
+      <stop offset="0.59992" stop-color="#18BCF2"/>
+      <stop offset="0.6" stop-color="#F50B4F"/>
+      <stop offset="0.69992" stop-color="#F50B4F"/>
+      <stop offset="0.7" stop-color="#FA7604"/>
+      <stop offset="1" stop-color="#FA7604"/>
+    </linearGradient>
+    <linearGradient id="p1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF8A1F"/>
+      <stop offset="1" stop-color="#D95B00"/>
+    </linearGradient>
+    <linearGradient id="p2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3CCBF7"/>
+      <stop offset="1" stop-color="#0B8FC4"/>
+    </linearGradient>
+    <linearGradient id="p3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF2E68"/>
+      <stop offset="1" stop-color="#B8063A"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect width="1280" height="320" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="320" fill="url(#bg)"/>
+    <rect width="1280" height="320" fill="url(#glow)"/>
+
+    <!-- three abstract posters -->
+    <g transform="translate(1004 46)">
+      <g transform="rotate(-9 60 85)">
+        <rect width="118" height="170" rx="12" fill="url(#p3)"/>
+      </g>
+      <g transform="translate(62 -6) rotate(2 60 85)">
+        <rect width="118" height="170" rx="12" fill="url(#p2)"/>
+      </g>
+      <g transform="translate(124 4) rotate(11 60 85)">
+        <rect width="118" height="170" rx="12" fill="url(#p1)"/>
+        <rect x="14" y="132" width="90" height="8" rx="4" fill="#fff" opacity="0.4"/>
+        <rect x="14" y="132" width="52" height="8" rx="4" fill="#fff"/>
+      </g>
+    </g>
+
+    <!-- the mark of the icon: a house with a play button -->
+    <g transform="translate(32 8) scale(0.25)">
+      <path fill="url(#house)" fill-rule="evenodd" d="M481.04 171.978A46 46 0 0 1 542.96 171.978L839.805 442.107A74 74 0 0 1 864 496.838L864 769A95 95 0 0 1 769 864L255 864A95 95 0 0 1 160 769L160 496.838A74 74 0 0 1 184.195 442.107ZM503.25 241.004A13 13 0 0 1 520.75 241.004L792.769 488.541A16 16 0 0 1 798 500.375L798 769A29 29 0 0 1 769 798L255 798A29 29 0 0 1 226 769L226 500.375A16 16 0 0 1 231.231 488.541Z"/>
+      <path fill="#FFFFFF" d="M424 476.922A22 22 0 0 1 457 457.87L639 562.947A22 22 0 0 1 639 601.053L457 706.13A22 22 0 0 1 424 687.078Z"/>
+    </g>
+
+    <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+      <text x="282" y="140" font-size="88" font-weight="700" fill="#ffffff" letter-spacing="-1">SiloHA</text>
+      <text x="286" y="190" font-size="29" fill="#d5dcff">The Silo media server in Home Assistant</text>
+
+      <g font-size="19" fill="#eef1ff" text-anchor="middle">
+        <g transform="translate(72 250)">
+          <rect width="150" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.24"/>
+          <text x="75" y="26">Now playing</text>
+        </g>
+        <g transform="translate(234 250)">
+          <rect width="186" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.24"/>
+          <text x="93" y="26">Who is watching</text>
+        </g>
+        <g transform="translate(432 250)">
+          <rect width="112" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.24"/>
+          <text x="56" y="26">Library</text>
+        </g>
+        <g transform="translate(556 250)">
+          <rect width="210" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.24"/>
+          <text x="105" y="26">Messages on screen</text>
+        </g>
+        <g transform="translate(778 250)">
+          <rect width="150" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.24"/>
+          <text x="75" y="26">Automations</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
