@@ -111,7 +111,12 @@ export class LibraryCard extends SilohaCard {
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener("visibilitychange", this._onShown);
-    if (this._config && this._hass) this._follow();
+    // Following measures the card, and the ha-card in it is attached only after this
+    // callback. Measured before that it has no style yet, and Home Assistant's own
+    // fades from there: a thick frame flashes whenever a dashboard opens.
+    queueMicrotask(() => {
+      if (this.isConnected && this._config && this._hass) this._follow();
+    });
   }
 
   disconnectedCallback() {

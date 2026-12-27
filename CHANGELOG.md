@@ -112,4 +112,18 @@ Found when the reading side first ran against a real Silo server.
   details of the episode.
 - The poster of what plays is handed to Home Assistant only when it is a picture.
 
+Found when SiloHA first ran in a real Home Assistant.
+
+- A title that is watched again shows how far it was watched. Silo keeps it marked as watched
+  meanwhile, and the library card showed only the check mark.
+- A row of the library card that stands at its start shows a title that arrives in front of the
+  first one. The row used to move on with the old first title and hide the new one.
+- The poster of what plays is a large one if SiloHA can read the library. The small one that
+  Silo gives with a stream was too coarse for a card that it fills.
+- The library card marks a series, too, while one of its episodes plays.
+- The large picture above the details of a title, and the one of the layout `featured`, keep
+  their upper part when they do not fit.
+- The card picker suggests the library card for the player of a profile.
+- The library card no longer flashes a thick frame when a dashboard opens.
+
 [Unreleased]: https://github.com/vednolacni/SiloHA/commits/main
