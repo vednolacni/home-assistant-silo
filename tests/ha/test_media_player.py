@@ -472,8 +472,11 @@ async def test_players_say_whether_a_message_would_arrive(
     entry = await setup_entry(hass, make_entry(silo, key))
     assert attributes(hass, PROFILE)["can_show_messages"] is can_show
 
+    # Without the history a session that is gone is held for a while.
     silo.end_session(row["session_id"])
+    silo.add_history(row)
     await poll(hass, entry)
+    assert state_of(hass, PROFILE) == "idle"
     assert "can_show_messages" not in attributes(hass, PROFILE)
 
 

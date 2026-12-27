@@ -119,8 +119,11 @@ async def test_a_removed_device_comes_back_when_it_plays_again(
     row = silo.add_session(device_id="tv-1", client_name="Silo TV")
     silo.add_session(device_id="tv-2", client_name="Tablet")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
+    # Without the history a session that is gone is held for a while.
     silo.end_session(row["session_id"])
+    silo.add_history(row)
     await poll(hass, entry)
+    assert state_of(hass, "media_player.siloha_silo_tv") == "idle"
     found = device(hass, entry, f"{SERVER_ID}_device_tv-1")
     assert found is not None
 
