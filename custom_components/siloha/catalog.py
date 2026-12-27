@@ -48,6 +48,9 @@ ANNOUNCED_KINDS: Final = ("movie", "episode")
 CATCH_UP_COUNT: Final = 50
 #: Ids named in a summary event.
 SUMMARY_IDS: Final = 50
+#: Items of a summary that are read to learn whether the acting profile sees
+#: them. This bounds the reads, however much an import brings.
+SUMMARY_CHECKS: Final = 20
 
 #: An item first seen longer ago than this is not new, whatever changed.
 RECENT: Final = timedelta(hours=24)
@@ -60,7 +63,8 @@ LOCAL_HOLD: Final = 600.0
 DEPARTURE_WAIT: Final = 600.0
 #: Wait after a lookup that failed for a reason that may pass.
 RETRY_DELAY: Final = 60.0
-#: Failed reads of an item's details before it is announced without them.
+#: Failed reads of an item's details before it is given up. What the acting
+#: profile was not seen to see is not announced.
 MAX_DETAIL_TRIES: Final = 3
 
 #: Ids of files that no metadata provider was matched to yet.
@@ -369,9 +373,14 @@ class CatalogNews:
             self._learn(found)
             sent = self._announce_removed(arrivals, departures, found)
             news = self._select_news(arrivals, found, utcnow())
+            if (
+                len(news) > LIBRARY_EVENT_LIMIT
+                and detail is not None
+                and not await self._check_visible(news, found, detail, clock)
+            ):
+                return sent
             if len(news) > LIBRARY_EVENT_LIMIT:
-                self._announce_summary(news, utcnow())
-                return sent + 1
+                return sent + self._announce_summary(news, found, detail is None, utcnow())
             return sent + await self._announce_added(news, found, detail, clock, utcnow)
 
     def _forget_old(self, now: float, utcnow: datetime) -> None:
@@ -554,15 +563,70 @@ class CatalogNews:
             self._local_files[content_id] = _file_ids(row)
         self._drop_arrival(content_id, arrival)
 
+    async def _check_visible(
+        self,
+        news: dict[str, tuple[_Arrival, Mapping[str, Any]]],
+        found: _Lookup,
+        detail: Detail,
+        clock: Callable[[], float],
+    ) -> bool:
+        """Drop what the acting profile cannot see from a batch.
+
+        The administrator listing knows every library. The lists of the newest
+        items vouch for what they showed to the profile; of the rest only the
+        newest few are read. False when the batch has to wait for an answer.
+        """
+        unchecked = [key for key in news if not self._is_seen(key, news[key][0], found)]
+        unchecked.sort(key=lambda key: str(news[key][1].get("added_at")), reverse=True)
+        for content_id in unchecked[:SUMMARY_CHECKS]:
+            arrival, _ = news[content_id]
+            try:
+                arrival.card = catalog_card(await detail(content_id))
+            except (SiloNotFoundError, SiloPermissionError):
+                self._drop_arrival(content_id, arrival)
+                del news[content_id]
+            except SiloError as err:
+                _LOGGER.debug("Reading new Silo item %s failed: %s", content_id, err)
+                arrival.tries += 1
+                if arrival.tries < MAX_DETAIL_TRIES:
+                    self._retry_at = clock() + RETRY_DELAY
+                    return False
+                return True  # go on with what is known by now
+        return True
+
+    @staticmethod
+    def _is_seen(content_id: str, arrival: _Arrival, found: _Lookup) -> bool:
+        """Whether the item was read as the acting profile."""
+        return arrival.card is not None or content_id in found.detailed
+
     def _announce_summary(
-        self, news: Mapping[str, tuple[_Arrival, Mapping[str, Any]]], utcnow: datetime
-    ) -> None:
-        self._emit(
-            EVENT_LIBRARY_ITEMS_ADDED,
-            {"count": len(news), "content_ids": list(news)[:SUMMARY_IDS]},
-        )
+        self,
+        news: Mapping[str, tuple[_Arrival, Mapping[str, Any]]],
+        found: _Lookup,
+        everything: bool,
+        utcnow: datetime,
+    ) -> int:
+        """Announce a batch in one event. Returns the events sent.
+
+        Named are only items the acting profile was seen to see, or all of them
+        when there is no such profile. The count takes in what was not checked.
+        """
+        named = [
+            content_id
+            for content_id, (arrival, _) in news.items()
+            if everything or self._is_seen(content_id, arrival, found)
+        ]
+        if not named:
+            for content_id, (arrival, _) in news.items():
+                self._drop_arrival(content_id, arrival)
+            return 0
         for content_id, (arrival, row) in news.items():
             self._mark_announced(content_id, arrival, row, utcnow)
+        self._emit(
+            EVENT_LIBRARY_ITEMS_ADDED,
+            {"count": len(news), "content_ids": named[:SUMMARY_IDS]},
+        )
+        return 1
 
     async def _announce_added(
         self,
@@ -588,11 +652,15 @@ class CatalogNews:
                 except SiloError as err:
                     _LOGGER.debug("Reading new Silo item %s failed: %s", content_id, err)
                     arrival.tries += 1
-                    if arrival.tries < MAX_DETAIL_TRIES:
-                        self._retry_at = clock() + RETRY_DELAY
-                        if isinstance(err, SiloUnavailableError):
-                            continue
-                        break  # the other items would meet the same
+                    if arrival.tries >= MAX_DETAIL_TRIES:
+                        # Only the administrator listing vouches for it, and
+                        # that also knows what the profile may not see.
+                        self._drop_arrival(content_id, arrival)
+                        continue
+                    self._retry_at = clock() + RETRY_DELAY
+                    if isinstance(err, SiloUnavailableError):
+                        continue
+                    break  # the other items would meet the same
             self._emit(EVENT_LIBRARY_ITEM_ADDED, catalog_card(row))
             self._mark_announced(content_id, arrival, row, utcnow())
             sent += 1

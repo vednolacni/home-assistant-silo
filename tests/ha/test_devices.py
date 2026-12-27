@@ -112,6 +112,34 @@ async def test_devices_come_back_after_a_reload(
     assert found.name == "Silo TV (Silo)"
 
 
+async def test_a_removed_device_comes_back_when_it_plays_again(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """No reload is needed, and the other devices keep their players."""
+    row = silo.add_session(device_id="tv-1", client_name="Silo TV")
+    silo.add_session(device_id="tv-2", client_name="Tablet")
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    silo.end_session(row["session_id"])
+    await poll(hass, entry)
+    found = device(hass, entry, f"{SERVER_ID}_device_tv-1")
+    assert found is not None
+
+    dr.async_get(hass).async_remove_device(found.id)
+    await hass.async_block_till_done()
+    await poll(hass, entry)
+    assert hass.states.get("media_player.siloha_silo_tv") is None
+    assert hass.states.get("notify.siloha_silo_tv") is None
+    assert state_of(hass, "media_player.siloha_tablet") == "playing"
+
+    silo.add_session(device_id="tv-1", client_name="Silo TV")
+    await poll(hass, entry)
+    await hass.async_block_till_done()
+
+    assert state_of(hass, "media_player.siloha_silo_tv") == "playing"
+    assert hass.states.get("notify.siloha_silo_tv") is not None
+    assert device(hass, entry, f"{SERVER_ID}_device_tv-1") is not None
+
+
 async def test_a_deleted_profile_leaves_with_the_next_start(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str
 ) -> None:

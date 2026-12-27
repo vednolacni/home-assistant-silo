@@ -266,7 +266,7 @@ actions:
 ```
 
 The second trigger is for large imports: more than ten new items at once come as one event that
-names only their number and IDs, films and episodes together.
+names only their number and up to 50 IDs, films and episodes together.
 
 A new film can take a while to be announced. The README explains
 [when and why](../README.md#when-a-library-event-is-late-or-missing).

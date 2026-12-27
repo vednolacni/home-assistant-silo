@@ -173,6 +173,19 @@ async def test_mark_an_item_for_a_profile(
     assert found == {(silo.owner["id"], kids, "m1")}
 
 
+async def test_the_second_key_of_the_account_writes(hass: HomeAssistant, silo: FakeSilo) -> None:
+    """The first key browses, but only the second one may set the marks."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    silo.add_item("Paper Harbor", content_id="m1")
+    reader = silo.add_key(scopes=("catalog:read",))
+    writer = silo.add_key(scopes=("watch:write",))
+    await setup_entry(hass, make_entry(silo, reader, writer))
+
+    await act(hass, "mark_watched", content_id="m1")
+
+    assert silo.watched == {(silo.owner["id"], marta, "m1")}
+
+
 async def test_a_profile_that_does_not_exist(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str
 ) -> None:

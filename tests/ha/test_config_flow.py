@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
 from homeassistant.setup import async_setup_component
 import pytest
 
 from custom_components.siloha import config_flow
-from custom_components.siloha.api import SiloError
+from custom_components.siloha.api import SiloClient, SiloError
 from tests.fake_silo import MONITOR_SCOPES, FakeSilo
 from tests.ha.conftest import (
     DOMAIN,
@@ -21,6 +23,7 @@ from tests.ha.conftest import (
     make_entry,
     settle,
     setup_entry,
+    wait_for,
 )
 
 FLOW_URL = "/api/config/config_entries/flow"
@@ -323,6 +326,113 @@ async def test_a_created_key_is_kept_for_the_retry(
     assert entry.data["created_key_id"] == silo.keys[entry.data["secondary_api_key"]].key_id
 
 
+async def created_but_unused(hass: HomeAssistant, silo: FakeSilo, admin_key: str) -> Any:
+    """The form after a key was created and the check of it failed."""
+    result = await submit(hass, await start(hass), url=silo.url, api_key=admin_key)
+    silo.fail("/system/info", 503)
+    result = await submit(hass, result, create_monitor_key=True)
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert len(silo.keys) == 2
+    silo.clear_faults()
+    return result
+
+
+def warnings_of(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """What the integration complained about."""
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.siloha") and record.levelno >= logging.WARNING
+    ]
+
+
+async def test_a_closed_form_deletes_the_created_key(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A key that nothing uses must not stay valid on the server."""
+    result = await created_but_unused(hass, silo, admin_key)
+
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await settle(hass)
+
+    assert list(silo.keys) == [admin_key]
+    assert warnings_of(caplog) == []
+
+
+async def test_a_pasted_key_deletes_the_created_one(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, live_key: str
+) -> None:
+    """The user went on with a key of their own."""
+    result = await submit(hass, await start(hass), url=silo.url, api_key=admin_key)
+    silo.fail("/system/info", 503)
+    result = await submit(hass, result, create_monitor_key=True)
+    assert len(silo.keys) == 3
+    silo.clear_faults()
+
+    entry = created(await submit(hass, result, secondary_api_key=live_key))
+    await settle(hass)
+
+    assert set(silo.keys) == {admin_key, live_key}
+    assert entry.data["secondary_api_key"] == live_key
+    assert "created_key_id" not in entry.data
+
+
+async def test_a_created_key_that_cannot_be_deleted_is_named(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One warning, with the label to look for and without the key."""
+    result = await created_but_unused(hass, silo, admin_key)
+    caplog.clear()
+    silo.fail("/admin/api-keys/*", 503, method="DELETE")
+
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await settle(hass)
+
+    (warning,) = warnings_of(caplog)
+    assert "Home Assistant (SiloHA)" in warning
+    assert not any(key in caplog.text for key in silo.keys)
+
+
+async def test_a_form_closed_while_the_key_is_created(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server's answer comes too late for the flow, but not for the clean-up."""
+    result = await submit(hass, await start(hass), url=silo.url, api_key=admin_key)
+    asked, answer = asyncio.Event(), asyncio.Event()
+    create = SiloClient.create_admin_api_key
+
+    async def slowly(client: SiloClient, *args: Any) -> Any:
+        document = await create(client, *args)
+        asked.set()
+        await answer.wait()
+        return document
+
+    monkeypatch.setattr(SiloClient, "create_admin_api_key", slowly)
+    step = asyncio.create_task(
+        hass.config_entries.flow.async_configure(result["flow_id"], {"create_monitor_key": True})
+    )
+    await wait_for(asked.is_set, "the request for the key")
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    answer.set()
+
+    with pytest.raises(UnknownFlow):
+        await step
+    await settle(hass)
+    assert list(silo.keys) == [admin_key]
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_a_used_key_stays(hass: HomeAssistant, silo: FakeSilo, admin_key: str) -> None:
+    """The end of a flow that worked deletes nothing."""
+    result = await submit(hass, await start(hass), url=silo.url, api_key=admin_key)
+
+    entry = created(await submit(hass, result, create_monitor_key=True))
+    await settle(hass)
+
+    assert set(silo.keys) == {admin_key, entry.data["secondary_api_key"]}
+    assert not silo.requests_to("/admin/api-keys/*", method="DELETE")
+
+
 # ---------------------------------------------------------------- reauthentication
 
 
@@ -502,6 +612,130 @@ async def test_reconfigure_removes_the_second_key(
     assert entry.runtime_data.realtime is None
 
 
+@pytest.mark.parametrize("how", ["replaced", "removed"])
+async def test_a_created_key_that_was_replaced_is_deleted(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    admin_key: str,
+    live_key: str,
+    how: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The entry works without it, so it has to go from the server and the entry."""
+    key_id = silo.keys[live_key].key_id
+    entry = await setup_entry(hass, make_entry(silo, admin_key, live_key, created_key_id=key_id))
+    own = silo.add_key(scopes=LIVE_SCOPES, label="mine")
+    fields = {"secondary_api_key": own} if how == "replaced" else {"remove_secondary_api_key": True}
+
+    result = await submit(
+        hass, await entry.start_reconfigure_flow(hass), url=silo.url, verify_ssl=True, **fields
+    )
+
+    assert result["reason"] == "reconfigure_successful"
+    await settle(hass)
+    assert set(silo.keys) == {admin_key, own}
+    assert "created_key_id" not in entry.data
+    assert entry.data["secondary_api_key"] == (own if how == "replaced" else None)
+    assert entry.state is ConfigEntryState.LOADED
+    # The old socket was closed first, so nobody is asked for a new key.
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert warnings_of(caplog) == []
+
+
+async def test_reauth_deletes_the_replaced_key_too(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, live_key: str
+) -> None:
+    """The new first key is no administrator's, so the old one deletes."""
+    created_key = silo.add_key(scopes=LIVE_SCOPES)
+    key_id = silo.keys[created_key].key_id
+    entry = await setup_entry(hass, make_entry(silo, admin_key, created_key, created_key_id=key_id))
+
+    result = await submit(
+        hass,
+        await entry.start_reauth_flow(hass),
+        api_key=live_key,
+        remove_secondary_api_key=True,
+    )
+
+    assert result["reason"] == "reauth_successful"
+    await settle(hass)
+    assert set(silo.keys) == {admin_key, live_key}
+    assert "created_key_id" not in entry.data
+    assert [
+        (request.bearer, request.status)
+        for request in silo.requests_to("/admin/api-keys/*", method="DELETE")
+    ] == [(live_key, 403), (admin_key, 204)]
+
+
+async def test_a_replaced_key_that_stays_is_remembered(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    admin_key: str,
+    live_key: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Removing the entry tries once more, so the id is kept."""
+    key_id = silo.keys[live_key].key_id
+    entry = await setup_entry(hass, make_entry(silo, admin_key, live_key, created_key_id=key_id))
+    silo.fail("/admin/api-keys/*", 503, method="DELETE")
+
+    await submit(
+        hass,
+        await entry.start_reconfigure_flow(hass),
+        url=silo.url,
+        remove_secondary_api_key=True,
+    )
+    await settle(hass)
+
+    (warning,) = warnings_of(caplog)
+    assert "Home Assistant (SiloHA)" in warning
+    assert entry.data["created_key_id"] == key_id
+    silo.clear_faults()
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert live_key not in silo.keys
+
+
+async def test_reconfigure_offers_to_create_the_second_key(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """Whoever left it out in the first setup gets the offer again."""
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    assert entry.runtime_data.realtime is None
+    result = await submit(hass, await entry.start_reconfigure_flow(hass), url=silo.url)
+    assert result["step_id"] == "monitor_key"
+    assert fields_of(result) == {"secondary_api_key", "create_monitor_key"}
+
+    result = await submit(hass, result, create_monitor_key=True)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await settle(hass)
+    (key,) = [key for key in silo.keys.values() if key.secret != admin_key]
+    assert entry.data["secondary_api_key"] == key.secret
+    assert entry.data["created_key_id"] == key.key_id
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.realtime is not None
+
+
+async def test_the_offer_of_a_second_key_can_be_left_out(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """The rest of the change is stored all the same."""
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    result = await submit(
+        hass, await entry.start_reconfigure_flow(hass), url=silo.url, verify_ssl=False
+    )
+
+    result = await submit(hass, result)
+
+    assert result["reason"] == "reconfigure_successful"
+    await settle(hass)
+    assert entry.data["verify_ssl"] is False
+    assert not entry.data.get("secondary_api_key")
+    assert list(silo.keys) == [admin_key]
+
+
 # --------------------------------------------------------------------- options
 
 
@@ -526,6 +760,8 @@ async def test_options_reload_the_entry(
         "profile_players",
         "device_players",
         "profile_id",
+        "dashboard_profiles",
+        "public_url",
     }
 
     # The number field of the frontend sends what may be a float.
@@ -547,6 +783,7 @@ async def test_options_reload_the_entry(
         "profile_players": False,
         "device_players": True,
         "profile_id": kids,
+        "dashboard_profiles": [profile["id"] for profile in silo.profiles[silo.owner["id"]]],
     }
     assert isinstance(entry.options["scan_interval"], int)
     assert entry.state is ConfigEntryState.LOADED
@@ -565,7 +802,13 @@ async def test_options_with_their_defaults(
     """An empty form stores the defaults, and one profile leaves nothing to pick."""
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     result = await open_options(hass, entry)
-    assert fields_of(result) == {"scan_interval", "profile_players", "device_players"}
+    assert fields_of(result) == {
+        "scan_interval",
+        "profile_players",
+        "device_players",
+        "dashboard_profiles",
+        "public_url",
+    }
 
     await hass.config_entries.options.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
@@ -574,7 +817,106 @@ async def test_options_with_their_defaults(
         "scan_interval": 10,
         "profile_players": True,
         "device_players": True,
+        "dashboard_profiles": [silo.profiles[silo.owner["id"]][0]["id"]],
     }
+
+
+def field_of(result: Any, name: str) -> tuple[Any, Any]:
+    """Marker and selector of a form field."""
+    return next(
+        (marker, selector)
+        for marker, selector in result["data_schema"].schema.items()
+        if str(marker.schema) == name
+    )
+
+
+async def test_profiles_for_the_dashboard(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """A PIN keeps a profile off the dashboard until somebody ticks it."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    ben = silo.add_profile("Ben", has_pin=True)["id"]
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+
+    result = await open_options(hass, entry)
+    marker, selector = field_of(result, "dashboard_profiles")
+    assert marker.default() == [marta]
+    assert selector.config["multiple"] is True
+    assert selector.config["options"] == [
+        {"value": marta, "label": "Marta"},
+        {"value": ben, "label": "Ben (PIN)"},
+    ]
+
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"dashboard_profiles": [ben]}
+    )
+    await settle(hass)
+    assert entry.options["dashboard_profiles"] == [ben]
+
+    # The choice is shown again, and nobody is a choice as well.
+    result = await open_options(hass, entry)
+    assert field_of(result, "dashboard_profiles")[0].default() == [ben]
+    await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard_profiles": []})
+    await settle(hass)
+    assert entry.options["dashboard_profiles"] == []
+    assert field_of(await open_options(hass, entry), "dashboard_profiles")[0].default() == []
+
+
+async def test_a_released_profile_that_was_deleted(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """The form can still be saved."""
+    marta = silo.profiles[silo.owner["id"]][0]["id"]
+    entry = await setup_entry(
+        hass, make_entry(silo, admin_key, options={"dashboard_profiles": [marta, "gone"]})
+    )
+    result = await open_options(hass, entry)
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await settle(hass)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["dashboard_profiles"] == [marta]
+
+
+async def test_a_key_without_the_catalog_releases_nobody(
+    hass: HomeAssistant, silo: FakeSilo
+) -> None:
+    """There is no library to show."""
+    entry = await setup_entry(hass, make_entry(silo, silo.add_key(scopes=MONITOR_SCOPES)))
+
+    assert "dashboard_profiles" not in fields_of(await open_options(hass, entry))
+
+
+async def test_the_address_for_the_browser(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """Checked like the server address, never asked for, and gone when emptied."""
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    result = await open_options(hass, entry)
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"scan_interval": 30, "public_url": "ftp://silo.example.org"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"public_url": "invalid_url"}
+    # What was entered stays in the form.
+    assert field_of(result, "scan_interval")[0].description == {"suggested_value": 30}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"public_url": " https://silo.example.org/media/ "}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await settle(hass)
+    assert entry.options["public_url"] == "https://silo.example.org/media"
+
+    result = await open_options(hass, entry)
+    assert field_of(result, "public_url")[0].description == {
+        "suggested_value": "https://silo.example.org/media"
+    }
+    await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await settle(hass)
+    assert "public_url" not in entry.options
 
 
 @pytest.mark.parametrize("seconds", [4, 301])
@@ -601,7 +943,12 @@ async def test_options_of_an_entry_that_is_not_loaded(
 
     result = await open_options(hass, entry)
 
-    assert fields_of(result) == {"scan_interval", "profile_players", "device_players"}
+    assert fields_of(result) == {
+        "scan_interval",
+        "profile_players",
+        "device_players",
+        "public_url",
+    }
 
 
 # ------------------------------------------------------------ through the frontend
@@ -646,7 +993,14 @@ async def test_the_forms_reach_the_frontend(
     (entry,) = hass.config_entries.async_entries(DOMAIN)
 
     form = await send("/api/config/config_entries/options/flow", {"handler": entry.entry_id})
-    assert names(form) == ["scan_interval", "profile_players", "device_players", "profile_id"]
+    assert names(form) == [
+        "scan_interval",
+        "profile_players",
+        "device_players",
+        "profile_id",
+        "dashboard_profiles",
+        "public_url",
+    ]
     form = await send(FLOW_URL, {"handler": DOMAIN, "entry_id": entry.entry_id})
     assert form["step_id"] == "reconfigure"
     assert "remove_secondary_api_key" in names(form)

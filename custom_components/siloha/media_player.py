@@ -19,10 +19,11 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
     MediaType,
 )
-from homeassistant.core import HomeAssistant, ServiceResponse, callback
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, ServiceResponse, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util, slugify
 
@@ -31,7 +32,13 @@ from .const import DOMAIN
 from .coordinator import SilohaConfigEntry, SilohaRuntime, SiloSessionsCoordinator
 from .entity import object_prefix, server_device_info
 from .hub import Capability
-from .messaging import async_send_message, async_send_to_target, command_error, no_session_error
+from .messaging import (
+    async_send_message,
+    async_send_to_target,
+    command_error,
+    messages_available,
+    no_session_error,
+)
 from .models import SiloProfile, SiloSession, select_session
 from .players import PlayerRoster, device_unique_id, profile_unique_id
 
@@ -44,6 +51,10 @@ PARALLEL_UPDATES = 0
 POSITION_TOLERANCE = 3.0
 #: Failed poster downloads that give the picture a new address.
 MAX_POSTER_RETRIES = 5
+#: Seconds until the picture has its new address, times the failures so far. The
+#: frontend asks for a new address at once, and a server that just restarts
+#: would use up the retries in a moment.
+POSTER_RETRY_DELAY = 5.0
 
 _MEDIA_TYPES: dict[str, MediaType] = {
     "movie": MediaType.MOVIE,
@@ -100,6 +111,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         #: Item of the poster, failed downloads of it, and its picture.
         self._poster_item: str | None = None
         self._poster_failures = 0
+        self._cancel_poster_retry: CALLBACK_TYPE | None = None
         self._image: tuple[bytes, str] | None = None
         self._attr_media_image_hash = None
         self._refresh()
@@ -196,6 +208,9 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             "transcode_audio_codec": session.target_audio_codec,
             "subtitle_language": session.subtitle_language,
             "session_count": len(sessions),
+            # A message needs the live connection a pause needs, and Silo tells
+            # of that connection in the same field.
+            "can_show_messages": session.has_playback_control and messages_available(hub),
         }
         self._attr_extra_state_attributes = {
             key: value for key, value in attributes.items() if value is not None
@@ -236,7 +251,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
         """Give the picture an address that lasts as long as the item it shows.
 
         The frontend asks once per address, so a download that failed gets a
-        new one with the next update.
+        new one, soon after or with the next update.
         """
         if item != self._poster_item:
             self._poster_item = item
@@ -263,12 +278,43 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             _LOGGER.debug("Fetching the poster for %s failed: %s", self.entity_id, err)
             if item == self._poster_item and self._poster_failures < MAX_POSTER_RETRIES:
                 self._poster_failures += 1
+                self._schedule_poster_retry()
             return None, None
         if fetched is None:
             return None, None
         if item == self._poster_item:
             self._image = fetched
         return fetched
+
+    @callback
+    def _schedule_poster_retry(self) -> None:
+        """Write the new address by itself, because the session may not change for long.
+
+        Only a counted failure comes here, so the retries end by themselves.
+        """
+        self._cancel_retry()
+        self._cancel_poster_retry = async_call_later(
+            self.hass,
+            POSTER_RETRY_DELAY * self._poster_failures,
+            HassJob(self._retry_poster, f"{DOMAIN} poster retry", cancel_on_shutdown=True),
+        )
+
+    @callback
+    def _retry_poster(self, _now: datetime) -> None:
+        self._cancel_poster_retry = None
+        self._refresh_poster(self._poster_item)
+        self.async_write_ha_state()
+
+    @callback
+    def _cancel_retry(self) -> None:
+        if self._cancel_poster_retry is not None:
+            self._cancel_poster_retry()
+            self._cancel_poster_retry = None
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Leave no retry behind."""
+        self._cancel_retry()
+        await super().async_will_remove_from_hass()
 
     def _require_session(self) -> SiloSession:
         if self._session is None:

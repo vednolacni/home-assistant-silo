@@ -26,7 +26,7 @@
         },
         "data_description": {
           "secondary_api_key": "A key with the scopes listed above, created for an administrator account. If you paste one, none is created.",
-          "create_monitor_key": "SiloHA creates the key \"Home Assistant (SiloHA)\" on the server and deletes it again when you remove the integration."
+          "create_monitor_key": "SiloHA creates the key \"Home Assistant (SiloHA)\" on the server. It deletes the key again when you remove the integration, replace the key or do not finish the setup."
         }
       },
       "second_key": {
@@ -60,7 +60,7 @@
         "data_description": {
           "api_key": "Leave empty to keep the stored key. A key is created in Silo's web app, on the API keys page of the administration.",
           "secondary_api_key": "Adds or replaces the second key, which covers what the first one cannot do. Leave empty to keep the stored one, if there is one.",
-          "remove_secondary_api_key": "Forgets the stored second key, for example because it was deleted in Silo. If you enter a new second key above, that one replaces it instead."
+          "remove_secondary_api_key": "Forgets the stored second key, for example because it was deleted in Silo. If you enter a new second key above, that one replaces it instead. A key that SiloHA created itself is also deleted in Silo in both cases."
         }
       },
       "reconfigure": {
@@ -77,7 +77,7 @@
           "url": "The address you open Silo at, with the port if there is one.",
           "api_key": "Leave empty to keep the stored key. A key is created in Silo's web app, on the API keys page of the administration.",
           "secondary_api_key": "Adds or replaces the second key, which covers what the first one cannot do. Leave empty to keep the stored one, if there is one.",
-          "remove_secondary_api_key": "Forgets the stored second key, for example because it was deleted in Silo. If you enter a new second key above, that one replaces it instead.",
+          "remove_secondary_api_key": "Forgets the stored second key, for example because it was deleted in Silo. If you enter a new second key above, that one replaces it instead. A key that SiloHA created itself is also deleted in Silo in both cases.",
           "verify_ssl": "Turn this off only if the server uses a self-signed certificate that you trust."
         }
       }
@@ -110,15 +110,22 @@
           "scan_interval": "Update interval",
           "profile_players": "Entities for profiles",
           "device_players": "Entities for playback devices",
-          "profile_id": "Profile"
+          "profile_id": "Profile",
+          "dashboard_profiles": "Profiles for the dashboard",
+          "public_url": "Address for Open in Silo"
         },
         "data_description": {
           "scan_interval": "How often SiloHA asks the server what is playing. With live updates, changes arrive at once anyway, and while nothing is playing it asks only once a minute.",
           "profile_players": "Creates a media player for each profile and, if the API key may send messages, a message target. Turning this off removes them.",
           "device_players": "Creates the same for each device once it has played something. Turning this off removes them.",
-          "profile_id": "The library sensors, searches, watched marks and favorites work as this profile, with its library access and limits."
+          "profile_id": "The library sensors, searches, watched marks and favorites work as this profile, with its library access and limits.",
+          "dashboard_profiles": "The profiles whose library the dashboard cards may show. Everyone who can open a dashboard in this Home Assistant sees the library, progress and favorites of a profile you select here, and can change its watched marks and favorites if the API key allows it. A PIN set in Silo does not protect the profile here.",
+          "public_url": "Optional. The address at which the people who use your dashboard open Silo in a browser. SiloHA only uses it for links and does not check whether it can be reached. Leave empty to use the server address."
         }
       }
+    },
+    "error": {
+      "invalid_url": "This is not a valid address. Enter it as in your browser, for example silo.local:8070."
     }
   },
   "entity": {
@@ -557,6 +564,9 @@
           },
           "session_count": {
             "name": "Number of sessions"
+          },
+          "can_show_messages": {
+            "name": "Can show messages"
           }
         }
       }

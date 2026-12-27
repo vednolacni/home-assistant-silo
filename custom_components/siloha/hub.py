@@ -40,8 +40,8 @@ SUPPORTED_API_MAJOR = 2
 MAX_PROFILE_PROBES = 4
 #: What the server reports as its version when the build carries none.
 NO_VERSION = "unavailable"
-#: Answers to an empty command that only a key which may send commands gets.
-_COMMAND_ADMITTED = frozenset({400, 404, 409, 422})
+#: Answers to a request without effect that only a key gets which may make it.
+_ADMITTED = frozenset({400, 404, 409, 422})
 
 
 class Capability(StrEnum):
@@ -51,6 +51,7 @@ class Capability(StrEnum):
     CONTROL = "control"  # pause, resume, stop, message, terminate
     EVENTS = "events"  # open the realtime events socket
     CATALOG = "catalog"  # browse the catalog as a profile
+    WATCH = "watch"  # set watched and favorite for a profile
     DIRECTORY = "directory"  # list accounts, profiles and devices
     RESOURCES = "resources"  # host CPU, memory and disks
     STATUS = "status"  # restart state and dependency health
@@ -132,9 +133,27 @@ async def _may_control(client: SiloClient) -> bool:
     except (SiloAuthError, SiloRateLimitError, SiloUnavailableError):
         raise
     except SiloApiError as err:
-        return err.status in _COMMAND_ADMITTED
+        return err.status in _ADMITTED
     # The contract has no success for an empty command. A server that gives one
     # did admit the key.
+    return True
+
+
+async def _may_write_state(client: SiloClient, profile_id: str) -> bool:
+    """Whether this key may set watched and favorite.
+
+    A key cannot read its own scopes, so it has to try. Taking an item that
+    does not exist off the favorites changes nothing, while the scope is
+    checked first.
+    """
+    try:
+        await client.set_favorite(profile_id, str(uuid.uuid4()), False)
+    except (SiloAuthError, SiloRateLimitError):
+        raise
+    except SiloUnavailableError as err:
+        _LOGGER.debug("Silo capability probe answered %s; taking it as granted", err)
+    except SiloApiError as err:
+        return err.status in _ADMITTED
     return True
 
 
@@ -207,11 +226,14 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
 
     access.account = await _attempt(client.account()) or {}
     access.profiles = await _attempt(client.profiles()) or []
-    for candidate in _profile_order(access.profiles, preferred_profile)[:MAX_PROFILE_PROBES]:
+    order = _profile_order(access.profiles, preferred_profile)
+    for candidate in order[:MAX_PROFILE_PROBES]:
         if await _attempt(client.catalog(candidate, limit=1, skip_total=True)) is not None:
             access.profile_id = candidate
             found.add(Capability.CATALOG)
             break
+    if order and await _may_write_state(client, access.profile_id or order[0]):
+        found.add(Capability.WATCH)
 
     optional: tuple[tuple[Capability, Callable[[], Awaitable[Any]]], ...] = (
         (
@@ -324,8 +346,36 @@ class SiloHub:
 
     @property
     def can_write_state(self) -> bool:
-        """Whether watched and favorite can be set for the profiles the hub browses as."""
-        return self.has(Capability.CATALOG)
+        """Whether watched and favorite can be set for a profile the hub browses as."""
+        return any(
+            self._writer(str(profile["id"])) is not None
+            for profile in usable_profiles(self.profiles)
+        )
+
+    def _writer(self, profile_id: str) -> SiloClient | None:
+        """A client whose key may write the watch state of a profile the hub browses as.
+
+        The key that browses comes first. Another key takes its place only when
+        it belongs to the same account and is shown the profile: a write must
+        never land with somebody else.
+        """
+        if not self.has(Capability.CATALOG):
+            return None
+        browsing = self._index(Capability.CATALOG)
+        account = self._access[browsing].account.get("id")
+        for index in (browsing, *(i for i in range(len(self._access)) if i != browsing)):
+            access = self._access[index]
+            if (
+                Capability.WATCH in access.capabilities
+                and (index == browsing or (account and access.account.get("id") == account))
+                and any(str(row["id"]) == profile_id for row in usable_profiles(access.profiles))
+            ):
+                return self._clients[index]
+        return None
+
+    def _state_client(self, profile_id: str) -> SiloClient:
+        # Without a key that may write, the server's refusal names the reason.
+        return self._writer(profile_id) or self.client(Capability.CATALOG)
 
     def add_state_listener(self, listener: Callable[[str, str], None]) -> Callable[[], None]:
         """Call ``listener(profile_id, content_id)`` after watched or favorite was written.
@@ -342,12 +392,12 @@ class SiloHub:
 
     async def set_watched(self, profile_id: str, content_id: str, watched: bool) -> None:
         """Mark an item watched or unwatched as a profile."""
-        await self.client(Capability.CATALOG).set_watched(profile_id, content_id, watched)
+        await self._state_client(profile_id).set_watched(profile_id, content_id, watched)
         self._state_written(profile_id, content_id)
 
     async def set_favorite(self, profile_id: str, content_id: str, favorite: bool) -> None:
         """Add an item to the favorites of a profile or remove it."""
-        await self.client(Capability.CATALOG).set_favorite(profile_id, content_id, favorite)
+        await self._state_client(profile_id).set_favorite(profile_id, content_id, favorite)
         self._state_written(profile_id, content_id)
 
     def _state_written(self, profile_id: str, content_id: str) -> None:

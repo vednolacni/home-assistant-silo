@@ -14,9 +14,11 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 import pytest
 
+from custom_components.siloha.media_player import MAX_POSTER_RETRIES, POSTER_RETRY_DELAY
 from tests.fake_silo import CONTROL, MONITOR, FakeSilo, timestamp
 from tests.ha.conftest import (
     DOMAIN,
+    Clock,
     MockConfigEntry,
     attributes,
     connect,
@@ -24,6 +26,7 @@ from tests.ha.conftest import (
     make_entry,
     poll,
     setup_entry,
+    siloha_timers,
     state_of,
     wait_for,
 )
@@ -430,6 +433,48 @@ async def test_a_failed_poster_gets_a_new_address(
     assert again != picture
     response = await client.get(again)
     assert response.status == 200
+
+
+async def test_the_new_address_of_a_poster_needs_no_change_of_the_session(
+    hass: HomeAssistant, silo: FakeSilo, hass_client: Any, clock: Clock
+) -> None:
+    """A film runs for hours without one, and the retries end by themselves."""
+    silo.add_session(media_item_id="m1", poster_url=silo.add_artwork("posters/m1"))
+    await loaded(hass, silo)
+    client = await hass_client()
+    silo.fail("/artwork/*", 503)
+    seen = [attributes(hass, PROFILE)["entity_picture"]]
+
+    for failure in range(1, MAX_POSTER_RETRIES + 1):
+        assert (await client.get(seen[-1])).status != 200
+        assert attributes(hass, PROFILE)["entity_picture"] == seen[-1]
+        await clock.advance(POSTER_RETRY_DELAY * failure + 1)
+        seen.append(attributes(hass, PROFILE)["entity_picture"])
+    assert len(set(seen)) == MAX_POSTER_RETRIES + 1
+
+    assert (await client.get(seen[-1])).status != 200
+    assert "siloha poster retry" not in siloha_timers(hass)
+
+
+# -------------------------------------------------------------------- messages
+
+
+@pytest.mark.parametrize(
+    ("scopes", "lane", "can_show"),
+    [((), True, True), ((), False, False), ((MONITOR,), True, False)],
+)
+async def test_players_say_whether_a_message_would_arrive(
+    hass: HomeAssistant, silo: FakeSilo, scopes: tuple[str, ...], lane: bool, can_show: bool
+) -> None:
+    """It takes the player's live connection and a key that may send."""
+    key = silo.add_key(scopes=scopes)
+    row = silo.add_session(has_playback_control=lane)
+    entry = await setup_entry(hass, make_entry(silo, key))
+    assert attributes(hass, PROFILE)["can_show_messages"] is can_show
+
+    silo.end_session(row["session_id"])
+    await poll(hass, entry)
+    assert "can_show_messages" not in attributes(hass, PROFILE)
 
 
 async def test_a_session_without_a_poster(hass: HomeAssistant, silo: FakeSilo) -> None:

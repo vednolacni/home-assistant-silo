@@ -133,11 +133,12 @@ and creates only the entities the key can serve.
 No single key covers the whole table. Silo opens its live event stream only for a
 key **with** scopes, and allows scans and metadata refreshes only for a key
 **without** them. SiloHA can therefore use two keys together and picks the right
-one for each request. If both can do something, the first one does it.
+one for each request. If both can do something, the first one does it. Watched marks
+and favorites belong to a person, so they are only ever written with a key of the
+account whose key reads the library.
 
 One key is enough to start. You can add the second later by reconfiguring the
-integration, but then you have to create it in Silo yourself: SiloHA offers to create
-one only during the first setup.
+integration.
 
 ### What each scope is for
 
@@ -164,20 +165,22 @@ Silo shows the full key only once, so copy it right away.
 
 ### The key SiloHA creates
 
-If you enter an administrator's key without scopes, the next setup step offers
-**Create the second key for me**. SiloHA then creates a key named
+If you enter an administrator's key without scopes, the next step offers
+**Create the second key for me**. You get the same offer when you reconfigure an
+integration that has only such a key. SiloHA then creates a key named
 "Home Assistant (SiloHA)" with the five scopes above. It creates nothing unless you
 turn this on.
 
-When you remove the integration, SiloHA deletes that key from Silo again. It uses
-the first key to do so. If that fails, for example because the first key no longer
-has full access, the Home Assistant log says so and you have to delete the key in
-Silo yourself. Two more cases leave it in Silo:
+SiloHA deletes that key from Silo again when:
 
-- You cancel the setup after the key was created. Nothing was set up, so nothing
-  removes the key. Delete it by hand.
-- You replace or remove the second key later. The created key stays valid until
-  you remove the integration or delete it by hand.
+- you remove the integration;
+- you replace the second key with another one, or remove it;
+- you close the setup before it is finished, or paste a key of your own after all.
+
+It needs a first key with full access to do so. If the deletion fails, the Home
+Assistant log says so and names the label of the key, and you have to delete it in
+Silo yourself. The same is true if Home Assistant stops while the setup is still
+open: then the key stays, and nothing reports it.
 
 SiloHA never deletes a key you created yourself.
 
@@ -228,18 +231,29 @@ Open the options of the integration to change:
 | **Entities for profiles** | on | A media player and a message target for each profile. Turning it off removes them |
 | **Entities for playback devices** | on | The same for each device that has played something. Turning it off removes them |
 | **Profile** | chosen at setup | The profile for the library. Shown only if there is more than one |
+| **Profiles for the dashboard** | all without a PIN | The profiles whose library the dashboard cards may show. Those with a PIN in Silo are marked "(PIN)". Shown only if a key can read the library |
+| **Address for Open in Silo** | empty | The address at which people open Silo in a browser, for example `https://silo.example.org`, if it is not the server address. Used for links only; SiloHA does not check whether it can be reached |
 
 Saving reloads the integration.
+
+> **Releasing a profile for the dashboard shows it to everybody.** Everyone who can open
+> a dashboard in your Home Assistant sees the library, the progress and the favorites of
+> that profile, and can change its watched marks and favorites if a key allows it. A PIN
+> in Silo does not protect the profile here. Until you save the options for the first
+> time, every profile without a PIN is released, also one that you add later. After that
+> it is exactly the profiles you selected.
 
 ### New keys or a new address
 
 - **A key stopped working.** Home Assistant reports that the integration needs
   attention and leads you to the form **Renew the API keys**. Fill in only the key you
   want to replace; an empty field keeps the stored one. **Remove the second API key**
-  forgets the second key.
+  forgets the second key. If SiloHA created that key, it is deleted in Silo as well.
 - **You want to change something yourself.** Choose **Reconfigure** in the menu of
   the integration. You can change the address, both keys and the certificate check.
-  The address must lead to the same Silo server as before.
+  The address must lead to the same Silo server as before. If the only key is an
+  administrator's key without scopes, the step **Add live updates** follows; send it
+  empty to go on without a second key.
 
 ## Entities
 
@@ -268,7 +282,7 @@ scopes covers all of them, unless the table says otherwise.
 The same playback shows on both: on the player of the person and on that of the
 device. If two accounts have a profile with the same name, the account is added,
 as in "Anna (smith)". A playback device that you deleted comes back when it plays
-again after a reload of the integration.
+again, or at once if it is playing.
 
 The state is `playing`, `paused` or `idle`. If a player has several sessions, it
 shows one: a playing one before a paused one, then the most recently updated. The
@@ -301,6 +315,7 @@ left out:
 | `transcode_video_codec`, `transcode_resolution`, `transcode_audio_codec` | What it is converted to |
 | `subtitle_language` | Language of the subtitles |
 | `session_count` | Number of sessions of this player |
+| `can_show_messages` | `true` if a message sent now is expected to reach the app: it has a live control connection, and a key may send messages. Otherwise `false` |
 
 `media_content_id` is Silo's ID of the item. Use it as `content_id` in the actions.
 
@@ -436,6 +451,15 @@ media_player.siloha_living_room_tv:
 | `accepted` | Sessions for which Silo took the message |
 | `acknowledged` | Sessions whose app confirmed that it received the message |
 | `error` | The reason, in English. Only with `failed` |
+| `error_code` | The same reason as a word that does not change, for templates. Only with `failed` |
+
+| `error_code` | Meaning |
+|---|---|
+| `no_live_control` | The app has no live control connection |
+| `command_superseded` | The session got a newer command first |
+| `session_gone` | The session has ended |
+| `control_denied` | The key may not control playback |
+| `command_failed` | Anything else, for example because Silo cannot be reached |
 
 `sent` with `acknowledged: 0` means that Silo passed the message on but the app did
 not confirm it in time. It may or may not have been shown. Even a confirmation says
@@ -598,8 +622,9 @@ long it stays. Some apps do not show the title, so put what matters in the messa
 **Which apps can receive one.** The app needs a live control connection to the server.
 Silo has one for its own players, but SiloHA has not been tried with each of them. Apps
 that connect to Silo as Jellyfin apps never have one. They appear as media players and
-can be stopped, but they cannot be paused and cannot show a message. A sign you can
-check: if the media player offers pause while something plays, the connection is there.
+can be stopped, but they cannot be paused and cannot show a message. While something
+plays, the attribute `can_show_messages` of the media player tells you whether a message
+is expected to arrive.
 
 ### A text box in the interface
 
@@ -704,6 +729,14 @@ What is already playing when Home Assistant starts does not fire `playback_start
 More than ten additions or removals at once are reported as one event with a `count`, so
 that a large import does not flood your phone.
 
+Library events name only what the chosen profile can see. In `library_items_added`,
+`content_ids` holds items the profile was seen to see. To keep the load on the server
+small, SiloHA checks at most the 20 newest of those that are not among the newest 50
+movies and 50 episodes of the profile. `count` is the number of new items without
+those that the check found to be hidden. After a very large import it can therefore
+include some items the profile cannot see, but never their IDs. If SiloHA finds no item
+the profile can see, there is no event.
+
 Fields of `library_item_added`. A field without a value is left out:
 
 | Field | Content |
@@ -737,7 +770,8 @@ You get no event for:
 - items that Silo added more than 24 hours ago, whatever changed about them since;
 - items that arrived while Home Assistant or the integration was not running;
 - new items other than movies and episodes;
-- a single new item that the chosen profile cannot see.
+- new items that the chosen profile cannot see. If Silo does not answer that question
+  after three tries, there is usually no event either.
 
 ## Limits and honest notes
 
@@ -796,8 +830,8 @@ proxy help most. "It works with these versions" is a useful report, too.
   and add a second key with the five scopes.
 - **"Live updates" is off.** SiloHA keeps trying to connect. Behind a reverse proxy, check
   that it passes WebSocket connections on.
-- **Marking as watched is refused.** The key that reads the library lacks `watch:write`.
-  If both keys can read the library, the first one is used.
+- **Marking as watched is refused.** No key may do it for this profile. It takes
+  `watch:write` on the key that reads the library, or on a second key of the same account.
 
 ### Reporting a problem
 

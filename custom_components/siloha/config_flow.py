@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 import logging
 from typing import Any, Final
 
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigEntryState,
     ConfigFlow,
@@ -33,11 +35,15 @@ import voluptuous as vol
 
 from .api import (
     SiloAuthError,
+    SiloClient,
     SiloConnectionError,
     SiloError,
+    SiloNotFoundError,
+    SiloPermissionError,
     SiloRateLimitError,
     SiloRedirectError,
     SiloUnavailableError,
+    normalize_url,
 )
 from .const import (
     CONF_CREATE_MONITOR_KEY,
@@ -51,9 +57,11 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MONITOR_KEY_LABEL,
     MONITOR_KEY_SCOPES,
+    OPT_DASHBOARD_PROFILES,
     OPT_DEVICE_PLAYERS,
     OPT_PROFILE_ID,
     OPT_PROFILE_PLAYERS,
+    OPT_PUBLIC_URL,
     OPT_SCAN_INTERVAL,
     USER_AGENT,
 )
@@ -116,10 +124,94 @@ def _clean(value: Any) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
 
+@dataclass(frozen=True, slots=True)
+class _CreatedKey:
+    """A key this flow created on the server."""
+
+    #: Reaches the server as the administrator who created the key.
+    client: SiloClient
+    secret: str
+    key_id: str | None
+
+
+async def _async_delete_key(clients: Sequence[SiloClient], key_id: str | None) -> bool:
+    """Delete a key that SiloHA created, as the first client that may do it.
+
+    A failure is logged once and is no error: whatever the user was doing does
+    not depend on it. The log names the label the key has in Silo, never the key.
+    """
+    problem: SiloError | str = "Silo did not tell its ID"
+    for client in clients if key_id is not None else ():
+        try:
+            await client.delete_admin_api_key(key_id)
+        except SiloNotFoundError:
+            _LOGGER.debug("An API key that SiloHA created is gone already")
+        except (SiloAuthError, SiloPermissionError) as err:
+            problem = err
+            continue
+        except SiloError as err:
+            problem = err
+            break
+        return True
+    _LOGGER.warning(
+        "An API key that SiloHA created and does not use could not be deleted (%s). "
+        'Delete it in Silo\'s API key settings, where it is called "%s"',
+        problem,
+        MONITOR_KEY_LABEL,
+    )
+    return False
+
+
+async def _async_delete_replaced_key(
+    hass: HomeAssistant, entry: ConfigEntry, clients: Sequence[SiloClient], key_id: str
+) -> None:
+    """Delete the created key of an entry that now works without it."""
+    # The entry is being reloaded. Its old events socket still uses the key and
+    # would take the loss for a reason to ask the user for new keys.
+    async with entry.setup_lock:
+        pass
+    if not await _async_delete_key(clients, key_id):
+        # The id stays, so removing the entry tries again.
+        return
+    if (
+        hass.config_entries.async_get_entry(entry.entry_id) is not None
+        and entry.data.get(CONF_CREATED_KEY_ID) == key_id
+    ):
+        hass.config_entries.async_update_entry(
+            entry,
+            data={key: value for key, value in entry.data.items() if key != CONF_CREATED_KEY_ID},
+        )
+
+
 def _profile_options(profiles: list[dict[str, Any]]) -> list[SelectOptionDict]:
     return [
         SelectOptionDict(value=str(profile["id"]), label=str(profile.get("name") or profile["id"]))
         for profile in usable_profiles(profiles)
+    ]
+
+
+def _released_options(profiles: list[dict[str, Any]]) -> list[SelectOptionDict]:
+    """The profiles again, with a mark on those that a PIN protects in Silo."""
+    protected = {str(profile["id"]) for profile in usable_profiles(profiles) if _has_pin(profile)}
+    return [
+        SelectOptionDict(
+            value=option["value"],
+            label=f"{option['label']} (PIN)" if option["value"] in protected else option["label"],
+        )
+        for option in _profile_options(profiles)
+    ]
+
+
+def _has_pin(profile: Mapping[str, Any]) -> bool:
+    return profile.get("has_pin") is True
+
+
+def _released_profiles(hub: SiloHub, stored: list[str] | None) -> list[str]:
+    """Profiles the dashboard may show: the stored choice, or those without a PIN."""
+    return [
+        str(profile["id"])
+        for profile in usable_profiles(hub.profiles)
+        if (not _has_pin(profile) if stored is None else str(profile["id"]) in stored)
     ]
 
 
@@ -155,13 +247,39 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
         self._data: dict[str, Any] = {}
         self._name = DEFAULT_NAME
         self._hub: SiloHub | None = None
-        self._created: tuple[str, str | None] | None = None
+        self._created: _CreatedKey | None = None
+        self._removed = False
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> SilohaOptionsFlow:
         """Return the options flow."""
         return SilohaOptionsFlow()
+
+    @callback
+    def async_remove(self) -> None:
+        """Clean up when the flow is over, whichever way it ended."""
+        self._removed = True
+        self._async_discard_created_key()
+
+    @callback
+    def _async_discard_created_key(self) -> None:
+        """Delete the key this flow created, unless an entry uses it.
+
+        That covers a closed form, an aborted flow, and a key that was pasted
+        in place of the created one.
+        """
+        created = self._created
+        if created is None or any(
+            created.secret == entry.data.get(CONF_SECONDARY_API_KEY)
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        ):
+            return
+        self._created = None
+        self.hass.async_create_task(
+            _async_delete_key([created.client], created.key_id),
+            name=f"{DOMAIN} delete unused key",
+        )
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the server address and an API key."""
@@ -213,6 +331,9 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         if combined is None:
             return error or "unknown"
+        if self._removed:
+            # Closed meanwhile, and a created key is being deleted already.
+            return "unknown"
         self._hub = combined
         self._data[CONF_URL] = combined.url
         self._data[CONF_SECONDARY_API_KEY] = second
@@ -239,7 +360,11 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.warning("Silo answered without the monitoring key it was asked to create")
             return "create_key_unknown"
         # Kept for a retry, so a failed check creates no second key.
-        self._created = (key, _clean(created.get("id")))
+        self._created = _CreatedKey(hub.any_client, key, _clean(created.get("id")))
+        if self._removed:
+            # The form was closed while the server was still at it.
+            self._async_discard_created_key()
+            return "create_key_failed"
         return None
 
     async def async_step_monitor_key(
@@ -257,7 +382,7 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
                 if self._created is None and (error := await self._async_create_monitor_key(hub)):
                     errors["base"] = error
                 if self._created is not None:
-                    second, created_id = self._created
+                    second, created_id = self._created.secret, self._created.key_id
             if second is not None:
                 error = await self._async_add_second_key(second)
                 if error is not None:
@@ -265,6 +390,8 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
                 elif created_id is not None:
                     self._data[CONF_CREATED_KEY_ID] = created_id
             if not errors:
+                if self.source == SOURCE_RECONFIGURE:
+                    return self._async_store(self._get_reconfigure_entry(), self._data)
                 return await self.async_step_profile()
 
         schema = vol.Schema(
@@ -332,7 +459,7 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_check_update(
         self, entry: ConfigEntry, url: str, user_input: dict[str, Any], verify_ssl: bool
     ) -> tuple[dict[str, Any] | None, str | None]:
-        """Probe changed credentials of an existing entry.
+        """Probe changed credentials of an existing entry, and keep the hub.
 
         An empty key field keeps the stored key, unless the second one is to be
         removed. Returns the data to store, or an error key.
@@ -346,12 +473,48 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, error or "unknown"
         if entry.data.get(CONF_SERVER_ID) and hub.server_id != entry.data[CONF_SERVER_ID]:
             return None, "wrong_server"
+        self._hub = hub
         return {
             CONF_URL: hub.url,
             CONF_API_KEY: api_key,
             CONF_SECONDARY_API_KEY: second,
             CONF_VERIFY_SSL: verify_ssl,
         }, None
+
+    @callback
+    def _async_store(self, entry: ConfigEntry, updates: dict[str, Any]) -> ConfigFlowResult:
+        """Store checked credentials, reload, and delete a created key that lost its use."""
+        old = dict(entry.data)
+        result = self.async_update_reload_and_abort(entry, data_updates=updates)
+        key_id = old.get(CONF_CREATED_KEY_ID)
+        second = old.get(CONF_SECONDARY_API_KEY)
+        still_used = bool(second) and second in (
+            updates[CONF_API_KEY],
+            updates.get(CONF_SECONDARY_API_KEY),
+        )
+        if not key_id or still_used or key_id == updates.get(CONF_CREATED_KEY_ID):
+            return result
+        if not old.get(CONF_SERVER_ID) and updates[CONF_URL] != old[CONF_URL]:
+            # Nothing proves that this is the same server, and on another one
+            # the id may be that of somebody's key.
+            return result
+        verify_ssl = updates[CONF_VERIFY_SSL]
+        clients = [
+            SiloClient(
+                async_get_clientsession(self.hass, verify_ssl=verify_ssl),
+                updates[CONF_URL],
+                key,
+                verify_ssl=verify_ssl,
+                user_agent=USER_AGENT,
+            )
+            # The new first key need not be an administrator's. The old one was.
+            for key in dict.fromkeys((updates[CONF_API_KEY], old[CONF_API_KEY]))
+        ]
+        self.hass.async_create_task(
+            _async_delete_replaced_key(self.hass, entry, clients, key_id),
+            name=f"{DOMAIN} delete replaced key",
+        )
+        return result
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Start again after Silo refused a key."""
@@ -370,7 +533,7 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
             if updates is None:
                 errors["base"] = error or "unknown"
             else:
-                return self.async_update_reload_and_abort(entry, data_updates=updates)
+                return self._async_store(entry, updates)
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=self.add_suggested_values_to_schema(
@@ -393,7 +556,16 @@ class SilohaConfigFlow(ConfigFlow, domain=DOMAIN):
             if updates is None:
                 errors["base"] = error or "unknown"
             else:
-                return self.async_update_reload_and_abort(entry, data_updates=updates)
+                if (
+                    self._hub is not None
+                    and _is_full_admin(self._hub)
+                    and updates[CONF_SECONDARY_API_KEY] is None
+                    and not user_input.get(CONF_REMOVE_SECONDARY_API_KEY)
+                ):
+                    # The same offer as in the first setup.
+                    self._data = updates
+                    return await self.async_step_monitor_key()
+                return self._async_store(entry, updates)
         schema = vol.Schema(
             {
                 vol.Required(CONF_URL): _URL_SELECTOR,
@@ -418,11 +590,32 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the options."""
         entry = self.config_entry
+        errors: dict[str, str] = {}
         if user_input is not None:
             options = {**entry.options, **user_input}
             options[OPT_SCAN_INTERVAL] = int(options.get(OPT_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
-            return self.async_create_entry(data=options)
+            # The frontend leaves an emptied field out, which removes the option.
+            options.pop(OPT_PUBLIC_URL, None)
+            if public_url := _clean(user_input.get(OPT_PUBLIC_URL)):
+                try:
+                    options[OPT_PUBLIC_URL] = normalize_url(public_url)
+                except ValueError:
+                    errors[OPT_PUBLIC_URL] = "invalid_url"
+            if not errors:
+                return self.async_create_entry(data=options)
 
+        schema = vol.Schema(self._fields())
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, user_input or {OPT_PUBLIC_URL: entry.options.get(OPT_PUBLIC_URL, "")}
+            ),
+            errors=errors,
+        )
+
+    def _fields(self) -> dict[Any, Any]:
+        """Fields of the form. Those about profiles need a loaded entry."""
+        entry = self.config_entry
         current = entry.options
         fields: dict[Any, Any] = {
             vol.Optional(
@@ -454,4 +647,18 @@ class SilohaOptionsFlow(OptionsFlowWithReload):
                 fields[vol.Optional(OPT_PROFILE_ID, default=selected)] = SelectSelector(
                     SelectSelectorConfig(options=profiles, mode=SelectSelectorMode.DROPDOWN)
                 )
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
+            if hub.has(Capability.CATALOG):
+                fields[
+                    vol.Optional(
+                        OPT_DASHBOARD_PROFILES,
+                        default=_released_profiles(hub, current.get(OPT_DASHBOARD_PROFILES)),
+                    )
+                ] = SelectSelector(
+                    SelectSelectorConfig(
+                        options=_released_options(hub.profiles),
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
+                )
+        fields[vol.Optional(OPT_PUBLIC_URL)] = _URL_SELECTOR
+        return fields

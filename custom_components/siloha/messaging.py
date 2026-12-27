@@ -93,7 +93,10 @@ class MessageResult:
             "acknowledged": self.acknowledged,
         }
         if self.failed:
-            response["error"] = str(command_error(self.errors[0]))
+            error = command_error(self.errors[0])
+            response["error"] = str(error)
+            # The text is English and may change. This is for code to compare.
+            response["error_code"] = error.translation_key
         return response
 
 

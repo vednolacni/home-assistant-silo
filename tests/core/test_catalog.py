@@ -26,6 +26,7 @@ from custom_components.siloha.catalog import (
     MAX_DETAIL_TRIES,
     OVERVIEW_LIMIT,
     RETRY_DELAY,
+    SUMMARY_CHECKS,
     CatalogNews,
     card_title,
     catalog_card,
@@ -238,9 +239,10 @@ async def test_ids_are_looked_up_in_chunks(bench: Bench) -> None:
         bench.change(name)
     [(event_type, data)] = await bench.flush()
     assert event_type == EVENT_LIBRARY_ITEMS_ADDED
-    assert data == {"count": len(names), "content_ids": names[:50]}
+    # Named is only what was read as the profile, and that has a limit.
+    assert data == {"count": len(names), "content_ids": names[:SUMMARY_CHECKS]}
     assert [len(ids) for ids in bench.lookups] == [MAX_CATALOG_IDS, 1]
-    assert bench.details == []
+    assert bench.details == names[:SUMMARY_CHECKS]
     for name in names:
         bench.change(name)
     assert await bench.flush() == []
@@ -253,6 +255,69 @@ async def test_summary_starts_above_the_limit_and_counts_news_only(bench: Bench)
     bench.put("s1", type="series")
     bench.change("s1")
     assert len(await bench.added()) == LIBRARY_EVENT_LIMIT
+
+
+async def test_summary_leaves_out_what_the_profile_cannot_see(bench: Bench) -> None:
+    seen = [f"m{number}" for number in range(LIBRARY_EVENT_LIMIT + 2)]
+    for name in (*seen, "h1", "h2"):
+        bench.put(name)
+        bench.change(name)
+    bench.hidden = {"h1", "h2"}
+    assert await bench.flush() == [
+        (EVENT_LIBRARY_ITEMS_ADDED, {"count": len(seen), "content_ids": seen})
+    ]
+
+
+async def test_items_left_after_the_check_are_announced_one_by_one(bench: Bench) -> None:
+    for name in ("m1", "m2", *(f"h{number}" for number in range(LIBRARY_EVENT_LIMIT))):
+        bench.put(name)
+        bench.change(name)
+    bench.hidden = set(bench.catalog) - {"m1", "m2"}
+    assert await bench.added() == ["m1", "m2"]
+    # What was read for the check is not read again.
+    assert len(bench.details) == LIBRARY_EVENT_LIMIT + 2
+
+
+async def test_import_into_a_hidden_library_is_silent(bench: Bench) -> None:
+    names = [f"h{number}" for number in range(200)]
+    for name in names:
+        bench.put(name)
+        bench.change(name)
+    bench.hidden = set(names)
+    assert await bench.flush() == []
+    assert len(bench.details) == SUMMARY_CHECKS
+    assert bench.delay() is None
+
+
+async def test_listed_items_of_a_summary_need_no_read(bench: Bench) -> None:
+    names = [f"m{number}" for number in range(30)]
+    for name in names:
+        bench.put(name)
+        bench.change(name)
+    bench.poll()
+    [(_, data)] = await bench.flush()
+    assert data == {"count": 30, "content_ids": names}
+    assert bench.details == []
+
+
+async def test_summary_waits_for_an_answer_but_not_for_ever(bench: Bench) -> None:
+    for number in range(LIBRARY_EVENT_LIMIT + 1):
+        bench.put(f"m{number}")
+        bench.change(f"m{number}")
+    bench.detail_error = SiloUnavailableError(503)
+    assert await bench.flush() == []
+    assert bench.delay() == RETRY_DELAY
+    bench.detail_error = None
+    [(_, data)] = await bench.flush(after=RETRY_DELAY)
+    assert data["count"] == len(data["content_ids"]) == LIBRARY_EVENT_LIMIT + 1
+
+    for number in range(LIBRARY_EVENT_LIMIT + 1):
+        bench.put(f"n{number}")
+        bench.change(f"n{number}")
+    bench.detail_error = SiloUnavailableError(503)
+    for _ in range(MAX_DETAIL_TRIES):
+        assert await bench.flush(after=RETRY_DELAY) == []
+    assert bench.delay() is None
 
 
 # ------------------------------------------------------------------ failures
@@ -304,9 +369,15 @@ async def test_details_are_given_up_in_the_end(bench: Bench) -> None:
     bench.detail_error = SiloUnavailableError(500)
     for _ in range(MAX_DETAIL_TRIES - 1):
         assert await bench.flush(after=RETRY_DELAY) == []
-    [(_, data)] = await bench.flush(after=RETRY_DELAY)
-    assert data["title"] == "BAD"
-    assert "overview" not in data
+    # The administrator listing knows the title, but nothing says that the
+    # profile may see it.
+    assert await bench.flush(after=RETRY_DELAY) == []
+    assert bench.delay() is None
+    # Once a list shows it to the profile, it is news after all.
+    bench.detail_error = None
+    bench.news.note_newest("movie", [], bench.now, bench.utcnow)
+    bench.poll()
+    assert await bench.added() == ["bad"]
 
 
 async def test_nothing_waits_for_ever(bench: Bench) -> None:

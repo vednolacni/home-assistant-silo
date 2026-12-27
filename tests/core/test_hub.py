@@ -17,6 +17,7 @@ from custom_components.siloha.api import (
     SiloClient,
     SiloConnectionError,
     SiloError,
+    SiloPermissionError,
     SiloRateLimitError,
     SiloRedirectError,
     SiloResponseError,
@@ -173,18 +174,18 @@ async def test_the_key_the_integration_creates_does_all_but_administer(
 
     access = await probe_key(make_client(silo.add_key(scopes=scopes)))
 
-    assert access.capabilities == MONITOR_CAPABILITIES | {Capability.CATALOG}
+    assert access.capabilities == MONITOR_CAPABILITIES | {Capability.CATALOG, Capability.WATCH}
     assert access.account["role"] == "admin"
     assert access.profile_id == owner_profile
 
 
-async def test_an_unscoped_key_of_an_ordinary_account_only_browses_the_catalog(
+async def test_an_unscoped_key_of_an_ordinary_account_only_acts_for_its_profiles(
     silo: FakeSilo, make_client: Callable[..., SiloClient], viewer: dict[str, Any]
 ) -> None:
     """Without the administrator role there is nothing to monitor, and no scope opens the socket."""
     access = await probe_key(make_client(silo.add_key(user=viewer)))
 
-    assert access.capabilities == {Capability.CATALOG}
+    assert access.capabilities == {Capability.CATALOG, Capability.WATCH}
 
 
 async def test_a_key_scoped_to_libraries_is_good_for_nothing(
@@ -198,7 +199,7 @@ async def test_a_key_scoped_to_libraries_is_good_for_nothing(
     assert all(sent.status in (200, 403) for sent in silo.requests)
 
 
-async def test_a_key_that_reads_the_account_but_not_the_catalog_has_no_capability(
+async def test_a_key_that_reads_the_account_but_not_the_catalog_cannot_browse(
     silo: FakeSilo,
     make_client: Callable[..., SiloClient],
     viewer: dict[str, Any],
@@ -207,7 +208,8 @@ async def test_a_key_that_reads_the_account_but_not_the_catalog_has_no_capabilit
     """Knowing the profiles is not enough: the catalog must answer for one of them."""
     access = await probe_key(make_client(silo.add_key(user=viewer, scopes=("watch:write",))))
 
-    assert access.capabilities == set()
+    # It may set watched and favorite, which helps beside a key that browses.
+    assert access.capabilities == {Capability.WATCH}
     assert access.account["username"] == "ines"
     assert [profile["id"] for profile in access.profiles] == [viewer_profile]
     assert access.profile_id is None
@@ -779,6 +781,7 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
     """A capability goes to the first key that has it, in the order the keys were given."""
     keys = [admin_key, monitor_key] if administrator_first else [monitor_key, admin_key]
 
+    item = silo.add_item("Northern Lights")["content_id"]
     hub = await build_hub(http, silo.url, keys)
 
     assert hub.capabilities == frozenset(Capability)
@@ -792,6 +795,7 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
         Capability.CONTROL: lambda client: client.command_capabilities(),
         Capability.EVENTS: lambda client: client.events_ticket(),
         Capability.CATALOG: lambda client: client.catalog(hub.profile_id or "", limit=1),
+        Capability.WATCH: lambda client: client.set_favorite(hub.profile_id or "", item, True),
         Capability.DIRECTORY: lambda client: client.admin_devices(),
         Capability.RESOURCES: lambda client: client.system_resources(),
         Capability.STATUS: lambda client: client.server_status(),
@@ -803,7 +807,7 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
     used: dict[Capability, str | None] = {}
     for capability, call in calls.items():
         await call(hub.client(capability))
-        assert silo.requests[-1].status == 200, capability
+        assert silo.requests[-1].status in (200, 204), capability
         used[capability] = silo.requests[-1].bearer
 
     assert used == expected
@@ -1321,6 +1325,124 @@ async def test_a_written_state_reaches_the_server_and_the_listeners(
 
     assert who not in silo.watched
     assert len(heard) == 2
+
+
+@pytest.mark.parametrize(
+    ("scopes", "may_write"),
+    [
+        (("catalog:read",), False),
+        (("catalog:read", "watch:read"), False),
+        (("catalog:read", "watch:write"), True),
+        ((), True),
+    ],
+)
+async def test_the_probe_finds_out_whether_a_key_may_write_state(
+    silo: FakeSilo,
+    make_client: Callable[..., SiloClient],
+    viewer: dict[str, Any],
+    viewer_profile: str,
+    scopes: tuple[str, ...],
+    may_write: bool,
+) -> None:
+    """One request that changes nothing tells, because a key cannot read its scopes."""
+    access = await probe_key(make_client(silo.add_key(user=viewer, scopes=scopes)))
+
+    assert (Capability.WATCH in access.capabilities) is may_write
+    (tried,) = [sent for sent in silo.requests if sent.path.startswith("/favorites/")]
+    assert (tried.method, tried.profile_id) == ("DELETE", viewer_profile)
+    assert str(uuid.UUID(tried.path.rpartition("/")[2])) in tried.path
+    assert (silo.favorites, silo.watched) == (set(), set())
+
+
+@pytest.mark.parametrize(
+    ("status", "may_write"), [(400, True), (404, True), (501, False), (500, True), (503, True)]
+)
+async def test_the_write_probe_reads_what_a_refusal_means(
+    silo: FakeSilo, admin_client: SiloClient, status: int, may_write: bool
+) -> None:
+    """The scope is checked before the item is looked up, and before anything can break."""
+    silo.fail("/favorites/*", status)
+
+    access = await probe_key(admin_client)
+
+    assert (Capability.WATCH in access.capabilities) is may_write
+    assert Capability.CATALOG in access.capabilities
+
+
+@pytest.mark.parametrize("reader_first", [True, False])
+async def test_a_write_goes_to_the_key_of_the_account_that_may_write(
+    silo: FakeSilo,
+    http: aiohttp.ClientSession,
+    viewer: dict[str, Any],
+    viewer_profile: str,
+    reader_first: bool,
+) -> None:
+    """A key that only reads browses, and the other key of the account sets the state."""
+    reader = silo.add_key(user=viewer, scopes=("catalog:read",))
+    writer = silo.add_key(user=viewer, scopes=("watch:write",))
+    hub = await build_hub(http, silo.url, [reader, writer] if reader_first else [writer, reader])
+    item = silo.add_item("Northern Lights")["content_id"]
+    heard: list[tuple[str, str]] = []
+    hub.add_state_listener(lambda profile, content: heard.append((profile, content)))
+    before = len(silo.requests)
+
+    assert hub.can_write_state
+    await hub.set_watched(viewer_profile, item, True)
+    await hub.set_favorite(viewer_profile, item, True)
+
+    assert [sent.bearer for sent in silo.requests[before:]] == [writer, writer]
+    assert (viewer["id"], viewer_profile, item) in silo.watched
+    assert (viewer["id"], viewer_profile, item) in silo.favorites
+    assert heard == [(viewer_profile, item)] * 2
+
+
+async def test_a_write_never_goes_to_a_key_of_another_account(
+    silo: FakeSilo,
+    http: aiohttp.ClientSession,
+    user_key: str,
+    admin_key: str,
+    viewer_profile: str,
+) -> None:
+    """The administrator's key may write, but for the administrator only."""
+    hub = await build_hub(http, silo.url, [user_key, admin_key])
+    item = silo.add_item("Northern Lights")["content_id"]
+    heard: list[str] = []
+    hub.add_state_listener(lambda profile, content: heard.append(content))
+    before = len(silo.requests)
+
+    assert hub.has(Capability.WATCH)
+    assert not hub.can_write_state
+    with pytest.raises(SiloPermissionError):
+        await hub.set_watched(viewer_profile, item, True)
+
+    assert [sent.bearer for sent in silo.requests[before:]] == [user_key]
+    assert (silo.watched, heard) == (set(), [])
+
+
+def test_a_key_bound_to_another_profile_does_not_write() -> None:
+    """Same account, but the server shows the key a different profile only."""
+    reader, writer = (
+        SiloClient(cast(aiohttp.ClientSession, None), "http://silo.test", f"sa_fake_{number}")
+        for number in range(2)
+    )
+    browsing = KeyAccess(
+        capabilities={Capability.CATALOG},
+        account={"id": 7},
+        profiles=[{"id": "p-1"}],
+        profile_id="p-1",
+    )
+
+    def can_write(profile: str, account: dict[str, Any]) -> bool:
+        writing = KeyAccess(
+            capabilities={Capability.WATCH}, account=account, profiles=[{"id": profile}]
+        )
+        hub = SiloHub([reader, writer], [browsing, writing], info={}, server_id=None)
+        return hub.can_write_state
+
+    assert can_write("p-1", {"id": 7})
+    assert not can_write("p-2", {"id": 7})
+    # An account that could not be read proves nothing.
+    assert not can_write("p-1", {})
 
 
 async def test_a_refused_write_is_not_announced(

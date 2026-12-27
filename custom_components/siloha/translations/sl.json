@@ -26,7 +26,7 @@
         },
         "data_description": {
           "secondary_api_key": "Ključ z zgoraj naštetimi dovoljenji, ustvarjen za skrbniški račun. Če ga prilepite, se nov ne ustvari.",
-          "create_monitor_key": "SiloHA na strežniku ustvari ključ »Home Assistant (SiloHA)« in ga izbriše, ko odstranite integracijo."
+          "create_monitor_key": "SiloHA na strežniku ustvari ključ »Home Assistant (SiloHA)«. Izbriše ga, ko odstranite integracijo, zamenjate ključ ali nastavitve ne dokončate."
         }
       },
       "second_key": {
@@ -60,7 +60,7 @@
         "data_description": {
           "api_key": "Pustite prazno, če želite obdržati shranjeni ključ. Ključ ustvarite v spletni aplikaciji Silo, na strani s ključi API v skrbniškem delu.",
           "secondary_api_key": "Doda ali zamenja drugi ključ, ki pokrije, česar prvi ne zmore. Pustite prazno, če želite obdržati shranjenega, če obstaja.",
-          "remove_secondary_api_key": "Pozabi shranjeni drugi ključ, na primer ker je bil v aplikaciji Silo izbrisan. Če zgoraj vnesete nov drugi ključ, ga ta zamenja."
+          "remove_secondary_api_key": "Pozabi shranjeni drugi ključ, na primer ker je bil v aplikaciji Silo izbrisan. Če zgoraj vnesete nov drugi ključ, ga ta zamenja. Če je shranjeni ključ ustvarila integracija SiloHA, ga v obeh primerih izbriše tudi v aplikaciji Silo."
         }
       },
       "reconfigure": {
@@ -77,7 +77,7 @@
           "url": "Naslov, na katerem odprete Silo, po potrebi s številko vrat.",
           "api_key": "Pustite prazno, če želite obdržati shranjeni ključ. Ključ ustvarite v spletni aplikaciji Silo, na strani s ključi API v skrbniškem delu.",
           "secondary_api_key": "Doda ali zamenja drugi ključ, ki pokrije, česar prvi ne zmore. Pustite prazno, če želite obdržati shranjenega, če obstaja.",
-          "remove_secondary_api_key": "Pozabi shranjeni drugi ključ, na primer ker je bil v aplikaciji Silo izbrisan. Če zgoraj vnesete nov drugi ključ, ga ta zamenja.",
+          "remove_secondary_api_key": "Pozabi shranjeni drugi ključ, na primer ker je bil v aplikaciji Silo izbrisan. Če zgoraj vnesete nov drugi ključ, ga ta zamenja. Če je shranjeni ključ ustvarila integracija SiloHA, ga v obeh primerih izbriše tudi v aplikaciji Silo.",
           "verify_ssl": "Izklopite le, če strežnik uporablja samopodpisano potrdilo, ki mu zaupate."
         }
       }
@@ -110,15 +110,22 @@
           "scan_interval": "Interval posodabljanja",
           "profile_players": "Entitete za profile",
           "device_players": "Entitete za naprave",
-          "profile_id": "Profil"
+          "profile_id": "Profil",
+          "dashboard_profiles": "Profili za nadzorno ploščo",
+          "public_url": "Naslov za odpiranje aplikacije Silo"
         },
         "data_description": {
           "scan_interval": "Kako pogosto SiloHA preveri, kaj se predvaja. S sprotnimi posodobitvami spremembe tako ali tako prispejo takoj, in ko se nič ne predvaja, preverja le enkrat na minuto.",
           "profile_players": "Za vsak profil ustvari predvajalnik in, če ključ API dovoljuje pošiljanje sporočil, še cilj za sporočila. Če možnost izklopite, se odstranijo.",
           "device_players": "Enako ustvari za vsako napravo, ko ta prvič kaj predvaja. Če možnost izklopite, se odstranijo.",
-          "profile_id": "Senzorji knjižnice, iskanje, oznake ogledanega in priljubljene delujejo v imenu tega profila, z njegovim dostopom do knjižnic in omejitvami."
+          "profile_id": "Senzorji knjižnice, iskanje, oznake ogledanega in priljubljene delujejo v imenu tega profila, z njegovim dostopom do knjižnic in omejitvami.",
+          "dashboard_profiles": "Profili, katerih knjižnico smejo prikazati kartice na nadzorni plošči. Vsak, ki lahko odpre nadzorno ploščo v tem Home Assistantu, vidi knjižnico, napredek in priljubljene profila, ki ga tu izberete, in lahko spreminja njegove oznake ogledanega in priljubljene, če ključ API to dovoljuje. PIN, nastavljen v aplikaciji Silo, profila tu ne varuje.",
+          "public_url": "Neobvezno. Naslov, na katerem uporabniki vaše nadzorne plošče odprejo Silo v brskalniku. SiloHA ga uporablja le za povezave in ne preverja, ali je dosegljiv. Če ga pustite praznega, velja naslov strežnika."
         }
       }
+    },
+    "error": {
+      "invalid_url": "To ni veljaven naslov. Vnesite ga kot v brskalniku, na primer silo.local:8070."
     }
   },
   "entity": {
@@ -557,6 +564,9 @@
           },
           "session_count": {
             "name": "Število sej"
+          },
+          "can_show_messages": {
+            "name": "Lahko prikaže sporočila"
           }
         }
       }

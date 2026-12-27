@@ -290,13 +290,22 @@ async def test_the_action_tells_what_happened(hass: HomeAssistant, silo: FakeSil
     assert shown(silo) == [(row["session_id"], "Dinner is ready", "Kitchen")]
 
 
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (409, "no_live_control"),
+        (404, "session_gone"),
+        (403, "control_denied"),
+        (503, "command_failed"),
+    ],
+)
 async def test_the_action_reports_a_failure_in_its_answer(
-    hass: HomeAssistant, silo: FakeSilo
+    hass: HomeAssistant, silo: FakeSilo, status: int, code: str
 ) -> None:
     """Whoever asks for the answer gets it instead of an error."""
     watch(silo)
     await loaded(hass, silo)
-    silo.fail(MESSAGES, 409)
+    silo.fail(MESSAGES, status)
 
     response = await send(hass, [PLAYER, DEVICE_PLAYER], "Dinner is ready")
 
@@ -307,6 +316,8 @@ async def test_the_action_reports_a_failure_in_its_answer(
         assert answer["accepted"] == 0
         assert isinstance(answer["error"], str)
         assert answer["error"]
+        # The text may change; this is what the cards and scripts compare.
+        assert answer["error_code"] == code
 
 
 async def test_the_action_without_an_answer_raises(hass: HomeAssistant, silo: FakeSilo) -> None:

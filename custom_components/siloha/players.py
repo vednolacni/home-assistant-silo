@@ -11,13 +11,13 @@ from collections import Counter
 from collections.abc import Callable
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import OPT_DEVICE_PLAYERS, OPT_PROFILE_PLAYERS
+from .const import DOMAIN, OPT_DEVICE_PLAYERS, OPT_PROFILE_PLAYERS
 from .coordinator import SilohaConfigEntry, SilohaRuntime
 from .entity import DEVICE_SUFFIX, playback_device_info, server_identifier
 from .hub import Capability
@@ -90,6 +90,27 @@ class PlayerRoster:
         runtime = self._runtime
         self._entry.async_on_unload(runtime.server.async_add_directory_listener(self._async_sync))
         self._entry.async_on_unload(runtime.sessions.async_add_listener(self._async_sync))
+        self._entry.async_on_unload(
+            self._hass.bus.async_listen(
+                dr.EVENT_DEVICE_REGISTRY_UPDATED, self._async_device_registry_updated
+            )
+        )
+
+    @callback
+    def _async_device_registry_updated(
+        self, event: Event[dr.EventDeviceRegistryUpdatedData]
+    ) -> None:
+        """Forget a playback device that the user removed.
+
+        Its entities went with it. Forgotten, it gets new ones when it plays
+        again, or at once with the next read while it is still playing.
+        """
+        if event.data["action"] != "remove":
+            return
+        prefix = _device_prefix(self._entry)
+        for domain, identifier, *_ in event.data["device"]["identifiers"]:
+            if domain == DOMAIN and identifier.startswith(prefix):
+                self._devices.discard(identifier[len(prefix) :])
 
     def _registered(self) -> list[er.RegistryEntry]:
         return er.async_entries_for_config_entry(er.async_get(self._hass), self._entry.entry_id)
