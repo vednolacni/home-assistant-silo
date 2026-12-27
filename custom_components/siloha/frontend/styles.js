@@ -1,5 +1,5 @@
 /**
- * The look of both cards.
+ * The look of the cards.
  *
  * Colours, type and spacing come from Home Assistant's own properties. Fixed
  * colours are only used on top of a poster. Every size follows the width of the
@@ -451,6 +451,13 @@ button:disabled {
 }
 .message-input:focus-visible {
   outline-offset: -1px;
+}
+.message-input:disabled {
+  opacity: 0.5;
+}
+.hint {
+  margin-top: 6px;
+  color: var(--text-2);
 }
 .answer {
   display: flex;

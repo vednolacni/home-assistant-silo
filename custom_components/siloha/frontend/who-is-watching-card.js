@@ -18,6 +18,7 @@ import {
   deviceLabel,
   findPlayers,
   formatDuration,
+  oneRowPerStream,
   personLabel,
   playback,
   technicalBadges,
@@ -218,7 +219,10 @@ export class WhoIsWatchingCard extends SilohaCard {
     const config = this._config;
     const t = this._t;
     this._follow();
-    const states = activePlayers(this._hass, this._followed, this._language);
+    // A list somebody wrote is shown as it is.
+    const found = !config.entities.length && config.players === "auto";
+    const players = found ? oneRowPerStream(this._hass, this._followed) : this._followed;
+    const states = activePlayers(this._hass, players, this._language);
     for (const stateObj of states) {
       this._observeClock(this._rows.get(stateObj.entity_id)?.stateObj, stateObj);
     }

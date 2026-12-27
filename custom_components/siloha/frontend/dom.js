@@ -167,6 +167,67 @@ export class Poster {
   }
 }
 
+/** Turn a list of children into `nodes`, moving only those that are out of place. */
+export function setChildren(container, nodes) {
+  const wanted = new Set(nodes);
+  for (const child of [...container.children]) if (!wanted.has(child)) child.remove();
+  nodes.forEach((node, index) => {
+    // Moving a node drops the focus in it.
+    if (container.children[index] !== node) {
+      container.insertBefore(node, container.children[index] ?? null);
+    }
+  });
+}
+
+/** Milliseconds before a picture that failed is asked for once more. */
+const PICTURE_RETRY = 3000;
+
+/**
+ * A picture of the library, over an icon that stays until it is there.
+ *
+ * It is laid out from the start, as browsers do not load a hidden one lazily.
+ */
+export class Picture {
+  constructor({ onFail, lazy = true } = {}) {
+    this.image = h("img", {
+      alt: "",
+      decoding: "async",
+      draggable: false,
+      loading: lazy ? "lazy" : "eager",
+    });
+    this.image.classList.add("waiting");
+    this._source = null;
+    this._tries = 0;
+    this.image.addEventListener("load", () => this.image.classList.remove("waiting"));
+    this.image.addEventListener("error", () => {
+      this.image.classList.add("waiting");
+      this._tries += 1;
+      const source = this._source;
+      if (!source) return;
+      if (this._tries > 1) {
+        onFail?.();
+        return;
+      }
+      this._timer = setTimeout(() => {
+        if (source !== this._source) return;
+        this.image.removeAttribute("src");
+        this.image.src = source;
+      }, PICTURE_RETRY);
+    });
+  }
+
+  /** Show another address. The same one again changes nothing, also after it failed. */
+  update(source) {
+    if (source === this._source) return;
+    clearTimeout(this._timer);
+    this._source = source;
+    this._tries = 0;
+    this.image.classList.add("waiting");
+    if (source) this.image.src = source;
+    else this.image.removeAttribute("src");
+  }
+}
+
 /** The icon and the word for playing or paused, as the first thing in a line. */
 export function setStateIcon(element, state) {
   setIcon(element, state === "paused" ? "mdi:pause" : "mdi:play");

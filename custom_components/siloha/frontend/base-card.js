@@ -1,4 +1,4 @@
-/** What both cards share: when to draw, when to tick, when to hide. */
+/** What the cards share: when to draw, when to tick, when to hide. */
 
 import { fire, h, setText } from "./dom.js";
 import { hassLanguage, numberLocale, translator } from "./i18n.js";

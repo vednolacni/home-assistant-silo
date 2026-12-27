@@ -5,6 +5,7 @@
 
 export const NOW_CARD = "siloha-now-playing-card";
 export const WHO_CARD = "siloha-who-is-watching-card";
+export const LIBRARY_CARD = "siloha-library-card";
 
 /** Bits of `supported_features` of a media player. */
 export const FEATURE = {
@@ -54,14 +55,14 @@ const CHOICES = {
   empty: ["message", "hide"],
 };
 
-function withDefaults(config, defaults) {
+export function withDefaults(config, defaults, choices = CHOICES) {
   if (!config || typeof config !== "object") throw new Error("Invalid configuration");
   const merged = { ...defaults };
   for (const [key, value] of Object.entries(config)) {
     // The editor leaves null or undefined behind for a field that was cleared.
     if (value !== undefined && value !== null) merged[key] = value;
   }
-  for (const [key, allowed] of Object.entries(CHOICES)) {
+  for (const [key, allowed] of Object.entries(choices)) {
     if (key in defaults && !allowed.includes(merged[key])) {
       throw new Error(`Option "${key}" must be one of: ${allowed.join(", ")}`);
     }
@@ -69,7 +70,7 @@ function withDefaults(config, defaults) {
   return merged;
 }
 
-const isMediaPlayer = (entityId) =>
+export const isMediaPlayer = (entityId) =>
   typeof entityId === "string" && entityId.startsWith("media_player.");
 
 /** Check the options of the now playing card and fill in the defaults. */
@@ -104,7 +105,7 @@ export function whoConfig(config) {
 
 const pad = (number) => String(number).padStart(2, "0");
 
-function episodeNumber(season, episode) {
+export function episodeNumber(season, episode) {
   const part = (letter, value) =>
     value === undefined || value === null || value === "" ? "" : `${letter}${pad(value)}`;
   return part("S", season) + part("E", episode);
@@ -182,7 +183,7 @@ export class ClockOffset {
   }
 }
 
-const finite = (value) =>
+export const finite = (value) =>
   value !== null && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 
 /**
@@ -215,7 +216,7 @@ export function playback(stateObj, now) {
 
 const formatters = new Map();
 
-function formatNumber(value, locale, options) {
+export function formatNumber(value, locale, options) {
   const key = `${locale}|${JSON.stringify(options)}`;
   let formatter = formatters.get(key);
   if (!formatter) {
@@ -299,7 +300,7 @@ const CODECS = {
 
 const codecName = (codec) => CODECS[codec.toLowerCase()] ?? codec.toUpperCase();
 
-function channelName(channels, t) {
+export function channelName(channels, t) {
   if (!channels) return "";
   if (channels === 1) return t("audio_mono");
   if (channels === 2) return t("audio_stereo");
@@ -359,7 +360,26 @@ export function findPlayers(hass, mode = "auto") {
   const { device, profile } = registeredPlayers(hass);
   if (mode === "devices") return device;
   if (mode === "profiles") return profile;
-  return device.length ? device : profile;
+  // Devices first: `oneRowPerStream` keeps the first player of a stream.
+  return [...device, ...profile];
+}
+
+/**
+ * Leave out players that show a stream another one in the list shows already.
+ *
+ * A stream has a profile's player and, when Silo names the device, that of the
+ * device as well. Players that do nothing stay, because they are no rows.
+ */
+export function oneRowPerStream(hass, entityIds) {
+  const seen = new Set();
+  return entityIds.filter((entityId) => {
+    const stateObj = hass.states[entityId];
+    const session = isActive(stateObj) ? stateObj.attributes.session_id : undefined;
+    if (!session) return true;
+    if (seen.has(session)) return false;
+    seen.add(session);
+    return true;
+  });
 }
 
 const playerName = (stateObj) => stateObj.attributes.friendly_name || stateObj.entity_id;
@@ -395,6 +415,19 @@ export const isSilohaPlayer = (hass, entityId) =>
 
 /* ---------- Messages ---------- */
 
+/** Reasons with a text of their own. Any other comes with Silo's English one. */
+const MESSAGE_ERRORS = {
+  no_live_control: "message_error_no_live_control",
+  command_superseded: "message_error_command_superseded",
+  session_gone: "message_error_session_gone",
+  control_denied: "message_error_control_denied",
+  command_failed: "message_error_command_failed",
+};
+
+/** False only when SiloHA says so. An older one says nothing. */
+export const canShowMessages = (stateObj) =>
+  !(isActive(stateObj) && stateObj.attributes.can_show_messages === false);
+
 /**
  * What became of a message, from the answer of `siloha.send_message`.
  *
@@ -407,9 +440,9 @@ export function messageOutcome(answer, entityId, t) {
     return { tone: "neutral", sent: false, text: t("message_no_session") };
   }
   if (result?.status === "failed") {
-    const text = result.error
-      ? t("message_failed_reason", { error: result.error })
-      : t("message_failed");
+    const known = Object.hasOwn(MESSAGE_ERRORS, result.error_code ?? "");
+    const error = known ? t(MESSAGE_ERRORS[result.error_code]) : result.error;
+    const text = error ? t("message_failed_reason", { error }) : t("message_failed");
     return { tone: "error", sent: false, text };
   }
   const total = result?.sessions ?? 0;

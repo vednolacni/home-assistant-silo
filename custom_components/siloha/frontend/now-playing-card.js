@@ -16,6 +16,7 @@ import {
 } from "./dom.js";
 import { nowForm } from "./editor.js";
 import {
+  canShowMessages,
   deviceLabel,
   formatClock,
   formatDuration,
@@ -223,7 +224,14 @@ export class NowPlayingCard extends SilohaCard {
       this._answerIcon,
       this._answerText,
     );
-    this._message = h("div", { class: "message" }, this._form, this._answerLine);
+    this._messageHint = h("div", { class: "hint", id: "message-hint", dir: "auto" });
+    this._message = h(
+      "div",
+      { class: "message" },
+      this._form,
+      this._messageHint,
+      this._answerLine,
+    );
     this._answer(null);
   }
 
@@ -451,9 +459,14 @@ export class NowPlayingCard extends SilohaCard {
     const label = this._t("message_label");
     if (this._input.placeholder !== label) this._input.placeholder = label;
     setAttribute(this._input, "aria-label", label);
+    const possible = canShowMessages(this._lastState);
+    this._input.disabled = !possible;
+    setText(this._messageHint, possible ? "" : this._t("message_impossible"));
+    if (possible) this._input.removeAttribute("aria-describedby");
+    else setAttribute(this._input, "aria-describedby", "message-hint");
     this._send.update({
       label: this._t("message_send"),
-      disabled: this._sending || !this._input.value.trim(),
+      disabled: !possible || this._sending || !this._input.value.trim(),
     });
   }
 
@@ -467,7 +480,7 @@ export class NowPlayingCard extends SilohaCard {
 
   async _sendMessage() {
     const message = this._input.value.trim();
-    if (!message || this._sending) return;
+    if (!message || this._sending || !canShowMessages(this._lastState)) return;
     const { entity } = this._config;
     const written = this._input.value;
     this._sending = true;

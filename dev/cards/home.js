@@ -7,7 +7,7 @@ const STOP = 4096;
 const PLAY = 16384;
 export const FULL_CONTROL = PAUSE | PLAY | STOP;
 
-const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+export const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
 /** Invented posters, drawn here so that the page needs no picture files. */
 function poster(background, shapes) {
@@ -75,9 +75,10 @@ const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
 export class Home {
   /**
    * `answer` decides what `siloha.send_message` returns: shown, partly,
-   * unconfirmed, no_session, failed, refused or waiting.
+   * unconfirmed, no_session, failed, unknown (a reason the card has no text
+   * for), refused or waiting.
    */
-  constructor({ language = "en", answer = "shown", log = () => {} } = {}) {
+  constructor({ language = "en", answer = "shown", library, log = () => {} } = {}) {
     this.answer = answer;
     this.log = log;
     this._listeners = new Set();
@@ -87,7 +88,9 @@ export class Home {
       states: {},
       entities: {},
       devices: { server: { id: "server", name: "Silo", entry_type: "service" } },
-      hassUrl: (path) => new URL(path, location.href).href,
+      // Pictures of the library come from the pretended backend.
+      hassUrl: (path) => library?.picture(path) ?? new URL(path, location.href).href,
+      connection: library,
       callService: (...call) => this._callService(...call),
     };
   }
@@ -165,6 +168,10 @@ export class Home {
   async _callService(domain, service, data, target, notifyOnError, returnResponse) {
     this.log(`${domain}.${service}`, { ...data, ...target });
     const entityId = target.entity_id;
+    if (domain === "script") {
+      await wait(200);
+      return { context: { id: "demo" } };
+    }
     if (service === "send_message") return this._message(entityId, returnResponse);
     await wait(700);
     const { state, attributes } = this.hass.states[entityId];
@@ -215,6 +222,15 @@ export class Home {
         accepted: 0,
         acknowledged: 0,
         error: "The player has no live connection to the server.",
+        error_code: "no_live_control",
+      },
+      unknown: {
+        status: "failed",
+        sessions: 1,
+        accepted: 0,
+        acknowledged: 0,
+        error: "The server is closed for the holidays.",
+        error_code: "holidays",
       },
     }[this.answer];
     return { context: { id: "demo" }, ...(returnResponse && { response: { [entityId]: result } }) };

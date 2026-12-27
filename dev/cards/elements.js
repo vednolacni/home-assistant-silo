@@ -19,6 +19,20 @@ const ICONS = {
   "mdi:check-circle-outline": ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12l3 3 5-6", true],
   "mdi:information-outline": ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7v1.5", true],
   "mdi:alert-circle-outline": ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v6M12 15.5V17", true],
+  "mdi:magnify": ["M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5L21 21", true],
+  "mdi:close": ["M5.5 5.5l13 13M18.5 5.5l-13 13", true],
+  "mdi:check": ["M5 12.5l4.5 4.5L19 7.5", true],
+  "mdi:eye-outline": ["M2.5 12Q12 1.5 21.5 12Q12 22.5 2.5 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6", true],
+  "mdi:heart": ["M12 20C-4 9.500 6 .5 12 7.500 18 .5 28 9.500 12 20z"],
+  "mdi:heart-outline": ["M12 19.500C-2 9.500 7 2 12 8 17 2 26 9.500 12 19.500z", true],
+  "mdi:open-in-new": ["M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9", true],
+  "mdi:filmstrip": ["M4 4h16v16H4zM8 4v16M16 4v16M4 12h16", true],
+  "mdi:script-text-outline": ["M7 4h10v14a2 2 0 0 0 4 0v-2M7 4v13H4v1a2 2 0 0 0 2 2h13M10 9h4M10 13h4", true],
+  "mdi:bookshelf": ["M4 4v16M8 4v16M4 4h4M4 20h4M12 7v13M16 7v13M12 7h4M12 20h4M18.500 6l3 13", true],
+  "mdi:chevron-left": ["M15 5l-7 7 7 7", true],
+  "mdi:chevron-right": ["M9 5l7 7-7 7", true],
+  "mdi:chevron-down": ["M5 9l7 7 7-7", true],
+  "mdi:arrow-left": ["M20 12H5M11 6l-6 6 6 6", true],
   "mdi:text-short": ["M4 9h16M4 14h10", true],
 };
 
@@ -71,13 +85,40 @@ class DemoCard extends HTMLElement {
 
 /** Enough of Home Assistant's form to read the labels and to try the options. */
 class DemoForm extends HTMLElement {
-  update({ schema, data, computeLabel, computeHelper, hass }) {
-    Object.assign(this, { schema, data, computeLabel, computeHelper, hass });
-    this.replaceChildren(...schema.map((field) => this._field(field)));
+  update({ schema, data, computeLabel, computeHelper, assertConfig, hass }) {
+    Object.assign(this, { schema, data, computeLabel, computeHelper, assertConfig, hass });
+    assertConfig?.(data);
+    this.draw();
+  }
+
+  /** Home Assistant draws the form anew with every change of a state. */
+  draw() {
+    this.replaceChildren(...this.schema.map((field) => this._field(field)));
     this.style.cssText = "display: grid; gap: 14px;";
   }
 
   _field(field) {
+    if (field.type && !["grid", "expandable"].includes(field.type)) {
+      // Such a field is an element of its own, made and heard as Home Assistant does it.
+      const own = document.createElement(`ha-form-${field.type}`);
+      Object.assign(own, {
+        schema: field,
+        data: this.data[field.name],
+        label: this.computeLabel(field),
+        helper: this.computeHelper(field),
+        disabled: false,
+        hass: this.hass,
+      });
+      // Heard from outside, as there: what the element keeps to itself must not arrive.
+      const box = document.createElement("div");
+      box.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        this._change(event.target.schema.name, event.detail.value);
+        this.draw();
+      });
+      box.append(own);
+      return box;
+    }
     if (field.type === "grid") {
       const box = document.createElement("div");
       box.style.cssText =
@@ -148,10 +189,15 @@ class DemoForm extends HTMLElement {
       const chosen = input.multiple
         ? [...input.selectedOptions].map((option) => option.value)
         : input.value || undefined;
-      this.data = { ...this.data, [field.name]: read ? read() : chosen };
-      this.dispatchEvent(new CustomEvent("value-changed", { detail: { value: this.data } }));
+      this._change(field.name, read ? read() : chosen);
     });
     return input;
+  }
+
+  _change(name, value) {
+    this.data = { ...this.data, [name]: value };
+    this.assertConfig?.(this.data);
+    this.dispatchEvent(new CustomEvent("value-changed", { detail: { value: this.data } }));
   }
 
   _fits(stateObj, filter = {}) {
@@ -164,10 +210,43 @@ class DemoForm extends HTMLElement {
   }
 }
 
+/** Home Assistant's choice from a list. Like that one, it knows no value but text. */
+class DemoSelector extends HTMLElement {
+  connectedCallback() {
+    this.draw();
+  }
+
+  set value(value) {
+    this._value = value;
+    this.draw();
+  }
+
+  draw() {
+    if (!this.isConnected) return;
+    const label = document.createElement("label");
+    label.style.cssText = "display: grid; gap: 4px;";
+    const input = document.createElement("select");
+    for (const { value, label: name } of this.selector.select.options) {
+      input.append(new Option(name, value, false, typeof value === "string" && value === this._value));
+    }
+    input.addEventListener("change", () => {
+      this.dispatchEvent(
+        new CustomEvent("value-changed", { detail: { value: input.value }, bubbles: true, composed: true }),
+      );
+    });
+    const help = document.createElement("small");
+    help.textContent = this.helper ?? "";
+    help.style.cssText = "color: var(--secondary-text-color);";
+    label.append(this.label ?? "", input, help);
+    this.replaceChildren(label);
+  }
+}
+
 /** The cards wait for this name and read the language of the editor from it. */
 class DemoApp extends HTMLElement {}
 
 customElements.define("ha-icon", DemoIcon);
 customElements.define("ha-card", DemoCard);
 customElements.define("ha-form", DemoForm);
+customElements.define("ha-selector", DemoSelector);
 customElements.define("home-assistant", DemoApp);

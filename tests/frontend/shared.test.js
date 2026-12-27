@@ -4,6 +4,7 @@ import test from "node:test";
 import { translator } from "../../custom_components/siloha/frontend/i18n.js";
 import {
   activePlayers,
+  canShowMessages,
   ClockOffset,
   deviceLabel,
   FEATURE,
@@ -14,6 +15,7 @@ import {
   isSilohaPlayer,
   messageOutcome,
   nowConfig,
+  oneRowPerStream,
   personLabel,
   playback,
   suggestPlayer,
@@ -314,7 +316,7 @@ test("devices and profiles are told apart", () => {
   const hass = house();
   assert.deepEqual(findPlayers(hass, "devices"), DEVICES);
   assert.deepEqual(findPlayers(hass, "profiles"), PROFILES);
-  assert.deepEqual(findPlayers(hass, "auto"), DEVICES);
+  assert.deepEqual(findPlayers(hass, "auto"), [...DEVICES, ...PROFILES]);
   assert.deepEqual(findPlayers(house({ devices: false }), "auto"), PROFILES);
 });
 
@@ -322,6 +324,30 @@ test("players are found without the device registry, and none without entities",
   assert.deepEqual(findPlayers(house({ registry: false }), "devices"), DEVICES);
   assert.deepEqual(findPlayers(house({ registry: false }), "profiles"), PROFILES);
   assert.deepEqual(findPlayers({ states: {} }), []);
+});
+
+test("auto shows every stream once, by its device where Silo names one", () => {
+  const states = {};
+  const add = (id, state, session) => {
+    states[id] = player(state, { session_id: session }, id);
+  };
+  add("media_player.siloha_tv", "playing", "one");
+  add("media_player.siloha_tablet", "idle");
+  add("media_player.siloha_ana", "playing", "one");
+  add("media_player.siloha_bor", "paused", "two");
+  const hass = { ...house(), states };
+  const shown = () =>
+    activePlayers(hass, oneRowPerStream(hass, findPlayers(hass, "auto")), "en").map(
+      (item) => item.entity_id,
+    );
+  assert.deepEqual(shown(), ["media_player.siloha_tv", "media_player.siloha_bor"]);
+  // The TV has gone on to a stream of its own: now there are two.
+  add("media_player.siloha_tv", "playing", "three");
+  assert.equal(shown().length, 3);
+  // Without the id of a session nothing says that two streams are one.
+  add("media_player.siloha_tv", "playing");
+  add("media_player.siloha_ana", "playing");
+  assert.equal(shown().length, 3);
 });
 
 test("rows: playing first, then by name", () => {
@@ -397,4 +423,35 @@ test("the answer to a message in words", () => {
   assert.equal(outcome({ status: "failed" }).text, "Not sent");
   // An answer without details proves that it was sent and no more than that.
   assert.equal(outcome(undefined).text, "Sent, but the player did not confirm it");
+});
+
+test("a known reason for a failed message is worded in the user's language", () => {
+  const id = "media_player.siloha_tv";
+  const text = (result, tag) =>
+    messageOutcome({ response: { [id]: { status: "failed", ...result } } }, id, translator(tag)).text;
+  const codes = [
+    "no_live_control",
+    "command_superseded",
+    "session_gone",
+    "control_denied",
+    "command_failed",
+  ];
+  for (const tag of ["en", "sl"]) {
+    const texts = codes.map((code) => text({ error_code: code, error: "Raw." }, tag));
+    assert.equal(new Set(texts).size, codes.length);
+    for (const each of texts) assert.doesNotMatch(each, /Raw|_/);
+  }
+  assert.equal(text({ error_code: "session_gone" }, "en"), "Not sent: playback has ended");
+  // A newer SiloHA may know reasons this card does not.
+  assert.equal(text({ error_code: "holidays", error: "Closed." }, "sl"), "Ni poslano: Closed.");
+  assert.equal(text({ error_code: "toString", error: "Closed." }, "en"), "Not sent: Closed.");
+  assert.equal(text({ error_code: "holidays" }, "en"), "Not sent");
+});
+
+test("the message box is closed only when SiloHA says that nothing would arrive", () => {
+  assert.equal(canShowMessages(player("playing", { can_show_messages: false })), false);
+  assert.equal(canShowMessages(player("paused", { can_show_messages: true })), true);
+  assert.equal(canShowMessages(player("playing")), true);
+  assert.equal(canShowMessages(player("idle", { can_show_messages: false })), true);
+  assert.equal(canShowMessages(undefined), true);
 });

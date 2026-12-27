@@ -44,6 +44,7 @@ test("the cards are defined once, in the registry the app leaves behind", async 
     [
       ["siloha-now-playing-card", true],
       ["siloha-who-is-watching-card", true],
+      ["siloha-library-card", true],
     ],
   );
   assert.equal(window.customCards[0].name, "Silo: now playing");
@@ -57,13 +58,18 @@ test("the cards are defined once, in the registry the app leaves behind", async 
   assert.deepEqual([...early.cards.keys()], ["home-assistant"]);
   assert.deepEqual(
     [...final.cards.keys()],
-    ["home-assistant", "siloha-now-playing-card", "siloha-who-is-watching-card"],
+    [
+      "home-assistant",
+      "siloha-now-playing-card",
+      "siloha-who-is-watching-card",
+      "siloha-library-card",
+    ],
   );
 
   // The same file under a second address, as a resource added by hand.
   await import(`${ENTRY.href}?second`);
-  assert.equal(final.cards.size, 3);
-  assert.equal(window.customCards.length, 2);
+  assert.equal(final.cards.size, 4);
+  assert.equal(window.customCards.length, 3);
 });
 
 test("no module writes markup, asks the network or loads foreign code", () => {

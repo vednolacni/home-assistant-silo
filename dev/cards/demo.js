@@ -9,17 +9,19 @@ import {
   POSTERS,
   TECHNICAL,
 } from "./home.js";
+import { LibraryBackend, WATCHED_ID } from "./library.js";
 import "../../custom_components/siloha/frontend/siloha-cards.js";
 
 const NOW = "siloha-now-playing-card";
 const WHO = "siloha-who-is-watching-card";
+const LIBRARY = "siloha-library-card";
 const ONLY = new URLSearchParams(location.search).get("only");
 
 const stages = document.querySelector("#stages");
 const contents = document.querySelector("#contents");
 const logList = document.querySelector("#log ol");
 
-await Promise.all([customElements.whenDefined(NOW), customElements.whenDefined(WHO)]);
+await Promise.all([NOW, WHO, LIBRARY].map((name) => customElements.whenDefined(name)));
 
 function log(action, data) {
   const line = document.createElement("li");
@@ -47,8 +49,11 @@ function section(id, title, text) {
   return row;
 }
 
+const params = new URLSearchParams(location.search);
+
 /** A piece of dashboard: one theme, one language, one card width. */
-function stage(row, { theme = "light", width = 360, dir = "ltr", language = "en" }, cases) {
+function stage(row, { theme = "light", width = 360, dir = "ltr", language: own = "en" }, cases) {
+  const language = params.get("language") ?? own;
   const node = element("div", `stage ${theme}`);
   node.dir = dir;
   node.style.setProperty("--card-width", `${width}px`);
@@ -64,7 +69,8 @@ function stage(row, { theme = "light", width = 360, dir = "ltr", language = "en"
 function place({ label, type = NOW, config, home, then }, language) {
   const box = element("div", "case");
   box.append(element("p", "label", label));
-  const house = new Home({ language, log, answer: home.answer });
+  const library = home.library && new LibraryBackend(home.library);
+  const house = new Home({ language, log, answer: home.answer, library });
   const entity = home.fill(house);
   const card = document.createElement(type);
   card.setConfig({ type: `custom:${type}`, ...(entity && { entity }), ...config });
@@ -76,6 +82,13 @@ function place({ label, type = NOW, config, home, then }, language) {
   if (card.hidden) box.append(element("p", "hidden-note", "(the card has hidden itself)"));
   // Once the card is on the page: a form outside of it cannot be sent.
   if (then) queueMicrotask(() => then(card));
+  if (library) {
+    // Whether it hides is only known once the answer is there.
+    card.addEventListener("card-visibility-changed", () => {
+      box.querySelector(".hidden-note")?.remove();
+      if (card.hidden) box.append(element("p", "hidden-note", "(the card has hidden itself)"));
+    });
+  }
   return box;
 }
 
@@ -150,7 +163,8 @@ const ANSWERS = [
   ["Shown on some screens", "partly"],
   ["Not confirmed", "unconfirmed"],
   ["Nothing is playing", "no_session"],
-  ["Failed, with the reason", "failed"],
+  ["Failed, for a reason the card knows", "failed"],
+  ["Failed, for a reason it does not know", "unknown"],
   ["Refused by Home Assistant (with its toast)", "refused"],
   ["On its way", "waiting"],
 ].map(([label, answer]) => ({
@@ -159,6 +173,11 @@ const ANSWERS = [
   home: { ...shows("playing", MOVIE), answer },
   then: sendsMessage,
 }));
+ANSWERS.push({
+  label: "A screen that cannot show messages",
+  config: { show_message: true, show_poster: false, show_device: false, show_controls: false },
+  home: shows("playing", MOVIE, { can_show_messages: false }),
+});
 
 function household(count) {
   return {
@@ -186,6 +205,90 @@ const WATCHERS = [
   { type: WHO, label: "Stop, after the first tap", config: { show_controls: true }, home: household(1), then: armsStop },
   { type: WHO, label: "empty: hide", config: { empty: "hide" }, home: household(0) },
 ];
+
+/** Streams with two players, with one, and one of a device that Silo does not name. */
+const twoPlayers = {
+  fill: (home) => {
+    const profile = { device: false };
+    home.addPlayer("tv", "playing", EPISODE, { session_id: "one", device: "Living room TV" });
+    home.addPlayer("ana", "playing", EPISODE, { session_id: "one", device: "Living room TV" }, { ...profile, name: "Ana" });
+    home.addPlayer("eva", "paused", MOVIE, { session_id: "two", profile: "Eva", device: undefined }, { ...profile, name: "Eva" });
+    home.addPlayer("bor", "idle", {}, {}, { ...profile, name: "Bor" });
+    return null;
+  },
+};
+WATCHERS.push({ type: WHO, label: "auto: the TV once, and a stream without a device", config: { title: "Who is watching" }, home: twoPlayers });
+
+/* The library card */
+const shelf = (options = {}) => ({
+  library: options,
+  fill: (home) => {
+    home.addPlayer("tv", "playing", { ...MOVIE, media_content_id: WATCHED_ID }, { profile: "Bor" });
+    home.set("script.movie_night", "off", { friendly_name: "Movie night" });
+    return home.addPlayer("ana", "idle", {}, {}, { device: false, name: "Ana" });
+  },
+});
+const library = (label, config, options, then) => ({
+  type: LIBRARY,
+  label,
+  config,
+  home: shelf(options),
+  then,
+});
+
+const LAYOUTS = [
+  library("Carousel", { title: "Recently added" }),
+  library("Featured", { title: "New on Silo", layout: "featured", show_rating: true, show_runtime: true }),
+  library("Grid", { title: "All movies", layout: "grid", source: "library", library: "1", limit: 9 }),
+  library("List", { title: "Library", layout: "list", source: "library", sort: "title", show_rating: true, show_genres: true, show_runtime: true }),
+];
+
+const SHELVES = [
+  library("Continue watching", { title: "Continue watching", source: "continue_watching" }),
+  library("The same, without spoilers", { title: "Continue watching", source: "continue_watching", hide_spoilers: true }),
+  library("One title", { source: "next_up", title: "Up next" }),
+  library("One title, featured", { source: "next_up", layout: "featured" }),
+  library("Featured, spoilers hidden", { source: "next_up", layout: "featured", hide_spoilers: true }),
+  library("Only posters", { show_title: false, new_badge_days: 0, show_watched: false, show_progress: false }),
+  library("Every fact", { show_rating: true, show_runtime: true, show_genres: true }),
+  library("Three columns, a tap does nothing", { layout: "grid", columns: 3, limit: 6, tap_action: "none" }),
+  library("Search field", { show_search: true, title: "Library", source: "favorites" }),
+];
+
+/** Type into the search field. */
+const searches = (query) => (card) => {
+  const input = card.shadowRoot.querySelector(".search-input");
+  input.value = query;
+  input.dispatchEvent(new Event("input"));
+};
+
+const LIBRARY_STATES = [
+  library("Loading", {}, { delay: Infinity }),
+  library("Loading, featured", { layout: "featured" }, { delay: Infinity }),
+  library("Loading, list", { layout: "list" }, { delay: Infinity }),
+  library("Nothing there", { title: "Favorites", source: "favorites" }, { titles: [] }),
+  library("empty: hide", { empty: "hide" }, { titles: [] }),
+  library("Found", { show_search: true, title: "Library" }, {}, searches("the")),
+  library("Not found", { show_search: true }, {}, searches("zeppelin")),
+  library("Pictures that do not load", {}, { brokenPictures: true }),
+  library("A further page failed", { layout: "grid", limit: 6 }, { failMore: true }, (card) =>
+    setTimeout(() => card.shadowRoot.querySelector(".foot .text-button").click(), 600),
+  ),
+  { ...library("No player chosen", { entity: "" }) },
+  ...["not_found", "unauthorized", "not_supported", "invalid_format", "unknown_error", "unknown_command"].map((error) =>
+    library(`Error: ${error}`, { title: "Library" }, { error }),
+  ),
+];
+
+/**
+ * Open the details of the title at `index`. A dialog lies over the whole page,
+ * so the page shows it in place of the cards.
+ */
+const opensDetails = (index, after) => (card) =>
+  setTimeout(() => {
+    card.shadowRoot.querySelectorAll(".tile, .hero")[index].click();
+    if (after) setTimeout(() => after(card), 600);
+  }, 500);
 
 const BOTH = [
   { theme: "light", language: "en" },
@@ -246,12 +349,82 @@ show(
   [{ theme: "light", language: "en", dir: "rtl" }],
 );
 
+show("library", "Library: layouts", "A shelf of titles, as one profile sees them.", LAYOUTS);
+show("library-options", "Library: options", "What can be on a shelf and on a title.", SHELVES);
+show("library-states", "Library: states", "Waiting, nothing there, and every way to fail.", LIBRARY_STATES);
+show(
+  "library-wide",
+  "Library on a wall tablet",
+  "The layouts 1024 px wide.",
+  LAYOUTS,
+  BOTH.map((look) => ({ ...look, width: 1024 })),
+);
+show(
+  "library-medium",
+  "Library, half a dashboard",
+  "520 px.",
+  [...LAYOUTS, SHELVES[3]],
+  BOTH.map((look) => ({ ...look, width: 520 })),
+);
+show(
+  "library-narrow",
+  "Library in a very narrow column",
+  "240 px.",
+  [...LAYOUTS, LIBRARY_STATES[11], SHELVES[8]],
+  BOTH.map((look) => ({ ...look, width: 240 })),
+);
+show(
+  "library-rtl",
+  "Library, right to left",
+  "The page runs from right to left.",
+  [...LAYOUTS, SHELVES[0], SHELVES[8]],
+  [{ theme: "light", language: "en", dir: "rtl" }],
+);
+
+/* Dialogs cover the page, so each has an address of its own: ?details=movie&look=dark */
+const DETAILS = {
+  movie: library("Details of a movie", { script: "script.movie_night" }, {}, opensDetails(0)),
+  series: library("Details of a series", {}, {}, opensDetails(1, (card) =>
+    card.shadowRoot.querySelectorAll(".season-head")[0].click(),
+  )),
+  episode: library("Details of an episode", { source: "continue_watching" }, {}, opensDetails(0)),
+  spoiler: library("Details without spoilers", { source: "continue_watching", hide_spoilers: true }, {}, opensDetails(0)),
+  readonly: library("A key that may not write", {}, { writes: false }, opensDetails(4)),
+  denied: library("A user who may not write", {}, { failWrites: "unauthorized" }, opensDetails(3, (card) =>
+    card.shadowRoot.querySelector(".action").click(),
+  )),
+};
+const details = params.get("details");
+if (!ONLY || details) {
+  const row = section(
+    details ? (ONLY ?? "details") : "library-details",
+    "Library: details",
+    "A dialog covers the page. Each opens one.",
+  );
+  const links = element("p");
+  for (const name of Object.keys(DETAILS)) {
+    for (const look of ["light", "dark"]) {
+      const link = element("a", "", `${name}, ${look}`);
+      link.href = `?only=library-details&details=${name}&look=${look}`;
+      links.append(link, " · ");
+    }
+  }
+  row.before(links);
+  if (details) {
+    const theme = params.get("look") ?? "light";
+    const look = { theme, language: theme === "dark" ? "sl" : "en", dir: params.get("dir") ?? "ltr" };
+    stage(row, look, [DETAILS[details]]);
+  }
+}
+
 /* The editor, connected to a card. */
 function editor(row, language, type, theme) {
   const node = element("div", `stage ${theme}`);
   node.style.width = "440px";
-  const home = new Home({ language, log });
+  const home = new Home({ language, log, library: new LibraryBackend() });
   household(4).fill(home);
+  home.addPlayer("ana", "idle", {}, {}, { device: false, name: "Ana" });
+  home.set("script.movie_night", "off", { friendly_name: "Movie night" });
   home.addTv();
   const app = document.createElement("home-assistant");
   app.hass = home.hass;
@@ -262,8 +435,9 @@ function editor(row, language, type, theme) {
   const form = document.createElement("ha-form");
   const card = document.createElement(type);
   const config = { type: `custom:${type}`, ...CardClass.getStubConfig(home.hass) };
-  const { schema, computeLabel, computeHelper } = CardClass.getConfigForm();
-  form.update({ schema, computeLabel, computeHelper, data: config, hass: home.hass });
+  form.update({ ...CardClass.getConfigForm(), data: config, hass: home.hass });
+  // In Home Assistant a state changes every other moment. Here, once.
+  setTimeout(() => form.draw(), 500);
   card.setConfig(config);
   home.subscribe((hass) => {
     card.hass = hass;
@@ -293,7 +467,47 @@ if (editors) {
   for (const { theme, language } of BOTH) {
     editor(editors, language, NOW, theme);
     editor(editors, language, WHO, theme);
+    editor(editors, language, LIBRARY, theme);
   }
+}
+
+/* The library, to try with a backend that can be made to misbehave. */
+const lending = section(
+  "library-try",
+  "Try the library",
+  "Requests appear in the list below. The buttons do what a server might do.",
+);
+if (lending) {
+  const node = element("div", "stage light");
+  node.style.width = "min(720px, 100%)";
+  const backend = new LibraryBackend({ log, delay: 500 });
+  const home = new Home({ log, library: backend });
+  const entity = shelf().fill(home);
+  const card = document.createElement(LIBRARY);
+  card.id = "try-library";
+  card.setConfig({ entity, title: "Library", show_search: true, script: "script.movie_night" });
+  home.subscribe((hass) => {
+    card.hass = hass;
+  });
+  for (const type of ["hass-notification", "hass-more-info"]) {
+    card.addEventListener(type, (event) => log(type, event.detail));
+  }
+  Object.assign(window, { demoBackend: backend, demoHome: home });
+  const buttons = element("p");
+  for (const [name, act] of [
+    ["The catalog changed", () => backend.change()],
+    ["Home Assistant restarted", () => backend.restart()],
+    ["Silo stops answering", () => { backend.error = "unknown_error"; }],
+    ["Silo answers again", () => { backend.error = undefined; }],
+    ["The profile is withdrawn", () => { backend.error = "unauthorized"; backend.change(); }],
+  ]) {
+    const button = element("button", "", name);
+    button.type = "button";
+    button.addEventListener("click", act);
+    buttons.append(button, " ");
+  }
+  node.append(card, buttons);
+  lending.append(node);
 }
 
 /* One home that both cards share, to try the controls. */

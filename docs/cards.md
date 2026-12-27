@@ -1,18 +1,25 @@
 # Dashboard cards
 
-SiloHA brings two cards for Home Assistant dashboards. They are installed with
+SiloHA brings three cards for Home Assistant dashboards. They are installed with
 the integration: there is no resource to add and nothing to download.
 
 - **Silo: now playing** shows what one profile or one device is playing, with
   controls and, if you want, a box for writing a message to that screen.
 - **Silo: who is watching** lists everyone who is watching something right now.
+- **Silo: library** shows a shelf of titles from the library of one profile:
+  recently added, continue watching, favorites and more, with the details of a
+  title one tap away.
 
-The cards read the media players that SiloHA creates. They show nothing that
-those entities do not hold, and they ask the Silo server for nothing themselves.
+The first two cards read the media players that SiloHA creates and nothing
+else. The library card asks SiloHA for titles, and SiloHA asks Silo. No card
+talks to the Silo server itself, and no picture is loaded from it directly.
 
 > **Not tried in a real Home Assistant yet.** The cards were built and looked at
-> on a test page with stand-ins for Home Assistant's own elements, in a Chromium
-> browser. That they are served and announced by Home Assistant is covered by
+> on a test page with stand-ins for Home Assistant's own elements and with
+> invented titles, in Microsoft Edge. The library card was also operated there
+> in WebKit, the engine of Safari. Firefox, the apps of Home Assistant and a
+> screen reader have not been tried. The library card has not yet shown the
+> titles of a real Silo server. That the cards are served and announced by Home Assistant is covered by
 > the automated tests. If a card shows "Custom element doesn't exist" or looks
 > wrong, please [report it](https://github.com/vednolacni/SiloHA/issues) with
 > your Home Assistant version and browser.
@@ -20,7 +27,7 @@ those entities do not hold, and they ask the Silo server for nothing themselves.
 ## Adding a card
 
 Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for
-"Silo". Both cards have a form for their options, so no YAML is needed. The YAML
+"Silo". Every card has a form for their options, so no YAML is needed. The YAML
 below is for those who prefer it.
 
 If the cards are missing from the list right after the first installation,
@@ -63,7 +70,8 @@ Things to know:
   writes below the box what became of it: shown, shown on some screens, sent
   without a confirmation, or not sent and why. See
   [On-screen messages](../README.md#on-screen-messages) for what Silo needs for
-  a message to arrive.
+  a message to arrive. When Silo cannot reach a screen, the box is closed and
+  says so.
 - **A movie shows no year**, because the media player holds none.
 
 A card with everything switched on:
@@ -103,13 +111,122 @@ each that is playing or paused, the playing ones first.
 
 Things to know:
 
-- **`auto` follows the playback devices** as soon as SiloHA knows one, and the
-  profiles before that. A device gets its player the first time it plays, so a
-  stream of a device that Silo does not name can be missing from the list.
-  Choose `profiles` if you would rather have one row per person.
-- **One stream can have two players**, the profile's and the device's. `auto`
-  avoids showing it twice; a list in `entities` that names both shows both.
+- **`auto` shows every stream once.** One stream can have two players, the
+  device's and the profile's. `auto` looks at both kinds and shows the device,
+  or the profile where Silo does not name the device. Choose `profiles` if you
+  would rather have one row per person.
+- **A list in `entities` is shown as it is.** If it names both players of a
+  stream, the stream has two rows.
+- **A profile that plays on several devices at once** has one player, which
+  shows one of the streams. If Silo does not name the other device, that stream
+  is missing.
 - A tap on a row opens the usual dialog of that media player.
+
+## Silo: library
+
+```yaml
+type: custom:siloha-library-card
+entity: media_player.siloha_ana
+```
+
+A shelf of titles, as one Silo profile sees them: with that profile's age limit,
+progress and favorites. Titles can carry marks: new, watched, how many episodes
+are left, how far a title was watched, and who is watching it right now.
+
+A tap opens the details: description, cast, quality, versions, and for a series
+its seasons and episodes. From there a title can be marked watched or made a
+favorite, opened in Silo, or its trailer opened in a new tab.
+
+**The card starts no playback.** It has no play button. "Open in Silo" opens the
+title's page in Silo's web app, in a new tab.
+
+### Before you start
+
+- `entity` has to be the player of a **profile**, not of a device, and the
+  profile has to belong to the account whose API key SiloHA uses.
+- **An administrator decides which profiles the card may show**, in the options
+  of SiloHA under "Profiles for the dashboard". Until somebody chooses, these
+  are the profiles without a PIN. For any other profile the card says that its
+  library is not released.
+- **Everybody who can open the dashboard sees the library of that profile**,
+  what it has watched and its favorites. If the API key may write, they can
+  change its watched marks and favorites as well. A PIN in Silo does not
+  protect the profile here.
+- The buttons for watched and favorite only appear when the API key may write
+  and the Home Assistant user may control the player.
+
+### Options
+
+| Option | Default | What it does |
+|---|---|---|
+| `entity` | none, required | The SiloHA media player of the profile. |
+| `title` | none | A heading above the shelf. For a library and for search results the number of titles stands beside it, when Silo knows it exactly. |
+| `source` | `recently_added` | What to show: `recently_added`, `continue_watching`, `next_up`, `favorites` or `library`. |
+| `library` | all | The id of one library. The form lists them by name. |
+| `media_type` | all | Only `movie`, `series` or `episode`. Works for favorites, too: with `movie` the shelf holds the favorite movies only. |
+| `filter` | `all` | With `source: library`: `all`, `unwatched` or `watched`. |
+| `sort` | `added` | With `source: library`: `added`, `title`, `year`, `rating` or `release`. |
+| `descending` | by sort | With `source: library`: `true` or `false` sets the direction. Without it titles run from A to Z, everything else newest or highest first. |
+| `limit` | `12` | How many titles to load at first, up to 100. More follow as you scroll, or with "Show more" in the grid. |
+| `layout` | `carousel` | `carousel` is one row to scroll, `grid` shows posters in rows, `list` puts the text beside small posters, `featured` shows the first title large above a row with the rest. |
+| `columns` | by width | The number of columns of the grid. |
+| `show_title` | `true` | The title below the poster. |
+| `show_year` | `true` | The year. Episodes always show their season and number. |
+| `show_rating` | `false` | The rating, that of TMDB if there is one, otherwise IMDb's. |
+| `show_runtime` | `false` | The runtime. |
+| `show_genres` | `false` | The first two genres. |
+| `show_progress` | `true` | How far a started title was watched. |
+| `show_watched` | `true` | A check mark on watched titles, and the number of unwatched episodes on a series. |
+| `new_badge_days` | `3` | For how many days after it was added an unwatched title is marked as new. `0` turns the mark off. |
+| `show_now_playing` | `true` | Mark a title that somebody is watching, with the name of the profile. |
+| `hide_spoilers` | `false` | For episodes that were not watched: no picture taken from the episode, only its poster, and no description until you ask for it. |
+| `show_search` | `false` | A field for searching the library. |
+| `tap_action` | `details` | What a tap on a title does: `details`, `open` (Silo's page of it in a new tab), `script` or `none`. |
+| `script` | none | A script for `tap_action: script`. The details offer it as a button, too. |
+| `empty` | `message` | What the card does when there is nothing to show: `message` says so, `hide` removes the card from the dashboard. With a search field it always stays. |
+
+Movies nobody on this profile has watched yet, the best rated first, in a grid
+with a search field:
+
+```yaml
+type: custom:siloha-library-card
+entity: media_player.siloha_ana
+title: What to watch
+source: library
+media_type: movie
+filter: unwatched
+sort: rating
+layout: grid
+show_rating: true
+show_search: true
+```
+
+Things to know:
+
+- **The shelf keeps itself up to date.** SiloHA tells the card when the library
+  or the profile's progress changes, and a card reads again at least every 12
+  hours. While Silo does not answer, the titles already on show stay.
+- **The mark for who is watching** appears on movies and episodes. A series is
+  not marked while one of its episodes plays, because the players do not say
+  which series an episode belongs to.
+- **A script receives the title as variables:** `player` (the entity of the
+  card), `content_id`, `media_type`, `title`, `year`, `series_id`,
+  `series_title`, `season_number`, `episode_number`, `open_url` and others.
+  What Silo does not know is not set, so give such variables a default. The
+  script runs with the rights of the user who taps.
+- **"Open in Silo" leads to the server address** that SiloHA uses, unless an
+  administrator enters another one in the options under "Address for Open in
+  Silo". That address must be reachable from the device you tap on.
+- **Titles and descriptions are shown as Silo sends them.** They are not
+  translated.
+
+What the card says when something is wrong:
+
+| Message | What to do |
+|---|---|
+| This profile's library is not released for you | Release the profile in the options of SiloHA, or ask an administrator. The Home Assistant user also needs the right to see the player. |
+| This profile's library can't be read | The profile belongs to another account than the API key, or the key lacks a permission. |
+| SiloHA has no profile under this player, or is still starting | Choose the player of a profile. A device has no library. Right after a restart the message goes away by itself. |
 
 ## Loading the cards by hand
 

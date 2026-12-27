@@ -9,7 +9,7 @@
  */
 
 import { hassLanguage, translator } from "./i18n.js";
-import { isSilohaPlayer, NOW_CARD, WHO_CARD } from "./shared.js";
+import { isSilohaPlayer, LIBRARY_CARD, NOW_CARD, WHO_CARD } from "./shared.js";
 
 /** Milliseconds after which a page without the app gets the cards all the same. */
 const APP_TIMEOUT = 15000;
@@ -17,6 +17,7 @@ const APP_TIMEOUT = 15000;
 const CARDS = {
   [NOW_CARD]: async () => (await import("./now-playing-card.js")).NowPlayingCard,
   [WHO_CARD]: async () => (await import("./who-is-watching-card.js")).WhoIsWatchingCard,
+  [LIBRARY_CARD]: async () => (await import("./library-card.js")).LibraryCard,
 };
 
 /** The card picker reads these texts when it opens, so they follow the language. */
@@ -54,6 +55,17 @@ announce({
   },
   get description() {
     return text("who_description");
+  },
+});
+
+announce({
+  type: LIBRARY_CARD,
+  preview: true,
+  get name() {
+    return text("library_name");
+  },
+  get description() {
+    return text("library_description");
   },
 });
 
