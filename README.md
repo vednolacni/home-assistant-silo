@@ -384,4 +384,6 @@ SiloHA was made with the help of AI. The code, the tests and this documentation 
 
 ## License
 
-[MIT](LICENSE). Not affiliated with or endorsed by the Silo project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.
+[MIT](LICENSE), for the code and the documentation. The posters and other artwork in the pictures belong to their owners and are not part of it.
+
+Not affiliated with or endorsed by the Silo project or Silo Media L.L.C. "Silo" is a trademark of Silo Media L.L.C.
