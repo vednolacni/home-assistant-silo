@@ -404,6 +404,31 @@ async def test_a_pause_does_not_set_the_position_back(hass: HomeAssistant, silo:
     assert attributes(hass, PROFILE)["media_position"] == paused_at
 
 
+async def test_a_newer_report_from_before_the_pause_changes_nothing(
+    hass: HomeAssistant, silo: FakeSilo
+) -> None:
+    """The server can have one that nobody has read here, and gives it the time of the pause."""
+    reported = dt_util.utcnow() - timedelta(seconds=25)
+    row = silo.add_session(position_seconds=100, updated_at=timestamp(reported))
+    entry = await loaded(hass, silo)
+    await command(hass, "media_pause", PROFILE)
+    await poll(hass, entry)
+    paused_at = attributes(hass, PROFILE)["media_position"]
+    assert 124 <= paused_at <= 135
+
+    row["position_seconds"] = 110
+    await poll(hass, entry)
+    assert attributes(hass, PROFILE)["media_position"] == paused_at
+
+    # What is remembered for this goes with the session.
+    assert list(entry.runtime_data.sessions.commanded) == [row["session_id"]]
+    silo.add_history(row)
+    silo.end_session(row["session_id"])
+    await poll(hass, entry)
+    assert state_of(hass, PROFILE) == "idle"
+    assert not entry.runtime_data.sessions.commanded
+
+
 # ----------------------------------------------------------------------- poster
 
 

@@ -203,7 +203,9 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             str(session.episode_number) if session.episode_number is not None else None
         )
         self._attr_media_duration = int(session.duration) if session.duration else None
-        self._playhead.update(session, dt_util.utcnow())
+        self._playhead.update(
+            session, dt_util.utcnow(), self.coordinator.commanded.get(session.session_id)
+        )
         self._attr_media_position = self._playhead.position
         self._attr_media_position_updated_at = self._playhead.measured_at
         self._attr_app_name = session.client_name or session.client_label
@@ -353,6 +355,8 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
     async def _async_command(self, action: str, **kwargs: Any) -> None:
         session = self._require_session()
         client = self._runtime.hub.client(Capability.CONTROL)
+        if action in _LANE_ACTIONS:
+            self.coordinator.commanded[session.session_id] = dt_util.utcnow()
         try:
             if action == "terminate":
                 await client.terminate_session(session.session_id, **kwargs)
@@ -600,6 +604,7 @@ class SiloDevicePlayer(SiloPlayer):
         for row in rows:
             if not row.has_playback_control:
                 continue
+            self.coordinator.commanded[row.session_id] = dt_util.utcnow()
             try:
                 await client.session_command(row.session_id, "resume", deadline_ms=MAX_DEADLINE_MS)
             except SiloError as err:

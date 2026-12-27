@@ -9,7 +9,7 @@ import pytest
 
 from custom_components.siloha.markers import MAX_CARRY
 from custom_components.siloha.models import SiloSession
-from custom_components.siloha.playhead import TOLERANCE, Playhead
+from custom_components.siloha.playhead import COMMAND_WINDOW, TOLERANCE, Playhead
 
 START = datetime(2026, 12, 27, 15, 5, tzinfo=UTC)
 
@@ -23,6 +23,8 @@ class Player:
 
     def __init__(self) -> None:
         self.head = Playhead()
+        #: When Home Assistant last sent a pause or a resume.
+        self.commanded: float | None = None
         self.row: dict[str, Any] = {
             "session_id": "s1",
             "media_file_id": "f1",
@@ -35,7 +37,8 @@ class Player:
         if "updated_at" in changes:
             changes["updated_at"] = at(changes["updated_at"]).isoformat()
         self.row.update(changes)
-        self.head.update(SiloSession.from_api(self.row), at(now))
+        commanded = None if self.commanded is None else at(self.commanded)
+        self.head.update(SiloSession.from_api(self.row), at(now), commanded)
         measured = self.head.measured_at
         return self.head.position, (measured - START).total_seconds() if measured else None
 
@@ -96,6 +99,54 @@ def test_a_resume_before_the_player_reported_again(player: Player) -> None:
     assert (position, measured_at) == (48, 52)
     assert player.read(54) == (48, 52)
     assert player.read(62, position_seconds=58.8, updated_at=62) == (48, 52)
+
+
+def test_a_report_that_was_not_known_here_can_be_outdated(player: Player) -> None:
+    """As seen on a real TV: the server had a newer one, and gave it the time of the pause."""
+    player.commanded = 64.9
+    # The event has what was read here last, 26 seconds behind.
+    assert player.read(65, is_paused=True) == (65, 65)
+    assert player.read(65.5, position_seconds=55.2, updated_at=64.9) == (65, 65)
+    assert player.read(70) == (65, 65)
+    assert player.read(75, position_seconds=65.2, updated_at=65.6) == (65, 65)
+
+    player.commanded = 79.9
+    assert player.read(80, is_paused=False, updated_at=79.9) == (65, 79.9)
+    assert player.shown(90) == pytest.approx(75.1, abs=1)
+
+
+def test_a_quick_pause_and_resume(player: Player) -> None:
+    player.commanded = 64.9
+    assert player.read(65, is_paused=True) == (65, 65)
+    player.commanded = 66.9
+    assert player.read(67, is_paused=False) == (65, 67)
+    assert player.read(67.5, position_seconds=55.2, updated_at=66.9) == (65, 67)
+    assert player.read(77.5, position_seconds=75.3, updated_at=77.1) == (65, 67)
+
+
+def test_a_jump_back_before_the_pause(player: Player) -> None:
+    """A position before the last known one cannot be an older report."""
+    player.commanded = 48.9
+    assert player.read(49, is_paused=True) == (49, 49)
+    assert player.read(49.5, position_seconds=20.0, updated_at=48.9) == (20, 49)
+
+
+def test_a_small_jump_back_before_the_pause(player: Player) -> None:
+    """It looks like an older report until the player repeats it."""
+    player.commanded = 64.9
+    assert player.read(65, is_paused=True) == (65, 65)
+    assert player.read(65.7, position_seconds=57.0, updated_at=65.6) == (65, 65)
+    assert player.read(85, updated_at=84) == (57, 84)
+
+
+@pytest.mark.parametrize("commanded", [None, 58 - COMMAND_WINDOW - 1])
+def test_a_pause_on_the_remote_is_corrected_at_once(
+    player: Player, commanded: float | None
+) -> None:
+    """As seen on a real TV: the event has the last position, the row the right one."""
+    player.commanded = commanded
+    assert player.read(58, is_paused=True) == (58, 58)
+    assert player.read(58.5, position_seconds=50.2, updated_at=58) == (50, 58)
 
 
 def test_a_pause_on_the_remote_brings_its_position(player: Player) -> None:

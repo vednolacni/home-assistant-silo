@@ -154,6 +154,8 @@ class SiloSessionsCoordinator(DataUpdateCoordinator[dict[str, SiloSession]]):
         self.events = events
         self.enabled = hub.has(Capability.SESSIONS)
         self.realtime_connected = False
+        #: When Home Assistant last sent a pause or a resume, by session.
+        self.commanded: dict[str, datetime] = {}
         interval = int(entry.options.get(OPT_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
         self._scan_interval = max(MIN_SCAN_INTERVAL, min(interval, MAX_SCAN_INTERVAL))
         self._tracker = SessionTracker()
@@ -202,8 +204,9 @@ class SiloSessionsCoordinator(DataUpdateCoordinator[dict[str, SiloSession]]):
             if event.end_reason is not None:
                 data["end_reason"] = event.end_reason
             self.events.async_emit(event.event_type, data)
-        if self.hub.has(Capability.CONTROL):
-            for session_id in update.ended:
+        for session_id in update.ended:
+            self.commanded.pop(session_id, None)
+            if self.hub.has(Capability.CONTROL):
                 self.hub.client(Capability.CONTROL).forget_session(session_id)
         self.update_interval = self._interval(update.sessions)
 
