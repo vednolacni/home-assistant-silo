@@ -308,6 +308,7 @@ SiloHA talks to your Silo server, at the address you entered and with the key or
 - **No seek, no volume, no next title.** For a running session Silo's API offers pause, resume, stop, message and end. SiloHA cannot start playback through the server either.
 - **Starting a title on a TV is an experiment.** It has worked on one Android TV so far. Nobody has tried an Apple TV or a Roku yet.
 - **Without live updates** SiloHA still works, but it asks at intervals: a change in playback arrives up to 10 seconds late by default.
+- **A pause with the TV's own remote arrives late, too.** Silo hears of it only with the next report of its app, after up to ten seconds. A pause from Home Assistant is there at once.
 - **Links to Silo** in the library card use the server address you entered. If people open Silo at another address, enter it in the options as **Address for Open in Silo**.
 
 <details>

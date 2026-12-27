@@ -53,6 +53,10 @@ This page describes the playback and library events. What happens to a media req
 
 What is already playing when Home Assistant starts does not fire `playback_started`.
 
+**A pause or a resume with the TV's own remote arrives late**, also with live updates.
+Silo hears of it only with the next report of its app: with the app for Android TV that
+took up to ten seconds. A pause that Home Assistant sends is there at once.
+
 A fifth type, `credits_started`, says that a playback has reached the end credits. It
 has the same fields and one more, `credits_start`, and comes only for titles for which
 Silo knows where the credits begin. See

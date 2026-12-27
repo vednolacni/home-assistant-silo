@@ -103,6 +103,38 @@ def test_a_pause_on_the_remote_brings_its_position(player: Player) -> None:
     assert player.read(59, position_seconds=47.6, updated_at=58.7) == (47, 48.7)
 
 
+def test_a_pause_on_the_remote_that_comes_late(player: Player) -> None:
+    """As seen on a real TV: the app tells the server up to ten seconds later."""
+    # The event has the last position, and the player seems to have gone on.
+    assert player.read(58, is_paused=True) == (58, 58)
+    # Its next report says where it stopped.
+    assert player.read(69, position_seconds=50.2, updated_at=68) == (50, 68)
+    assert player.read(79, position_seconds=50.2, updated_at=78) == (50, 68)
+
+
+def test_a_late_pause_without_live_updates(player: Player) -> None:
+    """The first row with the pause looks like one from Home Assistant."""
+    assert player.read(60, position_seconds=50.2, is_paused=True, updated_at=58) == (58, 58)
+    assert player.read(65) == (58, 58)
+    # The player says the same again: it does stand there.
+    assert player.read(70, updated_at=68) == (50, 68)
+    assert player.read(80, updated_at=78) == (50, 68)
+
+
+def test_the_time_of_the_pause_can_follow_its_event(player: Player) -> None:
+    """First the event with the old row, then the row with the new time."""
+    assert player.read(49, is_paused=True) == (49, 49)
+    assert player.read(49.3, updated_at=48.8) == (49, 49)
+    assert player.read(59, position_seconds=48.4, updated_at=58.8) == (49, 49)
+
+
+def test_a_player_that_does_not_go_on_after_a_resume(player: Player) -> None:
+    player.read(49, is_paused=True, updated_at=48.8)
+    assert player.read(52, is_paused=False, updated_at=52) == (48, 52)
+    for now in (62, 72):
+        assert player.read(now, updated_at=now) == (39, now)
+
+
 def test_an_event_without_a_new_row(player: Player) -> None:
     """Then nothing but the moment of the event is known."""
     assert player.read(49, is_paused=True) == (49, 49)

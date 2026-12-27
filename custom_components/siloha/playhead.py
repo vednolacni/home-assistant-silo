@@ -8,7 +8,7 @@ module does not import Home Assistant, so every case can be tested on its own.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from .markers import MAX_CARRY
@@ -76,7 +76,7 @@ class Playhead:
                 expected += (measured_at - self.measured_at).total_seconds()
             behind = expected - session.position
             if before == playback:
-                if abs(behind) <= TOLERANCE or session.position == self._outdated:
+                if abs(behind) <= TOLERANCE or self._is_outdated(session):
                     return
             elif last_report[0] <= session.position and TOLERANCE < behind <= MAX_CARRY:
                 # A pause or a resume from Home Assistant brings no position. The
@@ -87,3 +87,15 @@ class Playhead:
         self._outdated = None if position == session.position else session.position
         self._position = position
         self.measured_at = measured_at
+
+    def _is_outdated(self, session: SiloSession) -> bool:
+        """Whether this is still the report from before the pause or the resume.
+
+        The same position with a later time is a report of its own. The player says
+        that it stands there: it was paused with its remote, which the server hears
+        of only seconds later, or it does not go on.
+        """
+        if session.position != self._outdated or self._changed_at is None:
+            return False
+        reported_at = session.position_updated_at
+        return reported_at is None or reported_at <= self._changed_at + timedelta(seconds=TOLERANCE)
