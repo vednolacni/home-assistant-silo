@@ -5,9 +5,11 @@ Part of the [SiloHA documentation](../README.md#documentation).
 This page describes two things: sensors that say how much was watched today, and
 an event that tells your automations when the end credits begin.
 
-> **Not seen working on a real Silo server yet.** The question the sensors ask
-> was accepted by one real server. The sensors themselves and the event were
-> tried only against a stand-in for the server.
+> **Only read on a real Silo server so far.** The watch time and the plays of
+> one real server were read and gave the sensors their values. The event for
+> the end credits was tried only against a stand-in for the server: that server
+> knew of no title where the credits begin. Neither has run in a real Home
+> Assistant yet.
 
 ## Watch time and plays today
 

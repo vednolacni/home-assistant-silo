@@ -39,6 +39,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util, slugify
 
 from .api import COMMAND_ACTIONS, MAX_DEADLINE_MS, SiloError
+from .artwork import CONTENT_TYPES
 from .const import DOMAIN
 from .coordinator import SilohaConfigEntry, SilohaRuntime, SiloSessionsCoordinator
 from .entity import object_prefix, server_device_info
@@ -312,9 +313,15 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             return None, None
         if fetched is None:
             return None, None
+        picture = (fetched[0], fetched[1].lower())
+        if not picture[0] or picture[1] not in CONTENT_TYPES:
+            # Home Assistant hands on what it gets under its own address, so
+            # only a picture may pass. Asking again would not change the answer.
+            _LOGGER.debug("The poster for %s is not a picture", self.entity_id)
+            return None, None
         if item == self._poster_item:
-            self._image = fetched
-        return fetched
+            self._image = picture
+        return picture
 
     @callback
     def _schedule_poster_retry(self) -> None:

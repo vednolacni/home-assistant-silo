@@ -227,15 +227,32 @@ _HISTORY_NULLS: Final = (
     "transcode_hw_accel",
     "video_decision",
 )
-#: Catalog sort fields, with the item member each one orders by.
+#: Catalog sort fields, with the item member each one orders by. These are the
+#: words a real server took. It refused others, a plain "rating" among them.
 _SORT_FIELDS: Final = {
     "title": "title",
     "year": "year",
     "release_date": "release_date",
+    "last_air_date": "last_air_date",
     "added_at": "added_at",
-    "rating": "rating_tmdb",
+    "rating_tmdb": "rating_tmdb",
+    "rating_imdb": "rating_imdb",
+    "content_rating": "content_rating",
     "runtime": "runtime",
 }
+
+
+def _listed(item: dict[str, Any]) -> dict[str, Any]:
+    """An item as a list of the catalog or a Home row gives it.
+
+    A real server names the day an episode airs ``release_date`` there. Only
+    the details and the list of a season call it ``air_date``.
+    """
+    if item.get("type") != "episode" or "air_date" not in item:
+        return item
+    listed = {name: value for name, value in item.items() if name != "air_date"}
+    listed["release_date"] = item["air_date"]
+    return listed
 
 
 def timestamp(moment: datetime | None = None) -> str:
@@ -2889,7 +2906,7 @@ class FakeSilo:
     )
     def _list_catalog(self, call: _Call) -> Any:
         query = call.request.query
-        rows = list(self.items.values())
+        rows = [_listed(item) for item in self.items.values()]
         kind = query.get("type")
         if kind == "video_with_episodes":
             # Without a search it lists what "video" does.
@@ -2920,7 +2937,7 @@ class FakeSilo:
         if sort:
             name = sort.removeprefix("-")
             if name not in _SORT_FIELDS:
-                raise _invalid("query.sort", "invalid_value", "unknown sort field")
+                raise _invalid("query.sort", "invalid_sort_field", "unknown sort field")
             member = _SORT_FIELDS[name]
             rows.sort(key=lambda row: _sort_key(row.get(member)), reverse=sort.startswith("-"))
             document["effective_sort"] = {
@@ -3000,7 +3017,7 @@ class FakeSilo:
         if section is None:
             raise _Problem(404, "not_found", "No such section.")
         cards = [
-            {**card, "user_state": self._state(call, card["content_id"])}
+            {**_listed(card), "user_state": self._state(call, card["content_id"])}
             for card in section["items"]
         ]
         return {**section, "items": cards}

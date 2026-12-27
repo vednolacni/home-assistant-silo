@@ -20,8 +20,9 @@ talks to the Silo server itself, and no picture is loaded from it directly.
 > on a test page with stand-ins for Home Assistant's own elements and with
 > invented titles, in Microsoft Edge. The library card was also operated there
 > in WebKit, the engine of Safari. Firefox, the apps of Home Assistant and a
-> screen reader have not been tried. The library card has not yet shown the
-> titles of a real Silo server. That the cards are served and announced by Home Assistant is covered by
+> screen reader have not been tried. The lists and details behind the library
+> card were read from a real Silo server, but the card itself has not shown
+> them yet. That the cards are served and announced by Home Assistant is covered by
 > the automated tests. If a card shows "Custom element doesn't exist" or looks
 > wrong, please [report it](https://github.com/vednolacni/SiloHA/issues) with
 > your Home Assistant version and browser.
@@ -179,7 +180,7 @@ title's page in Silo's web app, in a new tab.
 | `library` | all | The id of one library. The form lists them by name. |
 | `media_type` | all | Only `movie`, `series` or `episode`. Works for favorites, too: with `movie` the shelf holds the favorite movies only. |
 | `filter` | `all` | With `source: library`: `all`, `unwatched` or `watched`. |
-| `sort` | `added` | With `source: library`: `added`, `title`, `year`, `rating` or `release`. |
+| `sort` | `added` | With `source: library`: `added`, `title`, `year`, `rating` (that of TMDB) or `release`. |
 | `order` | `default` | With `source: library`: `default`, `ascending` or `descending`. By default titles run from A to Z, everything else newest or highest first. |
 | `limit` | `12` | How many titles to load at first, up to 100. More follow as you scroll, or with "Show more" in the grid. |
 | `layout` | `carousel` | `carousel` is one row to scroll, `grid` shows posters in rows, `list` puts the text beside small posters, `featured` shows the first title large above a row with the rest. |

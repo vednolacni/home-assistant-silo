@@ -413,6 +413,21 @@ async def test_the_poster_comes_through_home_assistant(
     assert attributes(hass, PROFILE)["entity_picture"] == picture
 
 
+async def test_a_poster_that_is_no_picture_is_not_handed_on(
+    hass: HomeAssistant, silo: FakeSilo, hass_client: Any
+) -> None:
+    """Home Assistant serves the answer under its own address."""
+    link = silo.add_artwork("posters/m1", b"<script>alert(1)</script>", "text/html")
+    silo.add_session(media_item_id="m1", poster_url=link)
+    await loaded(hass, silo)
+    client = await hass_client()
+
+    response = await client.get(attributes(hass, PROFILE)["entity_picture"])
+
+    assert response.status != 200
+    assert b"script" not in await response.read()
+
+
 async def test_a_failed_poster_gets_a_new_address(
     hass: HomeAssistant, silo: FakeSilo, hass_client: Any
 ) -> None:

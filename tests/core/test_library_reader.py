@@ -13,6 +13,7 @@ from custom_components.siloha.browse import (
     FEATURES_LIFE,
     FEATURES_RETRY,
     PROFILES_LIFE,
+    SORTS,
     Cursor,
     CursorError,
     ItemsRequest,
@@ -78,7 +79,7 @@ def paths(silo: FakeSilo) -> list[str]:
         ),
         (
             ItemsRequest("library", sort="rating", descending=False),
-            {"type": "video", "sort": "rating"},
+            {"type": "video", "sort": "rating_tmdb"},
         ),
         (ItemsRequest("library", sort="release"), {"type": "video", "sort": "-release_date"}),
         (ItemsRequest("library", sort="year"), {"type": "video", "sort": "-year"}),
@@ -149,6 +150,32 @@ def test_noise_is_not_a_cursor(text: str) -> None:
     """Whatever it is, it is refused in one way."""
     with pytest.raises(CursorError):
         Cursor.decode(text, "print")
+
+
+@pytest.mark.parametrize("word", sorted(SORTS))
+async def test_silo_takes_every_order_of_the_card(silo: FakeSilo, word: str) -> None:
+    """Silo refuses a word it does not sort by. A real server refused "rating"."""
+    silo.add_item("Low", rating_tmdb=5.1)
+    silo.add_item("High", rating_tmdb=8.4)
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        answer = await reader.items(profile_id, ItemsRequest("library", sort=word), SHELF)
+    assert sorted(titles(answer)) == ["High", "Low"]
+    if word == "rating":
+        assert titles(answer) == ["High", "Low"]
+
+
+async def test_the_day_an_episode_airs_is_read_from_a_list(silo: FakeSilo) -> None:
+    """A list calls it the release date, the details the air date."""
+    episode = silo.add_item(
+        "Low Water", kind="episode", series_title="Harbor", air_date="2026-05-01"
+    )
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        listed = await reader.items(
+            profile_id, ItemsRequest("recently_added", media_type="episode"), SHELF
+        )
+        detail = await reader.item(profile_id, episode["content_id"], SHELF)
+    assert [item["air_date"] for item in listed["items"]] == ["2026-05-01"]
+    assert detail["item"]["air_date"] == "2026-05-01"
 
 
 async def test_paging_through_the_catalog(silo: FakeSilo) -> None:

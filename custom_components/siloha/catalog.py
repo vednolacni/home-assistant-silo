@@ -94,6 +94,9 @@ def catalog_card(item: Mapping[str, Any]) -> dict[str, Any]:
     Artwork links are left out on purpose: they are signed and expire. The kind
     of the item is called ``media_type``, because ``type`` is the event type in
     an event.
+
+    A list names the day an episode airs ``release_date``, the details of the
+    same episode ``air_date``. A card calls it ``air_date`` either way.
     """
     keys = (
         "content_id",
@@ -115,6 +118,8 @@ def catalog_card(item: Mapping[str, Any]) -> dict[str, Any]:
         "overview",
     )
     values = {**item, "media_type": _kind(item)}
+    if values["media_type"] == "episode" and not values.get("air_date"):
+        values["air_date"] = values.get("release_date")
     card = {key: values[key] for key in keys if values.get(key) not in (None, "", [])}
     overview = card.get("overview")
     if isinstance(overview, str) and len(overview) > OVERVIEW_LIMIT:

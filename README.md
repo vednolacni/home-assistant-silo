@@ -315,7 +315,9 @@ SiloHA talks to your Silo server, at the address you entered and with the key or
 
 Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing.
 
-Against a real Silo server only single read requests have been tried so far: the sessions, the library, the counters of media requests and problem reports, and the watch time. The integration as a whole has not run in a real home yet. No command, message, watched mark, request decision, backup, calendar, credits event or start on a TV has been seen working there, and the cards have only run on a demo page.
+Against a real Silo server the reading side has been run, outside Home Assistant: the reading part of the setup with an administrator's key and a monitoring key, a playing session with its poster, the lists and details behind the library card and the media browser, the release calendar, the backups, the watch time and the counters of the server. It showed two differences from the simulation, and both are fixed: Silo refused the order by rating, and a list names the day an episode airs differently than the details do.
+
+Nothing that changes anything has been sent to a real server: no command, message, watched mark, request decision, scan or backup. Live updates, the credits event and a start on a TV have not been seen working either. The integration as a whole has not run in a real home yet, and the cards have only run on a demo page.
 
 If you try it, please [open an issue](https://github.com/vednolacni/SiloHA/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.
 

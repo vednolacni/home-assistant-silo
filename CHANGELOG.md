@@ -103,4 +103,13 @@ with version 2 of the native API. Entity names and actions can still change befo
 - An icon for the integration, and a README with pictures of every card and feature. The
   reference is in the pages of the folder `docs`.
 
+### Fixed
+
+Found when the reading side first ran against a real Silo server.
+
+- The library card can order a library by rating. Silo refused the word SiloHA sent for it.
+- The day an episode airs is known in lists too. Silo gives it another name there than in the
+  details of the episode.
+- The poster of what plays is handed to Home Assistant only when it is a picture.
+
 [Unreleased]: https://github.com/vednolacni/SiloHA/commits/main

@@ -6,11 +6,11 @@ Besides playback and the library, SiloHA shows two things an administrator of a
 Silo server wants to know: whether the backups work, and whether viewers have
 reported problems.
 
-> **Hardly tried on a real Silo server yet.** The counters of problem reports
-> were read from a real server. Of the backups only the refusal of a key with
-> scopes was seen there: their entities and the button were built from Silo's
-> published API and tested only with a stand-in for the server. If something
-> behaves differently, please
+> **Only read on a real Silo server so far.** The counters of problem reports
+> and the list of backups were read from one real server, and a key with scopes
+> was refused the backups there, as expected. No backup was started on it. The
+> entities and the button have only run against a stand-in for the server. If
+> something behaves differently, please
 > [report it](https://github.com/vednolacni/SiloHA/issues).
 
 ## What you need

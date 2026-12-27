@@ -40,12 +40,13 @@ SEARCH: Final = "search"
 SOURCES: Final = (RECENTLY_ADDED, CONTINUE_WATCHING, NEXT_UP, FAVORITES, LIBRARY, SEARCH)
 MEDIA_TYPES: Final = ("movie", "series", "episode")
 FILTERS: Final = ("all", "unwatched", "watched")
-#: Sort words of the card, and Silo's.
+#: Sort words of the card, and Silo's. Silo sorts by the rating of one source
+#: and refuses a plain "rating".
 SORTS: Final = {
     "added": "added_at",
     "title": "title",
     "year": "year",
-    "rating": "rating",
+    "rating": "rating_tmdb",
     "release": "release_date",
 }
 DEFAULT_LIMIT: Final = 20

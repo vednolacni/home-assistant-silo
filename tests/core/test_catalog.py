@@ -664,6 +664,21 @@ def test_card_keeps_the_stable_part() -> None:
     assert catalog_card(card) == card
 
 
+def test_the_day_an_episode_airs_has_two_names() -> None:
+    """A list calls it the release date. Of a movie that is another day."""
+    episode = {"content_id": "e1", "type": "episode", "title": "Low Water"}
+    assert catalog_card({**episode, "release_date": "2026-05-01"})["air_date"] == "2026-05-01"
+    both = {**episode, "release_date": "2026-05-01", "air_date": "2026-05-02"}
+    assert catalog_card(both)["air_date"] == "2026-05-02"
+    assert "air_date" not in catalog_card(episode)
+    assert "air_date" not in catalog_card(
+        {**episode, "type": "movie", "release_date": "2026-05-01"}
+    )
+    # A card that is made into a card again keeps it.
+    card = catalog_card({**episode, "release_date": "2026-05-01"})
+    assert catalog_card(card) == card
+
+
 @pytest.mark.parametrize(
     ("fields", "title"),
     [
