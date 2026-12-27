@@ -1,5 +1,7 @@
 # Watch time, plays and end credits
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 This page describes two things: sensors that say how much was watched today, and
 an event that tells your automations when the end credits begin.
 
@@ -13,8 +15,8 @@ an event that tells your automations when the end credits begin.
 |---|---|---|
 | `sensor.siloha_watch_time_today` | yes | How long everybody on the server watched today, in minutes. |
 | `sensor.siloha_plays_today` | yes | How many viewings there were today. |
-| `sensor.siloha_marta_watch_time_today` | no | The same time for one profile. |
-| `sensor.siloha_marta_plays_today` | no | The same count for one profile. |
+| `sensor.siloha_anna_watch_time_today` | no | The same time for one profile. |
+| `sensor.siloha_anna_plays_today` | no | The same count for one profile. |
 
 The sensors of the profiles are created for every profile on the server and
 start disabled, because they show what one person did. To enable one, open
@@ -112,7 +114,7 @@ triggers:
     event_type: siloha_event
     event_data:
       type: credits_started
-      profile_name: Marta
+      profile_name: Anna
 conditions:
   - condition: state
     entity_id: sun.sun

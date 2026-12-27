@@ -1,5 +1,7 @@
 # Start a title on a TV
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 SiloHA can start a movie, an episode or a series on a TV: from an automation, from
 Home Assistant's media browser, and from the library card.
 
@@ -35,11 +37,12 @@ please tell us in an issue what happened, with the integration and the model of 
 
 1. Open **Settings → Devices & services → SiloHA → Configure** and choose
    **Play on a TV (experimental)**.
-2. Choose the device as Silo knows it.
-3. Choose the media player of the same TV. SiloHA suggests one if exactly one of
+2. Under **Playback device**, choose the device as Silo knows it.
+3. Under **Media player of the same TV**, choose the player that the other
+   integration made for that TV. SiloHA suggests one if exactly one of
    the four integrations has the network address from which the device played last.
    Check the suggestion.
-4. For a Roku, enter the ID of the Silo app. To find it, open the app on the Roku and
+4. For a Roku, enter the **App ID** of the Silo app. To find it, open the app on the Roku and
    read the attribute `app_id` of the Roku's media player under **Developer tools →
    States**.
 
@@ -116,6 +119,8 @@ actions:
 - **Media browser:** open the paired player in Home Assistant and browse its media, or
   choose the player in the media panel. You find "Continue watching", "Recently added"
   and your libraries, down to the episodes.
+
+![The details of a title with the button "Play on ...", and the choice between several TVs](images/launch.png)
 
 The media browser shows the library of the profile that watched on this TV last, under
 the same conditions as above, otherwise that of the profile SiloHA works as. "Continue

@@ -1,5 +1,7 @@
 # Release calendar
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 SiloHA adds a calendar to Home Assistant for each released profile. It shows
 which new episodes and movies are coming, among the titles that are already
 known to your Silo library and that this profile follows.
@@ -36,7 +38,7 @@ An entry says when something is released, not when it is in your library.
   key the calendar of somebody else.
 
 The calendars are named after their profile, for example
-`calendar.siloha_marta`, and belong to the device of the server. A profile that
+`calendar.siloha_anna`, and belong to the device of the server. A profile that
 you withdraw in the options loses its calendar.
 
 Everyone who may see the calendar entity in Home Assistant can read what the
@@ -48,7 +50,7 @@ profile follows.
 type: calendar
 initial_view: listWeek
 entities:
-  - calendar.siloha_marta
+  - calendar.siloha_anna
 ```
 
 Between entries the calendar is `off`, and its attributes describe the next
@@ -68,14 +70,14 @@ triggers:
 actions:
   - action: calendar.get_events
     target:
-      entity_id: calendar.siloha_marta
+      entity_id: calendar.siloha_anna
     data:
       start_date_time: "{{ now().isoformat() }}"
       end_date_time: "{{ (today_at('00:00') + timedelta(days=1)).isoformat() }}"
     response_variable: answer
   - variables:
       premieres: >
-        {{ answer['calendar.siloha_marta'].events
+        {{ answer['calendar.siloha_anna'].events
            | selectattr('description', 'defined')
            | selectattr('description', 'search', 'premiere')
            | map(attribute='summary') | list }}

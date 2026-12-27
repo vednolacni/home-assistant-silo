@@ -1,5 +1,7 @@
 # Examples
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 Automations and scripts to copy. They assume the server is named "Silo", which gives
 entity IDs that start with `siloha_`. Replace these names with yours:
 
@@ -14,7 +16,8 @@ entity IDs that start with `siloha_`. Replace these names with yours:
 the example. **Scripts** work the same way: paste the part below the script's name, without
 the first two lines. In `configuration.yaml`, a script goes in as shown.
 
-What each entity, action and event offers is in the [README](../README.md).
+What each entity, action and event offers is in [Entities](entities.md),
+[Actions](actions.md) and [Events](events.md).
 
 1. [Lights that follow one TV](#1-lights-that-follow-one-tv)
 2. [Tell me when somebody starts watching](#2-tell-me-when-somebody-starts-watching)
@@ -92,7 +95,7 @@ The `from` lists keep the lights as they are when Home Assistant restarts or the
 unreachable for a while. `after: sunset` is true until midnight; add a condition of your own
 if you watch longer.
 
-With [live updates](../README.md#why-two-keys) the lights react at once, without them within
+With [live updates](keys.md#why-two-keys) the lights react at once, without them within
 the update interval (10 seconds by default).
 
 ## 2. Tell me when somebody starts watching
@@ -192,7 +195,8 @@ Type the text, then run the script. If nothing is playing on the TV, the script 
 error, which you find in its traces, and the text stays in the box.
 
 If you would rather choose the screen each time, use the
-[script with fields](../README.md#a-text-box-in-the-interface) from the README.
+[script with fields](messages.md#a-text-box-in-the-interface) from the page about
+on-screen messages.
 
 ## 5. Dinner is ready, and a fallback to the phone
 
@@ -268,8 +272,8 @@ actions:
 The second trigger is for large imports: more than ten new items at once come as one event that
 names only their number and up to 50 IDs, films and episodes together.
 
-A new film can take a while to be announced. The README explains
-[when and why](../README.md#when-a-library-event-is-late-or-missing).
+A new film can take a while to be announced. The page about events explains
+[when and why](events.md#when-a-library-event-is-late-or-missing).
 
 ## 7. A button that scans one library
 

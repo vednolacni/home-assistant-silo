@@ -21,6 +21,7 @@ with version 2 of the native API. Entity names and actions can still change befo
 - Renew the keys when Silo refuses one, and change the address or the keys at any time.
 - Options for the update interval, for the entities of profiles and playback devices, for the
   profiles whose library dashboards may show, and for the address that opens Silo in a browser.
+  They open with a menu, which also leads to the pairing of TVs.
 - Texts in English and Slovenian.
 
 **Who is watching**
@@ -30,6 +31,9 @@ with version 2 of the native API. Entity names and actions can still change befo
 - See how many streams are active, converted or remote, and their total bitrate.
 - Start automations when playback starts, pauses, resumes or stops, with `siloha_event` or an
   event entity.
+- Start an automation when a playback reaches the end credits, for titles for which Silo knows
+  where they begin.
+- See how long and how often was watched today, on the whole server and for each profile.
 - Get changes at once over a live connection, and by asking at intervals without one.
 
 **Control and messages**
@@ -43,9 +47,16 @@ with version 2 of the native API. Entity names and actions can still change befo
 
 **On the dashboard**
 
-- Two dashboard cards that are installed with the integration: "Silo: now playing" for one
+- Three dashboard cards that are installed with the integration: "Silo: now playing" for one
   profile or device, with controls, stream details, a message box and the power and volume
-  of another entity, and "Silo: who is watching" for everyone at once.
+  of another entity, "Silo: who is watching" for everyone at once, and "Silo: library" for a
+  shelf of titles as one profile sees them.
+- The library card shows what was recently added, what to continue, what is next, the favorites
+  or a whole library, as a carousel, a grid, a list or with one large title. It can search, and
+  a tap opens the details of a title with cast, versions, seasons and episodes, watched marks
+  and favorites.
+- A calendar for each profile that is released for dashboards, with the coming episodes and
+  movies among the titles it follows.
 
 **The library**
 
@@ -61,6 +72,28 @@ with version 2 of the native API. Entity names and actions can still change befo
 
 - See CPU, memory, disk and network use, errors and warnings, the last start, a pending restart,
   the version, the number of users and the state of media requests.
+- See when the last backup succeeded and whether the backups need attention, and start a backup
+  with a button.
+- See how many problem reports of viewers are open.
 - Download diagnostics for a bug report without keys, addresses, names or titles.
+
+**Media requests**
+
+- Start automations when somebody asks for a title and when a request is approved, declined,
+  fulfilled or fails, with `siloha_event` or the event entity "Media requests".
+- List the open requests, and approve or decline one, for example from a notification on your
+  phone. Decisions are for administrators of Home Assistant and for automations.
+
+**Start a title on a TV (experimental)**
+
+- Pair a playback device with the media player that Android TV Remote, Android Debug Bridge,
+  Apple TV or Roku made for the same TV. Then start a movie, an episode or a series with
+  `media_player.play_media`, from Home Assistant's media browser, or with "Play on ..." in the
+  library card. Nobody has seen this work on a real TV yet.
+
+**Documentation**
+
+- An icon for the integration, and a README with pictures of the cards. The reference is in
+  the pages of the folder `docs`.
 
 [Unreleased]: https://github.com/vednolacni/SiloHA/commits/main

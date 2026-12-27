@@ -1,5 +1,7 @@
 # Dashboard cards
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 SiloHA brings three cards for Home Assistant dashboards. They are installed with
 the integration: there is no resource to add and nothing to download.
 
@@ -35,6 +37,8 @@ reload the page once.
 
 ## Silo: now playing
 
+![The now playing card in its two layouts, light and dark](images/card-now-playing.png)
+
 ```yaml
 type: custom:siloha-now-playing-card
 entity: media_player.siloha_living_room_tv
@@ -69,7 +73,7 @@ Things to know:
 - **The message box** sends the text with the action `siloha.send_message` and
   writes below the box what became of it: shown, shown on some screens, sent
   without a confirmation, or not sent and why. See
-  [On-screen messages](../README.md#on-screen-messages) for what Silo needs for
+  [On-screen messages](messages.md) for what Silo needs for
   a message to arrive. When Silo cannot reach a screen, the box is closed and
   says so.
 - **A movie shows no year**, because the media player holds none.
@@ -89,6 +93,8 @@ idle: hide
 ```
 
 ## Silo: who is watching
+
+![The who is watching card, light and dark](images/card-who-is-watching.png)
 
 ```yaml
 type: custom:siloha-who-is-watching-card
@@ -124,9 +130,11 @@ Things to know:
 
 ## Silo: library
 
+![The library card with a featured title and as a list](images/card-library.png)
+
 ```yaml
 type: custom:siloha-library-card
-entity: media_player.siloha_ana
+entity: media_player.siloha_anna
 ```
 
 A shelf of titles, as one Silo profile sees them: with that profile's age limit,
@@ -136,6 +144,8 @@ are left, how far a title was watched, and who is watching it right now.
 A tap opens the details: description, cast, quality, versions, and for a series
 its seasons and episodes. From there a title can be marked watched or made a
 favorite, opened in Silo, or its trailer opened in a new tab.
+
+![The details of a movie and of a series, opened from the library card](images/card-library-details.png)
 
 **It can start a title on a TV, as an experiment.** Pair a TV in the options of
 SiloHA first, as [Start a title on a TV](launch.md) describes. The details then
@@ -188,12 +198,14 @@ title's page in Silo's web app, in a new tab.
 | `script` | none | A script for `tap_action: script`. The details offer it as a button, too. |
 | `empty` | `message` | What the card does when there is nothing to show: `message` says so, `hide` removes the card from the dashboard. With a search field it always stays. |
 
+![Continue watching as a row, and a library with its search field](images/card-library-shelves.png)
+
 Movies nobody on this profile has watched yet, the best rated first, in a grid
 with a search field:
 
 ```yaml
 type: custom:siloha-library-card
-entity: media_player.siloha_ana
+entity: media_player.siloha_anna
 title: What to watch
 source: library
 media_type: movie

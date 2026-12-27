@@ -1,5 +1,7 @@
 # Media requests
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 People who use your Silo server can ask for a movie or a series it does not
 have yet. SiloHA tells Home Assistant when that happens and what becomes of the
 request, and lets you approve or decline it from an automation, a script or a

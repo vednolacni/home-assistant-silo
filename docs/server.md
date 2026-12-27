@@ -1,5 +1,7 @@
 # Looking after the server
 
+Part of the [SiloHA documentation](../README.md#documentation).
+
 Besides playback and the library, SiloHA shows two things an administrator of a
 Silo server wants to know: whether the backups work, and whether viewers have
 reported problems.
