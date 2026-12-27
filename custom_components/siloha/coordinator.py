@@ -47,6 +47,7 @@ from .tracking import RereadGate, SessionTracker, SessionUpdate
 
 if TYPE_CHECKING:
     from .admin_data import SiloBackupsCoordinator, SiloRequestsCoordinator
+    from .viewing_data import SiloCalendarCoordinator, SiloInsightsCoordinator
 
 __all__ = [
     "SiloLibraryCoordinator",
@@ -572,6 +573,10 @@ class SilohaRuntime:
     requests: SiloRequestsCoordinator | None = field(init=False, default=None)
     #: None when no key may read the backups.
     backups: SiloBackupsCoordinator | None = field(init=False, default=None)
+    #: Upcoming releases. None when no key may read the calendar of a profile.
+    calendar: SiloCalendarCoordinator | None = field(init=False, default=None)
+    #: What was watched today. None when no key may read the statistics.
+    insights: SiloInsightsCoordinator | None = field(init=False, default=None)
 
     def __post_init__(self) -> None:
         """Prepare what library cards ask for. Nothing is read yet."""

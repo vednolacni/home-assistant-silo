@@ -159,10 +159,10 @@ class Clock:
 def clock(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> Clock:
     """The integration's clock. Request it before the entry is set up."""
     import custom_components.siloha as package
-    from custom_components.siloha import admin_data, coordinator, messaging
+    from custom_components.siloha import admin_data, coordinator, messaging, viewing_data
 
     moved = Clock(hass)
-    for module in (package, admin_data, coordinator, messaging):
+    for module in (package, admin_data, coordinator, messaging, viewing_data):
         monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=moved.monotonic))
     return moved
 

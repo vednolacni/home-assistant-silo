@@ -1,0 +1,111 @@
+# Release calendar
+
+SiloHA adds a calendar to Home Assistant for each released profile. It shows
+which new episodes and movies are coming, among the titles that are already
+known to your Silo library and that this profile follows.
+
+> **Not seen on a real Silo server yet.** The calendar was built from what Silo
+> describes and tried only against a stand-in for the server. If a date or a
+> title looks wrong, please [report it](https://github.com/vednolacni/SiloHA/issues).
+
+## What is in it
+
+| What | How it looks |
+|---|---|
+| An episode | "Harbor Lights S02E05 · The Lighthouse" |
+| A season whose episodes have no dates yet | "Harbor Lights · Season 3" |
+| A movie | Its title, on the day of its digital or disc release. The day it comes to cinemas is not shown. |
+| The time | When Silo knows the time, the entry starts then and lasts half an hour. Otherwise it takes the whole day. |
+| The description | What else is known: series premiere, season premiere, season finale, digital release, disc release, watched. |
+
+A profile **follows** its favorites, its watchlist, and every series and movie
+it has started to watch. Other titles of the library are left out.
+
+An entry says when something is released, not when it is in your library.
+
+## What it needs
+
+- **An API key without restricted permissions.** Silo gives the calendar to no
+  key whose permissions were limited, so the key that SiloHA creates for live
+  updates is not enough. A normal key of any account will do, as the only key
+  or as the second one.
+- **A profile that is released for dashboards.** These are the profiles you
+  chose in the options of SiloHA. If you never chose any, they are the profiles
+  of the key's account that have no PIN.
+- The profile must belong to **the account of that key**. Silo does not show a
+  key the calendar of somebody else.
+
+The calendars are named after their profile, for example
+`calendar.siloha_marta`, and belong to the device of the server. A profile that
+you withdraw in the options loses its calendar.
+
+Everyone who may see the calendar entity in Home Assistant can read what the
+profile follows.
+
+## On a dashboard
+
+```yaml
+type: calendar
+initial_view: listWeek
+entities:
+  - calendar.siloha_marta
+```
+
+Between entries the calendar is `off`, and its attributes describe the next
+one. While an entry runs it is `on`.
+
+## An evening message about a premiere
+
+At six in the evening this automation looks at the rest of the day and sends a
+message when a series or a season begins. Change the calendar and the
+notification to yours.
+
+```yaml
+alias: Premiere tonight
+triggers:
+  - trigger: time
+    at: "18:00:00"
+actions:
+  - action: calendar.get_events
+    target:
+      entity_id: calendar.siloha_marta
+    data:
+      start_date_time: "{{ now().isoformat() }}"
+      end_date_time: "{{ (today_at('00:00') + timedelta(days=1)).isoformat() }}"
+    response_variable: answer
+  - variables:
+      premieres: >
+        {{ answer['calendar.siloha_marta'].events
+           | selectattr('description', 'defined')
+           | selectattr('description', 'search', 'premiere')
+           | map(attribute='summary') | list }}
+  - condition: template
+    value_template: "{{ premieres | count > 0 }}"
+  - action: notify.send_message
+    target:
+      entity_id: notify.my_phone
+    data:
+      title: Tonight
+      message: "{{ premieres | join(', ') }}"
+mode: single
+```
+
+The words in the description follow the language that Home Assistant is set to.
+With Slovenian, search for `Premiera` instead of `premiere`.
+
+## Limits and honest notes
+
+- **SiloHA reads the calendar once an hour**, from yesterday to 29 days ahead.
+  A title that is added to the watchlist can take that long to appear. After a
+  failed read SiloHA tries again in five minutes, and the calendar is
+  unavailable until then.
+- **Other days are read when somebody looks at them** and kept for five
+  minutes. One question may cover at most 366 days; a longer one is answered
+  with an error.
+- **The dates come from Silo**, which takes them from its sources of
+  information about titles. A wrong or missing date has to be corrected there.
+- **Specials are not listed.** The season finale is the last episode Silo knows
+  of, so it can move when more episodes are announced.
+- **Home Assistant's calendar trigger** looks for entries every 15 minutes. An
+  entry that is added or moved shortly before it starts can be missed.
+- **The calendar is read-only.** Entries cannot be added or changed.

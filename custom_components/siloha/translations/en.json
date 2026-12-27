@@ -130,6 +130,18 @@
   },
   "entity": {
     "sensor": {
+      "watch_time_today": {
+        "name": "Watch time today"
+      },
+      "plays_today": {
+        "name": "Plays today"
+      },
+      "profile_watch_time_today": {
+        "name": "Watch time today ({profile})"
+      },
+      "profile_plays_today": {
+        "name": "Plays today ({profile})"
+      },
       "active_streams": {
         "name": "Active streams",
         "state_attributes": {
@@ -325,6 +337,11 @@
         }
       }
     },
+    "calendar": {
+      "releases": {
+        "name": "Upcoming releases ({profile})"
+      }
+    },
     "event": {
       "requests": {
         "name": "Media requests",
@@ -397,8 +414,12 @@
               "playback_started": "Started",
               "playback_paused": "Paused",
               "playback_resumed": "Resumed",
-              "playback_stopped": "Stopped"
+              "playback_stopped": "Stopped",
+              "credits_started": "End credits started"
             }
+          },
+          "credits_start": {
+            "name": "Start of the credits (s)"
           },
           "session_id": {
             "name": "Session ID"
@@ -675,6 +696,15 @@
     }
   },
   "exceptions": {
+    "calendar_not_released": {
+      "message": "This profile is no longer released for dashboards, so its calendar is not shown."
+    },
+    "calendar_span_too_long": {
+      "message": "The release calendar can be read for at most {days} days at once. Choose a shorter period."
+    },
+    "calendar_failed": {
+      "message": "The release calendar could not be read: {error}"
+    },
     "setup_invalid_auth": {
       "message": "Silo does not accept an API key ({error}). Enter a valid one."
     },
@@ -1023,6 +1053,16 @@
         "ebooks": "E-books",
         "podcasts": "Podcasts",
         "manga": "Manga"
+      }
+    },
+    "release_words": {
+      "options": {
+        "series_premiere": "Series premiere",
+        "season_premiere": "Season premiere",
+        "finale": "Season finale",
+        "digital": "Digital release",
+        "physical": "Disc release",
+        "watched": "Watched"
       }
     },
     "request_view": {

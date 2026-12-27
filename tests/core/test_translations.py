@@ -22,7 +22,7 @@ import pytest
 
 PACKAGE = Path(__file__).parents[2] / "custom_components" / "siloha"
 FILES = ("translations/en.json", "translations/sl.json", "icons.json")
-PLATFORMS = ("binary_sensor", "button", "event", "media_player", "notify", "sensor")
+PLATFORMS = ("binary_sensor", "button", "calendar", "event", "media_player", "notify", "sensor")
 #: Keys whose entities take their name from a profile or a device instead.
 NAMED_IN_CODE = {("media_player", "session")}
 #: Abort reasons that Home Assistant's own helpers return, by helper.

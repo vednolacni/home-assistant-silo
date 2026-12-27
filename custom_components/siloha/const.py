@@ -59,6 +59,7 @@ EVENT_PLAYBACK_STARTED: Final = "playback_started"
 EVENT_PLAYBACK_PAUSED: Final = "playback_paused"
 EVENT_PLAYBACK_RESUMED: Final = "playback_resumed"
 EVENT_PLAYBACK_STOPPED: Final = "playback_stopped"
+EVENT_CREDITS_STARTED: Final = "credits_started"
 EVENT_LIBRARY_ITEM_ADDED: Final = "library_item_added"
 EVENT_LIBRARY_ITEMS_ADDED: Final = "library_items_added"
 EVENT_LIBRARY_ITEM_REMOVED: Final = "library_item_removed"
@@ -74,6 +75,7 @@ PLAYBACK_EVENTS: Final = (
     EVENT_PLAYBACK_PAUSED,
     EVENT_PLAYBACK_RESUMED,
     EVENT_PLAYBACK_STOPPED,
+    EVENT_CREDITS_STARTED,
 )
 LIBRARY_EVENTS: Final = (
     EVENT_LIBRARY_ITEM_ADDED,

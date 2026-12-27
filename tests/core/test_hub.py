@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import date
 import json
 from typing import Any, cast
 import uuid
@@ -47,6 +48,7 @@ MONITOR_CAPABILITIES = {
     Capability.STATUS,
     Capability.REQUESTS,
     Capability.ISSUES,
+    Capability.INSIGHTS,
 }
 #: What an unscoped key of an administrator can do: all but the events socket.
 ADMIN_CAPABILITIES = set(Capability) - {Capability.EVENTS}
@@ -117,6 +119,7 @@ async def test_the_probe_changes_nothing_and_mints_one_ticket(
     request_id = decision.path.split("/")[3]
     assert str(uuid.UUID(request_id)) == request_id
     assert decision.body == {}
+    (people,) = silo.requests_to("/admin/insights/people")
 
     assert [(sent.method, sent.path, sent.query) for sent in silo.requests] == [
         ("GET", "/admin/sessions/capabilities", {}),
@@ -137,7 +140,11 @@ async def test_the_probe_changes_nothing_and_mints_one_ticket(
         ("GET", "/admin/backups", {}),
         ("GET", "/scan/capabilities", {}),
         ("POST", decision.path, {}),
+        ("GET", "/admin/insights/capabilities", {}),
+        ("GET", "/admin/insights/people", people.query),
     ]
+    assert (people.query["limit"], people.query["range"]) == ("1", "custom")
+    assert people.query["from_date"] == people.query["to_date"]
     assert all(sent.text == "" for sent in silo.requests if sent not in (command, decision))
     assert len(silo.tickets) == 1
     assert silo.sockets == []
@@ -194,7 +201,7 @@ async def test_an_unscoped_key_of_an_ordinary_account_only_acts_for_its_profiles
     """Without the administrator role there is nothing to monitor, and no scope opens the socket."""
     access = await probe_key(make_client(silo.add_key(user=viewer)))
 
-    assert access.capabilities == {Capability.CATALOG, Capability.WATCH}
+    assert access.capabilities == {Capability.CATALOG, Capability.WATCH, Capability.CALENDAR}
 
 
 async def test_a_key_scoped_to_libraries_is_good_for_nothing(
@@ -319,6 +326,7 @@ async def test_a_command_document_that_does_not_allow_the_caller_is_no_control(
         ("command_features", Capability.CONTROL),
         ("events_features", Capability.EVENTS),
         ("scan_features", Capability.SCAN),
+        ("insights_features", Capability.INSIGHTS),
     ],
 )
 @pytest.mark.parametrize("state", ["disabled", "not_configured", "unsupported"])
@@ -644,6 +652,8 @@ OPTIONAL_READS = [
     ("/libraries", Capability.LIBRARIES),
     ("/admin/issues/counts", Capability.ISSUES),
     ("/admin/backups", Capability.BACKUPS),
+    ("/admin/insights/people", Capability.INSIGHTS),
+    ("/calendar", Capability.CALENDAR),
 ]
 #: Reads that decide what the integration sets up.
 CORE_READS = [
@@ -656,6 +666,7 @@ CORE_READS = [
     "/profiles",
     "/catalog",
     "/scan/capabilities",
+    "/admin/insights/capabilities",
 ]
 
 
@@ -727,8 +738,11 @@ async def test_a_refused_core_read_costs_its_capability(
 ) -> None:
     """An answer about the key or the server build is believed."""
     silo.fail(path, status)
+    lost = {capability}
+    if capability is Capability.CATALOG:
+        lost.add(Capability.CALENDAR)  # needs the profile that browses
 
-    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES - {capability}
+    assert (await probe_key(admin_client)).capabilities == ADMIN_CAPABILITIES - lost
 
 
 async def test_a_connection_that_fails_ends_the_probe(
@@ -794,6 +808,7 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
 
     item = silo.add_item("Northern Lights")["content_id"]
     wish = silo.add_request("Paper Harbor")["id"]
+    day = date(2026, 12, 20)
     hub = await build_hub(http, silo.url, keys)
 
     assert hub.capabilities == frozenset(Capability)
@@ -818,6 +833,10 @@ async def test_two_keys_cover_everything_and_each_call_goes_to_a_key_that_may_ma
         Capability.ISSUES: lambda client: client.issue_counts(),
         Capability.BACKUPS: lambda client: client.backups(),
         Capability.REQUEST_DECISIONS: lambda client: client.decide_request(wish, "approve"),
+        Capability.INSIGHTS: lambda client: client.people_insights(day, "UTC", limit=1),
+        Capability.CALENDAR: lambda client: client.release_calendar(
+            hub.profile_id or "", day, day, "UTC"
+        ),
     }
     used: dict[Capability, str | None] = {}
     for capability, call in calls.items():

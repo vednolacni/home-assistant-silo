@@ -1,0 +1,151 @@
+# Watch time, plays and end credits
+
+This page describes two things: sensors that say how much was watched today, and
+an event that tells your automations when the end credits begin.
+
+> **Not seen working on a real Silo server yet.** The question the sensors ask
+> was accepted by one real server. The sensors themselves and the event were
+> tried only against a stand-in for the server.
+
+## Watch time and plays today
+
+| Sensor | Enabled | What it says |
+|---|---|---|
+| `sensor.siloha_watch_time_today` | yes | How long everybody on the server watched today, in minutes. |
+| `sensor.siloha_plays_today` | yes | How many viewings there were today. |
+| `sensor.siloha_marta_watch_time_today` | no | The same time for one profile. |
+| `sensor.siloha_marta_plays_today` | no | The same count for one profile. |
+
+The sensors of the profiles are created for every profile on the server and
+start disabled, because they show what one person did. To enable one, open
+**Settings → Devices & services → SiloHA**, choose the entities, and enable it
+in the settings of the sensor.
+
+They need a key of an administrator, or one with the permission
+`admin:monitor:read`, such as the key that SiloHA creates for live updates. A
+server whose statistics are switched off has no such sensors.
+
+### What the numbers mean
+
+- **Only finished viewings count.** A film that is still running is not in the
+  number yet. It is added as a whole after it ends.
+- **A play** is a viewing that lasted at least 30 seconds or reached the end.
+- **A viewing belongs to the day on which it began.** What starts at 23:30 and
+  ends at 01:00 counts for the first day, and by then the sensors already show
+  the second one.
+- **The day** is the one of the time zone that Home Assistant is set to. At
+  midnight the sensors go back to zero, and the long-term statistics of Home
+  Assistant know about it.
+- **The numbers are read every 15 minutes**, and about ten seconds after a
+  playback ends, but at most once a minute. Silo may close a viewing later than
+  that, for example when a player lost its connection.
+
+### A message after two hours
+
+Enable the sensor of the profile first.
+
+```yaml
+alias: Two hours of watching
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.siloha_kids_watch_time_today
+    above: 120
+actions:
+  - action: notify.send_message
+    target:
+      entity_id: notify.my_phone
+    data:
+      title: Silo
+      message: "Kids watched for more than two hours today."
+mode: single
+```
+
+The number is in minutes unless you chose another unit in the settings of the
+sensor. The automation runs once, when the number passes 120.
+
+### A limit for a child
+
+Because a running film is not counted, a limit should add it. This template
+adds the position of what is playing now:
+
+```yaml
+triggers:
+  - trigger: template
+    value_template: >
+      {% set player = 'media_player.siloha_kids' %}
+      {% set running = (state_attr(player, 'media_position') or 0) / 60
+         if states(player) in ['playing', 'paused'] else 0 %}
+      {{ states('sensor.siloha_kids_watch_time_today') | float(0) + running > 120 }}
+```
+
+The position is counted from the beginning of the title. For a film that was
+continued from the middle, the sum is too high.
+
+## When the end credits begin
+
+For some titles Silo knows where the end credits begin. When a playback reaches
+that point, SiloHA fires `siloha_event` with the type `credits_started`, and the
+entity `event.siloha_playback` shows the same.
+
+**Many titles have no such mark, and films have it least often.** On the one real
+server that was looked at, none of the 28 newest titles had one. For a title
+without it nothing happens.
+
+It needs two things:
+
+- a key that sees the playback sessions, as for the media players;
+- a key that may read the library (the permission `catalog:read`), whose main
+  profile may see the title. With no such key the event never comes.
+
+The event has the same fields as the other playback events, and one more:
+
+| Field | Meaning |
+|---|---|
+| `credits_start` | Where the credits begin, in seconds from the beginning of the title. |
+
+### Raising the lights
+
+```yaml
+alias: Lights up for the credits
+triggers:
+  - trigger: event
+    event_type: siloha_event
+    event_data:
+      type: credits_started
+      profile_name: Marta
+conditions:
+  - condition: state
+    entity_id: sun.sun
+    state: below_horizon
+actions:
+  - action: light.turn_on
+    target:
+      area_id: living_room
+    data:
+      brightness_pct: 40
+      transition: 5
+mode: single
+```
+
+### When it comes and when it does not
+
+- It comes once for each time the credits are reached. It comes again only when
+  the viewer went back to more than 30 seconds before them.
+- It does not come while the playback is paused. When a viewer jumps into the
+  credits during a pause, it comes when the playback goes on.
+- It does not come when a playback begins inside the credits.
+
+## Limits and honest notes
+
+- **The moment is calculated.** A player reports its position only every few
+  seconds, and SiloHA counts on from the last report. Expect the event to be a
+  few seconds early or late.
+- **Without live updates a pause is noticed late**, at the next regular read.
+  If somebody pauses just before the credits, the event can come during that
+  pause. A jump over the beginning of the credits is noticed late as well.
+- **A player that stops reporting** is followed for one minute. After that
+  SiloHA waits for its next report.
+- **The mark can be wrong.** SiloHA uses the mark of the file that is playing,
+  or else the mark of the title. It does not check either.
+- **The numbers of today are no exact measurement.** They are what Silo counted,
+  and Silo can correct them later.

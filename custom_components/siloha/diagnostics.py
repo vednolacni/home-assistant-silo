@@ -135,6 +135,10 @@ def _runtime(runtime: SilohaRuntime) -> dict[str, Any]:
         coordinators["requests"] = _coordinator(runtime.requests)
     if runtime.backups is not None:
         coordinators["backups"] = _coordinator(runtime.backups)
+    if runtime.calendar is not None:
+        coordinators["calendar"] = _coordinator(runtime.calendar)
+    if runtime.insights is not None:
+        coordinators["insights"] = _coordinator(runtime.insights)
     catalog: dict[str, Any] | None = None
     if library is not None:
         coordinators["library"] = _coordinator(library)

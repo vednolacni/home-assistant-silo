@@ -27,17 +27,21 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfDataRate,
     UnitOfInformation,
+    UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util, slugify
 
 from .backups import last_success
 from .coordinator import SilohaConfigEntry, SilohaRuntime, card_title
-from .entity import SilohaEntity
+from .entity import SilohaEntity, object_prefix
 from .hub import Capability
-from .models import SiloSession, parse_datetime
+from .insights import Viewing
+from .models import SiloProfile, SiloSession, parse_datetime
+from .viewing_data import ProfileRoster, SiloInsightsCoordinator, profile_entity_id
 
 PARALLEL_UPDATES = 0
 
@@ -682,6 +686,122 @@ async def async_setup_entry(
         if coordinator is not None:
             sensors.append(SilohaSensor(coordinator, entry, description))
     async_add_entities(sensors)
+    _async_setup_viewing(hass, entry, async_add_entities)
+
+
+@dataclass(frozen=True, kw_only=True)
+class SiloViewingEntityDescription(SensorEntityDescription):
+    """Describe a number that counts what was watched today."""
+
+    viewing_fn: Callable[[Viewing], float]
+
+
+# The value falls back to zero at midnight. ``last_reset`` says so, which also
+# lets the server correct a number downwards without starting a new count.
+VIEWING_SENSORS: tuple[SiloViewingEntityDescription, ...] = (
+    SiloViewingEntityDescription(
+        key="watch_time_today",
+        viewing_fn=lambda viewing: viewing.seconds,
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=0,
+        suggested_unit_of_measurement=UnitOfTime.MINUTES,
+    ),
+    SiloViewingEntityDescription(
+        key="plays_today",
+        viewing_fn=lambda viewing: viewing.plays,
+        state_class=SensorStateClass.TOTAL,
+    ),
+)
+#: Names of the same numbers for one profile, by the key of the description.
+PROFILE_VIEWING_NAMES: dict[str, str] = {
+    "watch_time_today": "profile_watch_time_today",
+    "plays_today": "profile_plays_today",
+}
+
+
+def _async_setup_viewing(
+    hass: HomeAssistant,
+    entry: SilohaConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Create the sensors of what was watched today, for all and by profile."""
+    insights = entry.runtime_data.insights
+    if insights is None:
+        return
+    async_add_entities(
+        SiloViewingSensor(insights, entry, description) for description in VIEWING_SENSORS
+    )
+    ProfileRoster(
+        hass,
+        entry,
+        async_add_entities,
+        SENSOR_DOMAIN,
+        lambda profile, name: [
+            SiloProfileViewingSensor(insights, entry, description, profile, name)
+            for description in VIEWING_SENSORS
+        ],
+    ).async_start()
+
+
+class SiloViewingSensor(SilohaEntity[SiloInsightsCoordinator], SensorEntity):
+    """What was watched on the server today."""
+
+    entity_description: SiloViewingEntityDescription
+
+    def __init__(
+        self,
+        coordinator: SiloInsightsCoordinator,
+        entry: SilohaConfigEntry,
+        description: SiloViewingEntityDescription,
+    ) -> None:
+        """Bind the sensor to its description and the statistics."""
+        super().__init__(coordinator, entry, description.key, SENSOR_DOMAIN)
+        self.entity_description = description
+
+    def _viewing(self) -> Viewing:
+        return self.coordinator.data.total
+
+    @property
+    def native_value(self) -> float | None:
+        """Seconds or plays, None while nothing was read."""
+        if self.coordinator.data is None:
+            return None
+        return self.entity_description.viewing_fn(self._viewing())
+
+    @property
+    def last_reset(self) -> datetime | None:
+        """Start of the day the value belongs to."""
+        if self.coordinator.data is None:
+            return None
+        return dt_util.start_of_local_day(self.coordinator.data.day)
+
+
+class SiloProfileViewingSensor(SiloViewingSensor):
+    """What one profile watched today. Off until somebody wants it."""
+
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(
+        self,
+        coordinator: SiloInsightsCoordinator,
+        entry: SilohaConfigEntry,
+        description: SiloViewingEntityDescription,
+        profile: SiloProfile,
+        name: str,
+    ) -> None:
+        """Create the sensor under the server device, like the profile's player."""
+        super().__init__(coordinator, entry, description)
+        self._key = profile.key
+        self._attr_unique_id = profile_entity_id(entry, profile.key, description.key)
+        self._attr_translation_key = PROFILE_VIEWING_NAMES[description.key]
+        self._attr_translation_placeholders = {"profile": name}
+        slug = slugify(name) or "profile"
+        self.entity_id = f"{SENSOR_DOMAIN}.{object_prefix(entry)}_{slug}_{description.key}"
+
+    def _viewing(self) -> Viewing:
+        return self.coordinator.data.of(self._key)
 
 
 class SilohaSensor(SilohaEntity[DataUpdateCoordinator[Any]], SensorEntity):

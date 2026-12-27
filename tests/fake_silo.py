@@ -41,7 +41,7 @@ from collections.abc import Callable, Iterable, Mapping
 import contextlib
 import copy
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from fnmatch import fnmatchcase
 import inspect
 import itertools
@@ -51,6 +51,7 @@ import time
 from typing import Any, Final, Self
 from urllib.parse import quote, unquote
 import uuid
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
@@ -954,6 +955,23 @@ class FakeSilo:
             "server_id": "silo-fake-7d1c2b",
             "warnings": [],
         }
+        #: ``GET /admin/insights/capabilities``. ``allowed`` is added per caller.
+        self.insights_features: dict[str, Any] = {
+            "state": "available",
+            "available": True,
+            "revision": "insights-1",
+            "breakdowns": True,
+            "library": True,
+            "titles": True,
+            "node_egress_daily": False,
+            "profile_filter": True,
+        }
+        #: Finished viewings, one row for each: ``day``, ``user_id``,
+        #: ``profile_id``, ``watch_seconds``, ``plays``. See ``add_viewing()``.
+        self.viewings: list[dict[str, Any]] = []
+        #: Rows of ``GET /calendar``. ``followed_by`` is the fake's own note: the
+        #: ids of the profiles that follow the title, ``None`` for everybody.
+        self.releases: list[dict[str, Any]] = []
         #: ``GET /admin/stats``.
         self.stats: dict[str, Any] = {
             "active_streams": 0,
@@ -1502,6 +1520,86 @@ class FakeSilo:
         if library is not None:
             self.put_in_library(item, library)
         return item
+
+    def add_marked_item(
+        self,
+        title: str,
+        *,
+        credits_start: float | None = None,
+        versions: Mapping[str, float | None] | None = None,
+        **fields: Any,
+    ) -> dict[str, Any]:
+        """Add a catalog item with markers.
+
+        ``credits_start`` is the title's own marker. ``versions`` holds the
+        start of the credits of each file id, ``None`` for a file without one.
+        An ``intro`` can be passed like any other member.
+        """
+        if credits_start is not None:
+            fields["credits"] = {"start": credits_start, "end": credits_start + 300}
+        if versions is not None:
+            fields["versions"] = [
+                {
+                    "file_id": file_id,
+                    "duration": 7200,
+                    **({} if start is None else {"credits": {"start": start, "end": start + 300}}),
+                }
+                for file_id, start in versions.items()
+            ]
+        return self.add_item(title, **fields)
+
+    def add_viewing(
+        self,
+        day: date | str,
+        watch_seconds: int,
+        *,
+        plays: int = 1,
+        profile: Mapping[str, Any] | None = None,
+        user: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Add a finished viewing, by the owner's first profile unless said otherwise."""
+        account = user or self.owner
+        row = {
+            "day": str(day),
+            "user_id": account["id"],
+            "profile_id": (profile or self.profiles[account["id"]][0])["id"],
+            "watch_seconds": watch_seconds,
+            "plays": plays,
+        }
+        self.viewings.append(row)
+        return row
+
+    def add_release(
+        self,
+        title: str,
+        when: date | datetime,
+        *,
+        kind: str = "episode",
+        followed_by: Iterable[str] | None = None,
+        **fields: Any,
+    ) -> dict[str, Any]:
+        """Add a row to the release calendar.
+
+        ``when`` is a day, or a moment when the time of the airing is known.
+        """
+        number = next(self._ids)
+        row: dict[str, Any] = {
+            "content_id": f"{kind}-fake-{number:04d}",
+            "type": kind,
+            "title": title,
+            "watched": False,
+            "badges": [],
+            "followed_by": None if followed_by is None else set(followed_by),
+        }
+        if isinstance(when, datetime):
+            row["air_at"] = when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            row["air_date"] = when.date().isoformat()
+            row["air_time"] = when.strftime("%H:%M")
+        else:
+            row["air_date"] = when.isoformat()
+        row.update(fields)
+        self.releases.append(row)
+        return row
 
     def put_in_library(
         self, item: Mapping[str, Any] | str, library: Mapping[str, Any] | str
@@ -2527,6 +2625,104 @@ class FakeSilo:
         if status.startswith("complete"):
             self.backups["last_success_at"] = now
 
+    @staticmethod
+    def _day(call: _Call, name: str) -> date | None:
+        """Read a query parameter that holds a calendar date."""
+        value = call.request.query.get(name)
+        if value is None:
+            return None
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            raise _invalid(f"query.{name}", "invalid", "expected YYYY-MM-DD") from None
+
+    @staticmethod
+    def _zone(call: _Call, name: str) -> tzinfo:
+        """Read a query parameter that names a time zone. Absent is UTC."""
+        zone = call.request.query.get(name) or "UTC"
+        if zone == "UTC":
+            return UTC  # known without a time zone database, which Windows lacks
+        try:
+            return ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise _invalid(f"query.{name}", "invalid", "expected an IANA time zone") from None
+
+    @_operation("GET", "/admin/insights/capabilities", access="admin", scopes=(MONITOR,))
+    def _get_insights_features(self, call: _Call) -> Any:
+        return self._feature(self.insights_features)
+
+    @_operation(
+        "GET",
+        "/admin/insights/people",
+        access="admin",
+        scopes=(MONITOR,),
+        query=(
+            "range",
+            "from_date",
+            "to_date",
+            "tz",
+            "limit",
+            "offset",
+            "sort",
+            "dir",
+            "search",
+            "library_id",
+            "refresh",
+        ),
+    )
+    def _list_people(self, call: _Call) -> Any:
+        """Only the custom range is served; it needs both of its days."""
+        self._zone(call, "tz")
+        if call.request.query.get("range") != "custom":
+            raise _invalid("query.range", "invalid", "this fake knows the custom range only")
+        first, last = self._day(call, "from_date"), self._day(call, "to_date")
+        if first is None or last is None or last < first:
+            raise _invalid("query.from_date", "invalid", "a custom range needs both days")
+        limit = call.number("limit", 50, 1, 100)
+        offset = call.number("offset", 0, 0, 10000)
+
+        def total(rows: list[dict[str, Any]]) -> dict[str, Any]:
+            plays = sum(row["plays"] for row in rows)
+            return {
+                "watch_seconds": sum(row["watch_seconds"] for row in rows),
+                "plays": plays,
+                "completed_plays": plays,
+                "sessions": len(rows),
+                "is_live": False,
+            }
+
+        found = [row for row in self.viewings if first <= date.fromisoformat(row["day"]) <= last]
+        accounts = []
+        # Whether Silo lists an account that watched nothing is not in the
+        # contract. This fake leaves it out, like a profile that did not.
+        for user_id in dict.fromkeys(row["user_id"] for row in found):
+            own = [row for row in found if row["user_id"] == user_id]
+            names = {row["id"]: row["name"] for row in self.profiles[user_id]}
+            accounts.append(
+                {
+                    "user_id": user_id,
+                    "username": self.users[user_id]["username"],
+                    **total(own),
+                    "profiles": [
+                        {
+                            "profile_id": profile_id,
+                            "profile_name": names.get(profile_id, ""),
+                            **total([row for row in own if row["profile_id"] == profile_id]),
+                        }
+                        for profile_id in dict.fromkeys(row["profile_id"] for row in own)
+                    ],
+                }
+            )
+        return {
+            "accounts": accounts[offset : offset + min(limit, self.max_page_size or limit)],
+            "top_profiles": [],
+            "total_accounts": len(accounts),
+            "total_watch_seconds": sum(row["watch_seconds"] for row in found),
+            "from": first.isoformat(),
+            "to": last.isoformat(),
+            "tz": call.request.query.get("tz") or "UTC",
+        }
+
     @_operation("GET", "/admin/stats", access="admin", query=("refresh",))
     def _get_stats(self, call: _Call) -> Any:
         call.flag("refresh")
@@ -2873,6 +3069,39 @@ class FakeSilo:
     @_operation("GET", "/catalog/search/capabilities", scopes=("catalog:read",), profile="required")
     def _get_search_features(self, call: _Call) -> Any:
         return self._feature(self.search_features)
+
+    @_operation(
+        "GET",
+        "/calendar",
+        profile="required",
+        query=("start", "end", "filter", "timezone", "library_id"),
+    )
+    def _get_calendar(self, call: _Call) -> Any:
+        """Releases by local day. No scope admits a scoped key."""
+        zone = self._zone(call, "timezone")
+        first, last = self._day(call, "start"), self._day(call, "end")
+        if first is None or last is None:
+            missing = "start" if first is None else "end"
+            raise _invalid(f"query.{missing}", "required", "expected a calendar date")
+        if last < first:
+            raise _invalid("query.end", "invalid", "end must not be before start")
+        if last - first > timedelta(days=30):
+            raise _invalid("query.end", "invalid", "the window cannot exceed 31 days")
+        personal = call.request.query.get("filter") == "following"
+        profile_id = (call.profile or {})["id"]
+        days: dict[str, list[dict[str, Any]]] = {}
+        for row in self.releases:
+            followers = row["followed_by"]
+            if personal and followers is not None and profile_id not in followers:
+                continue
+            day = row["air_date"]
+            if row.get("air_at"):
+                moment = datetime.fromisoformat(row["air_at"].replace("Z", "+00:00"))
+                day = moment.astimezone(zone).date().isoformat()
+            if first.isoformat() <= day <= last.isoformat():
+                item = {name: value for name, value in row.items() if name != "followed_by"}
+                days.setdefault(day, []).append({**item, "local_air_date": day})
+        return {"events": [{"date": day, "items": days[day]} for day in sorted(days)]}
 
     def _mark(self, call: _Call, marks: set[tuple[str, str, str]], *, add: bool) -> None:
         item = self._item(call.params["id"])

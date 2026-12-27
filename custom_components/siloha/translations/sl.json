@@ -130,6 +130,18 @@
   },
   "entity": {
     "sensor": {
+      "watch_time_today": {
+        "name": "Čas gledanja danes"
+      },
+      "plays_today": {
+        "name": "Predvajanja danes"
+      },
+      "profile_watch_time_today": {
+        "name": "Čas gledanja danes ({profile})"
+      },
+      "profile_plays_today": {
+        "name": "Predvajanja danes ({profile})"
+      },
       "active_streams": {
         "name": "Aktivna predvajanja",
         "state_attributes": {
@@ -325,6 +337,11 @@
         }
       }
     },
+    "calendar": {
+      "releases": {
+        "name": "Prihajajoče izdaje ({profile})"
+      }
+    },
     "event": {
       "requests": {
         "name": "Zahteve za vsebine",
@@ -397,8 +414,12 @@
               "playback_started": "Začeto",
               "playback_paused": "Začasno ustavljeno",
               "playback_resumed": "Nadaljevano",
-              "playback_stopped": "Ustavljeno"
+              "playback_stopped": "Ustavljeno",
+              "credits_started": "Začetek odjavne špice"
             }
+          },
+          "credits_start": {
+            "name": "Začetek odjavne špice (s)"
           },
           "session_id": {
             "name": "ID seje"
@@ -675,6 +696,15 @@
     }
   },
   "exceptions": {
+    "calendar_not_released": {
+      "message": "Ta profil ni več odobren za nadzorne plošče, zato njegov koledar ni prikazan."
+    },
+    "calendar_span_too_long": {
+      "message": "Koledar izdaj je mogoče naenkrat prebrati za največ {days} dni. Izberite krajše obdobje."
+    },
+    "calendar_failed": {
+      "message": "Koledarja izdaj ni bilo mogoče prebrati: {error}"
+    },
     "setup_invalid_auth": {
       "message": "Silo ne sprejme ključa API ({error}). Vnesite veljaven ključ."
     },
@@ -1023,6 +1053,16 @@
         "ebooks": "E-knjige",
         "podcasts": "Podkasti",
         "manga": "Manga"
+      }
+    },
+    "release_words": {
+      "options": {
+        "series_premiere": "Premiera serije",
+        "season_premiere": "Premiera sezone",
+        "finale": "Zadnja epizoda sezone",
+        "digital": "Digitalna izdaja",
+        "physical": "Izdaja na disku",
+        "watched": "Ogledano"
       }
     },
     "request_view": {

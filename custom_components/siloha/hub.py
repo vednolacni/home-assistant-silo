@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from enum import StrEnum
 import logging
 from typing import Any
@@ -62,6 +63,8 @@ class Capability(StrEnum):
     REQUEST_DECISIONS = "request_decisions"  # approve and decline media requests
     BACKUPS = "backups"  # read the state of the backups and start one
     ISSUES = "issues"  # counters of the problem reports of viewers
+    CALENDAR = "calendar"  # upcoming releases of a profile
+    INSIGHTS = "insights"  # watch time and plays per account and profile
 
 
 class SiloUnsupportedError(SiloError):
@@ -280,6 +283,17 @@ async def probe_key(client: SiloClient, *, preferred_profile: str | None = None)
 
     if await _may_decide_requests(client):
         found.add(Capability.REQUEST_DECISIONS)
+
+    # The day does not matter: any day shows whether the key is admitted.
+    today = datetime.now(UTC).date()
+    if _feature_on(await _attempt(client.insights_capabilities())) and await _admitted(
+        client.people_insights(today, "UTC", limit=1)
+    ):
+        found.add(Capability.INSIGHTS)
+    if access.profile_id is not None and await _admitted(
+        client.release_calendar(access.profile_id, today, today, "UTC")
+    ):
+        found.add(Capability.CALENDAR)
 
     return access
 

@@ -36,12 +36,14 @@ from .hub import Capability, SiloHub, SiloUnsupportedError, build_hub
 from .realtime import RealtimeStop, SiloRealtime
 from .request_services import async_setup_request_services
 from .services import async_setup_services
+from .viewing_data import async_setup_viewing_data
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.CALENDAR,
     Platform.EVENT,
     Platform.MEDIA_PLAYER,
     Platform.NOTIFY,
@@ -155,6 +157,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SilohaConfigEntry) -> bo
     entry.runtime_data = runtime
     entry.async_on_unload(runtime.async_close)
     await async_setup_admin_data(hass, entry)
+    await async_setup_viewing_data(hass, entry)
 
     channels = ["sessions"] if sessions.enabled else []
     if library is not None:

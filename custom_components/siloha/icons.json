@@ -31,6 +31,11 @@
         "default": "mdi:folder-search"
       }
     },
+    "calendar": {
+      "releases": {
+        "default": "mdi:calendar-star"
+      }
+    },
     "event": {
       "requests": {
         "default": "mdi:movie-search",
@@ -56,7 +61,8 @@
               "playback_started": "mdi:play",
               "playback_paused": "mdi:pause",
               "playback_resumed": "mdi:play-circle-outline",
-              "playback_stopped": "mdi:stop"
+              "playback_stopped": "mdi:stop",
+              "credits_started": "mdi:movie-roll"
             }
           }
         }
@@ -88,6 +94,18 @@
       }
     },
     "sensor": {
+      "watch_time_today": {
+        "default": "mdi:timer-play-outline"
+      },
+      "plays_today": {
+        "default": "mdi:counter"
+      },
+      "profile_watch_time_today": {
+        "default": "mdi:timer-play-outline"
+      },
+      "profile_plays_today": {
+        "default": "mdi:counter"
+      },
       "active_streams": {
         "default": "mdi:play-box-multiple"
       },

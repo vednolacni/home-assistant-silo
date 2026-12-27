@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from asyncio import sleep as _sleep
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 import time
 from typing import Any, Final
 from urllib.parse import quote
@@ -653,6 +654,24 @@ class SiloClient:
         """Start a backup. ``SiloConflictError`` while another one is running."""
         return _mapping(await self.request("POST", "/admin/backups"))
 
+    async def insights_capabilities(self) -> dict[str, Any]:
+        """Whether the server keeps viewing statistics and this key may read them."""
+        return _mapping(await self.request("GET", "/admin/insights/capabilities"))
+
+    async def people_insights(
+        self, day: date, timezone: str, *, limit: int, offset: int = 0
+    ) -> dict[str, Any]:
+        """What every account and profile watched on one day of a time zone."""
+        params = {
+            "range": "custom",
+            "from_date": day.isoformat(),
+            "to_date": day.isoformat(),
+            "tz": timezone,
+            "limit": limit,
+            "offset": offset,
+        }
+        return _mapping(await self.request("GET", "/admin/insights/people", params=params))
+
     async def admin_stats(self) -> dict[str, Any]:
         """Dashboard totals. Needs an unscoped administrator key."""
         return _mapping(await self.request("GET", "/admin/stats"))
@@ -709,6 +728,23 @@ class SiloClient:
         """Detail of one catalog item with the profile's state."""
         path = f"/catalog/items/{quote(content_id, safe='')}"
         return _mapping(await self.request("GET", path, params=params, profile_id=profile_id))
+
+    async def release_calendar(
+        self, profile_id: str, start: date, end: date, timezone: str
+    ) -> dict[str, Any]:
+        """What comes out among the titles a profile follows. Needs an unscoped key.
+
+        Both days are included, and there are at most 31 of them.
+        """
+        params = {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "filter": "following",
+            "timezone": timezone,
+        }
+        return _mapping(
+            await self.request("GET", "/calendar", params=params, profile_id=profile_id)
+        )
 
     async def home_sections(self, profile_id: str, **params: Any) -> list[dict[str, Any]]:
         """Home rows (Continue Watching, Next Up, ...) with their cards."""
