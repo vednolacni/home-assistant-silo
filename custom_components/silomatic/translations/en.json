@@ -946,7 +946,7 @@
     },
     "scan_library": {
       "name": "Scan library",
-      "description": "Starts looking for new, changed and removed files in one library, in all of one type, or in all of them. Can return the scans that were started.",
+      "description": "Starts looking for new, changed and removed files in one library, in all of one type, or in all of them. Only administrators of Home Assistant and automations can do this. Can return the scans that were started.",
       "fields": {
         "library_id": {
           "name": "Library",
@@ -964,7 +964,7 @@
     },
     "refresh_metadata": {
       "name": "Refresh metadata",
-      "description": "Starts loading descriptions, artwork and other metadata again for one library, all of one type, or all of them. Needs an administrator's API key without scopes. Can return the jobs that were started.",
+      "description": "Starts loading descriptions, artwork and other metadata again for one library, all of one type, or all of them. Only administrators of Home Assistant and automations can do this. Needs an administrator's API key without scopes. Can return the jobs that were started.",
       "fields": {
         "library_id": {
           "name": "Library",
@@ -1060,7 +1060,7 @@
     },
     "get_requests": {
       "name": "Get media requests",
-      "description": "Returns the media requests of one stage, the newest first, with who asked for them.",
+      "description": "Returns the media requests of one stage, the newest first, with who asked for them. Only administrators of Home Assistant and automations can do this.",
       "fields": {
         "view": {
           "name": "Stage",

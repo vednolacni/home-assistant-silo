@@ -26,6 +26,20 @@ KEY_REQUESTS = "requests"
 
 #: Attribute names the event platform keeps for itself.
 RESERVED_ATTRIBUTES = frozenset({"event_type", "event_types"})
+#: What only the event on the bus tells: the login name, and Silo's ids of
+#: people, devices and sessions. Every user of Home Assistant can read a state,
+#: and its history keeps it. The name of the profile says who it was.
+PRIVATE_ATTRIBUTES = frozenset(
+    {
+        "device_id",
+        "profile_id",
+        "requested_by_profile_id",
+        "requested_by_user_id",
+        "session_id",
+        "user_id",
+        "username",
+    }
+)
 
 
 def _plain(value: Any) -> Any:
@@ -49,10 +63,11 @@ def _plain(value: Any) -> Any:
 
 def event_attributes(data: dict[str, Any]) -> dict[str, Any]:
     """Turn the data of an event into state attributes."""
+    left_out = RESERVED_ATTRIBUTES | PRIVATE_ATTRIBUTES
     return {
         key: plain
         for key, value in data.items()
-        if key not in RESERVED_ATTRIBUTES and (plain := _plain(value)) is not None
+        if key not in left_out and (plain := _plain(value)) is not None
     }
 
 

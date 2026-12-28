@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
 import pytest
 import voluptuous as vol
 
@@ -148,6 +153,33 @@ async def test_refresh_metadata(hass: HomeAssistant, silo: FakeSilo, admin_key: 
 
     await act(hass, "refresh_metadata", library_id="1")
     assert [job["mode"] for job in silo.jobs.values()] == ["full", "quick"]
+
+
+@pytest.mark.parametrize("service", ["scan_library", "refresh_metadata"])
+async def test_only_administrators_and_automations_put_the_server_to_work(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    admin_key: str,
+    hass_admin_user: Any,
+    hass_read_only_user: Any,
+    service: str,
+) -> None:
+    """Nobody else, whatever they may control in Home Assistant."""
+    await with_libraries(hass, silo, admin_key)
+
+    for user_id, refusal in ((hass_read_only_user.id, Unauthorized), ("nobody", UnknownUser)):
+        with pytest.raises(refusal):
+            await act(hass, service, Context(user_id=user_id), library_id="1")
+        with pytest.raises(refusal):
+            await ask(hass, service, Context(user_id=user_id), library_id="1")
+    assert not silo.scans
+    assert not silo.jobs
+
+    # An automation has no user, and both get their response.
+    for context in (Context(user_id=hass_admin_user.id), Context()):
+        ((started,),) = (await ask(hass, service, context, library_id="1")).values()
+        assert started["library_id"] == "1"
+    assert len(silo.scans) + len(silo.jobs) == 2
 
 
 # ----------------------------------------------------------------- watch state

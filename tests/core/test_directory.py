@@ -70,6 +70,9 @@ async def test_complete_read(silo: FakeSilo, bench: Bench) -> None:
     assert bench.names == ["Ines", "Jon", "Marta"]
     assert list(directory.devices) == [(silo.owner["id"], "tv")]
     assert [library.name for library in directory.libraries] == ["Films"]
+    # One that is switched off is still there.
+    assert directory.library_ids == {library["id"] for library in silo.libraries}
+    assert len(directory.library_ids) == 2
     assert directory.complete
     assert directory.user_count == 2
     assert bench.wait == DIRECTORY_INTERVAL
@@ -109,6 +112,7 @@ async def test_failed_part_keeps_its_last_state(silo: FakeSilo, bench: Bench, pa
     assert after.complete
     assert after.devices == before.devices
     assert after.libraries == before.libraries
+    assert after.library_ids == before.library_ids != frozenset()
     assert bench.wait == DIRECTORY_RETRY
 
 

@@ -35,7 +35,8 @@ the native API. This is an early preview: entity names and actions can still cha
   artwork, position and stream details.
 - See how many streams are active, converted or remote, and their total bitrate.
 - Start automations when playback starts, pauses, resumes or stops, with `silomatic_event` or an
-  event entity.
+  event entity. The entity leaves out the login name and Silo's IDs of people, devices and
+  sessions.
 - Start an automation when a playback reaches the end credits, for titles for which Silo knows
   where they begin. When the last report of the player is more than a minute old, Silomatic asks
   Silo before it announces them, so a pause between two updates does not cause a false event.
@@ -69,7 +70,8 @@ the native API. This is an early preview: entity names and actions can still cha
 - See the number of movies, series and episodes, the latest arrivals, and the storage they use.
 - Start automations when movies and episodes are added and when items are removed. Large
   changes come as one event. Events name only what the chosen profile can see.
-- Scan all libraries, one library or all of one type, and refresh their metadata.
+- Scan all libraries, one library or all of one type, and refresh their metadata. This is for
+  administrators of Home Assistant and for automations.
 - Search the library, read the details of an item, mark it as watched and make it a favorite,
   as any profile of the key's account. Users who are not administrators of Home Assistant can
   do this only as a profile that is released for dashboards. With two keys of one account, the
@@ -80,7 +82,7 @@ the native API. This is an early preview: entity names and actions can still cha
 - See CPU, memory, disk and network use, errors and warnings, the last start, a pending restart,
   the version, the number of users and the state of media requests.
 - See when the last backup succeeded and whether the backups need attention, and start a backup
-  with a button.
+  with a button, as an administrator of Home Assistant or from an automation.
 - See how many problem reports of viewers are open.
 - Download diagnostics for a bug report without keys, addresses, names or titles.
 - When the server cannot be reached, the errors on screen and in the log do not name its
@@ -91,7 +93,7 @@ the native API. This is an early preview: entity names and actions can still cha
 - Start automations when somebody asks for a title and when a request is approved, declined,
   fulfilled or fails, with `silomatic_event` or the event entity "Media requests".
 - List the open requests, and approve or decline one, for example from a notification on your
-  phone. Decisions are for administrators of Home Assistant and for automations.
+  phone. This is for administrators of Home Assistant and for automations.
 
 **Start a title on a TV (experimental)**
 

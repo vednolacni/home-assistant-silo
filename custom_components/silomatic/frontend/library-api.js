@@ -11,8 +11,8 @@ const RETRY_FIRST = 5000;
 const RETRY_LAST = 60000;
 /**
  * Milliseconds after which titles are read again even though nothing changed.
- * The addresses of their pictures are signed and good for at least a day more
- * when they are handed out. On a page that stays open they have to be renewed.
+ * The addresses of their pictures are signed and good for at least 16 hours
+ * more when they are handed out. On a page that stays open they have to be renewed.
  */
 const LONGEST_REST = 12 * 3600 * 1000;
 

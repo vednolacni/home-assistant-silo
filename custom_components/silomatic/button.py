@@ -50,13 +50,13 @@ async def async_setup_entry(
     if not runtime.hub.has(Capability.SCAN):
         return
 
-    if runtime.hub.has(Capability.LIBRARIES) and runtime.server.libraries:
+    listed = runtime.server.directory.library_ids
+    if runtime.hub.has(Capability.LIBRARIES) and listed:
         # Only a list that was read says which libraries are gone. An empty
-        # one means that the libraries are not known.
+        # one means that the libraries are not known. One that is only switched
+        # off keeps its button, with the name and the area somebody gave it.
         prefix = _library_unique_id(entry, "")
-        current = {
-            _library_unique_id(entry, library.library_id) for library in runtime.server.libraries
-        }
+        current = {_library_unique_id(entry, library_id) for library_id in listed}
         registry = er.async_get(hass)
         for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
             if (
@@ -88,32 +88,39 @@ async def async_setup_entry(
         entry.async_on_unload(runtime.library.async_add_listener(add_library_buttons))
 
 
-class SiloBackupButton(SilomaticEntity[SiloBackupsCoordinator], ButtonEntity):
-    """Start a backup of the server."""
+class SiloAdminButton(ButtonEntity):
+    """A button that puts the server to work. Only administrators and automations may."""
 
-    def __init__(self, coordinator: SiloBackupsCoordinator, entry: SilomaticConfigEntry) -> None:
-        """Create the button under the server device."""
-        super().__init__(coordinator, entry, KEY_BACKUP_NOW, BUTTON_DOMAIN)
-
-    async def _async_check_user(self) -> None:
-        """Let only administrators and automations through.
+    async def async_press(self) -> None:
+        """Start the work, unless somebody asks who may not.
 
         Home Assistant checks no more than that a user may control the entity.
         It hands the context of the call to the entity right before the press,
         and a call without a user comes from an automation.
         """
         context = self._context
-        if context is None or not context.user_id:
-            return
-        user = await self.hass.auth.async_get_user(context.user_id)
-        if user is None:
-            raise UnknownUser(context=context, entity_id=self.entity_id)
-        if not user.is_admin:
-            raise Unauthorized(context=context, entity_id=self.entity_id)
+        if context is not None and context.user_id:
+            user = await self.hass.auth.async_get_user(context.user_id)
+            if user is None:
+                raise UnknownUser(context=context, entity_id=self.entity_id)
+            if not user.is_admin:
+                raise Unauthorized(context=context, entity_id=self.entity_id)
+        await self.async_start_work()
 
-    async def async_press(self) -> None:
+    async def async_start_work(self) -> None:
+        """Do what the button is for."""
+        raise NotImplementedError
+
+
+class SiloBackupButton(SilomaticEntity[SiloBackupsCoordinator], SiloAdminButton):
+    """Start a backup of the server."""
+
+    def __init__(self, coordinator: SiloBackupsCoordinator, entry: SilomaticConfigEntry) -> None:
+        """Create the button under the server device."""
+        super().__init__(coordinator, entry, KEY_BACKUP_NOW, BUTTON_DOMAIN)
+
+    async def async_start_work(self) -> None:
         """Start a backup and follow it more closely until it is done."""
-        await self._async_check_user()
         try:
             await self.coordinator.async_start_backup()
         except SiloConflictError as err:
@@ -132,14 +139,14 @@ class SiloBackupButton(SilomaticEntity[SiloBackupsCoordinator], ButtonEntity):
             raise _request_error(err) from err
 
 
-class SiloScanLibrariesButton(SilomaticEntity[SiloServerCoordinator], ButtonEntity):
+class SiloScanLibrariesButton(SilomaticEntity[SiloServerCoordinator], SiloAdminButton):
     """Start a scan of every library of the server."""
 
     def __init__(self, entry: SilomaticConfigEntry) -> None:
         """Create the button under the server device."""
         super().__init__(entry.runtime_data.server, entry, KEY_SCAN_LIBRARIES, BUTTON_DOMAIN)
 
-    async def async_press(self) -> None:
+    async def async_start_work(self) -> None:
         """Queue a scan of each library the server reported."""
         libraries = list(self.runtime.libraries)
         if not libraries:
@@ -147,7 +154,7 @@ class SiloScanLibrariesButton(SilomaticEntity[SiloServerCoordinator], ButtonEnti
         await async_scan_libraries(self._entry, libraries)
 
 
-class SiloLibraryScanButton(SilomaticEntity[SiloServerCoordinator], ButtonEntity):
+class SiloLibraryScanButton(SilomaticEntity[SiloServerCoordinator], SiloAdminButton):
     """Start a scan of one library."""
 
     def __init__(self, entry: SilomaticConfigEntry, library: SiloLibrary) -> None:
@@ -175,6 +182,6 @@ class SiloLibraryScanButton(SilomaticEntity[SiloServerCoordinator], ButtonEntity
         )
         return super().available and listed
 
-    async def async_press(self) -> None:
+    async def async_start_work(self) -> None:
         """Queue a scan of this library."""
         await async_scan_libraries(self._entry, [self._library])

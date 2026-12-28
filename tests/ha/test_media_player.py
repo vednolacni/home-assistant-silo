@@ -74,6 +74,10 @@ async def test_players_follow_the_socket(
     assert attributes(hass, PROFILE)["device"] == "Living room TV"
     assert attributes(hass, DEVICE)["profile"] == "Marta"
     assert attributes(hass, DEVICE)["app_name"] == "Silo TV"
+    # The cards need the one, and the history needs neither.
+    shown = hass.states.get(DEVICE)
+    assert {"session_id", "user"} <= shown.attributes.keys()
+    assert {"session_id", "user"} <= shown.state_info["unrecorded_attributes"]
 
     await lifecycle(silo, "paused", row)
     await wait_for(lambda: state_of(hass, PROFILE) == "paused", "the pause")

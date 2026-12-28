@@ -42,7 +42,10 @@ class Directory:
     profiles: dict[ProfileKey, SiloProfile] = field(default_factory=dict)
     #: Device rows by account and device id. Two accounts can share a device.
     devices: dict[DeviceKey, dict[str, Any]] = field(default_factory=dict)
+    #: Libraries that are switched on.
     libraries: list[SiloLibrary] = field(default_factory=list)
+    #: Ids of every library there is, also of those that are switched off.
+    library_ids: frozenset[str] = frozenset()
     #: Enabled login accounts, None while they were never listed.
     user_count: int | None = None
     #: Whether ``profiles`` lists every profile on the server.
@@ -217,10 +220,10 @@ class DirectoryReader:
         except SiloError as err:
             self._note_failure("libraries", err)
             return
+        rows = [row for row in rows if row.get("id")]
+        directory.library_ids = frozenset(str(row["id"]) for row in rows)
         directory.libraries = [
-            SiloLibrary.from_api(row)
-            for row in rows
-            if row.get("id") and row.get("enabled") is not False
+            SiloLibrary.from_api(row) for row in rows if row.get("enabled") is not False
         ]
 
 

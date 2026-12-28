@@ -247,13 +247,16 @@ def _redirect_error(method: str, path: str, response: aiohttp.ClientResponse) ->
     return SiloRedirectError(f"{method} {path} was redirected to another address", str(target))
 
 
-def _connection_error(request: str, err: Exception) -> SiloConnectionError:
+def _connection_error(request: str, err: Exception, *, signed: bool = False) -> SiloConnectionError:
     """Build the error for a request that was not answered.
 
     The library's own text names the host, or a signed link to artwork. Raise
-    the result ``from None``: a traceback in the log would quote that text.
+    the result ``from None``: a traceback in the log would quote that text. For
+    a ``signed`` link the debug log does not quote it either, because the link
+    opens the picture without a key.
     """
-    _LOGGER.debug("%s failed: %s", request, str(err) or type(err).__name__)
+    text = "" if signed else str(err)
+    _LOGGER.debug("%s failed: %s", request, text or type(err).__name__)
     if isinstance(err, TimeoutError):
         return SiloTimeoutError(f"{request} timed out")
     return SiloConnectionError(f"{request} failed: {type(err).__name__}")
@@ -481,7 +484,7 @@ class SiloClient:
         except SiloError:
             raise
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            raise _connection_error("downloading artwork", err) from None
+            raise _connection_error("downloading artwork", err, signed=True) from None
 
     # -------------------------------------------------------------- sessions
 

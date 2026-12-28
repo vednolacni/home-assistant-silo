@@ -63,6 +63,7 @@ left out:
 | `can_show_messages` | `true` if a message sent now is expected to reach the app: it has a live control connection, and a key may send messages. Otherwise `false` |
 
 `media_content_id` is Silo's ID of the item. Use it as `content_id` in the actions.
+Home Assistant's history does not keep `session_id` and `user`.
 
 The player of a playback device that you paired with a TV also takes
 `media_player.play_media` and shows the library in Home Assistant's media browser.
@@ -117,7 +118,13 @@ reports, and [Watch time, plays and end credits](viewing.md) for the sensors of 
 |---|---|---|
 | Scan all libraries | Starts a scan of every library | Administrator's key **without scopes** |
 | Scan *library* | Starts a scan of one library, for example `button.silomatic_scan_library_movies`. The attribute `library_id` holds its ID | Administrator's key **without scopes** |
-| Back up now | Starts a backup. Only administrators of Home Assistant and automations can press it | Administrator's key **without scopes** |
+| Back up now | Starts a backup | Administrator's key **without scopes** |
+
+Only administrators of Home Assistant can press these buttons, and automations can. For
+anybody else they fail.
+
+The button of a library that you switch off in Silo is unavailable until you switch the
+library on again. It disappears at the next reload after the library was deleted.
 
 ## Event entities
 

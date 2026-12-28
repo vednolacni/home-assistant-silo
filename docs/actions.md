@@ -9,12 +9,15 @@ Some rules apply to all of them:
 - A library is named by its ID or by its name. A profile is named by its ID or by
   its name, and must belong to the account of the key. Without `profile`, the
   profile chosen for the integration is used.
-- A user of Home Assistant who is not an administrator can use `silomatic.search`,
-  `silomatic.get_item`, `silomatic.mark_watched` and `silomatic.set_favorite` only as a profile
-  that is released under **Profiles for the dashboard** in the
-  [options](setup.md#options). For any other profile the action fails and says so. This
-  counts for a script that such a user starts as well. Administrators, and automations
-  and scripts that no user started, can use every profile of the key's account.
+- Only administrators of Home Assistant can use `silomatic.scan_library`,
+  `silomatic.refresh_metadata` and the three actions for media requests.
+- Other users of Home Assistant can use `silomatic.search`, `silomatic.get_item`,
+  `silomatic.mark_watched` and `silomatic.set_favorite` only as a profile that is released
+  under **Profiles for the dashboard** in the [options](setup.md#options). For any other
+  profile the action fails and says so.
+- Both rules count for a script that such a user starts as well. Automations, and scripts
+  that no user started, can use every action and every profile of the key's account. So
+  can administrators.
 - `content_id` is Silo's ID of an item. You get it from `silomatic.search`, from the
   library events and from the `media_content_id` of a media player.
 

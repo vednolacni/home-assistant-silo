@@ -52,10 +52,10 @@ async def act(
     await hass.services.async_call(DOMAIN, service, data, blocking=True, context=context)
 
 
-async def ask(hass: HomeAssistant, **data: Any) -> Any:
+async def ask(hass: HomeAssistant, context: Context | None = None, **data: Any) -> Any:
     """Return the response of the action that lists requests."""
     return await hass.services.async_call(
-        DOMAIN, "get_requests", data, blocking=True, return_response=True
+        DOMAIN, "get_requests", data, blocking=True, context=context, return_response=True
     )
 
 
@@ -105,7 +105,11 @@ async def test_what_happens_to_a_request(
     }
     assert expected_data.items() <= event.data.items()
     shown = attributes(hass, ENTITY)
-    assert {name: shown[name] for name in expected_data} == expected_data
+    # Every user of Home Assistant can read a state, so Silo's ids of people stay out of it.
+    for name in ("requested_by_profile_id", "requested_by_user_id"):
+        del expected_data[name]
+        assert name not in shown
+    assert expected_data.items() <= shown.items()
 
 
 @pytest.mark.parametrize(
@@ -428,6 +432,29 @@ async def test_a_reason_that_is_too_long(
     with pytest.raises(vol.Invalid):
         await act(hass, "decline_request", request_id=asked["id"], reason="x" * 501)
     assert asked["outcome"] == "active"
+
+
+async def test_only_administrators_and_automations_read_the_list(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    entry: MockConfigEntry,
+    hass_admin_user: Any,
+    hass_read_only_user: Any,
+) -> None:
+    """It names what everybody on the server asked for."""
+    silo.add_request("Paper Harbor")
+    # The reads are counted below, so nothing of the setup may be under way.
+    await settle(hass)
+    silo.clear_requests()
+
+    for user_id, refusal in ((hass_read_only_user.id, Unauthorized), ("nobody", UnknownUser)):
+        with pytest.raises(refusal):
+            await ask(hass, Context(user_id=user_id))
+    assert not list_reads(silo)
+
+    for context in (Context(user_id=hass_admin_user.id), Context()):
+        answer = await ask(hass, context)
+        assert [row["title"] for row in answer["requests"]] == ["Paper Harbor"]
 
 
 @pytest.mark.parametrize("service", DECISIONS)

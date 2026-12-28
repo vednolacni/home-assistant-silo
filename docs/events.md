@@ -14,10 +14,15 @@ triggers:
 ```
 
 The event entities `event.silomatic_playback`, `event.silomatic_library` and
-`event.silomatic_requests` show the last event
-of their kind with the same fields as attributes. Three things differ there: the type is
-in the attribute `event_type`, `config_entry_id` is missing, and so is every field
-without a value.
+`event.silomatic_requests` show the last event of their kind, with the fields as
+attributes. They differ from the event in three ways:
+
+- The type is in the attribute `event_type`, and `config_entry_id` is missing.
+- A field without a value is left out.
+- The login name and Silo's IDs of people, devices and sessions are left out, because
+  every user of Home Assistant can read an entity: `username`, `user_id`, `profile_id`,
+  `device_id`, `session_id`, `requested_by_user_id` and `requested_by_profile_id`. An
+  automation that needs one of them listens to the event.
 
 This page describes the playback and library events. What happens to a media request
 (`request_submitted` and four more types) is in [Media requests](requests.md).

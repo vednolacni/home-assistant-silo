@@ -11,8 +11,10 @@ from homeassistant.components.http.auth import DATA_SIGN_SECRET, async_sign_path
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+import jwt
 import pytest
 
+from custom_components.silomatic.library_api import ADDRESS_REUSE
 from tests.fake_silo import FakeSilo
 from tests.ha.conftest import Clock, MockConfigEntry, choice, make_entry, setup_entry
 from tests.ha.test_library_api import ask_well, library_requests, owner_profile, player
@@ -59,7 +61,7 @@ async def test_a_signed_address_needs_no_login(
     assert await response.read() == b"one"
     assert response.headers["Content-Type"] == "image/jpeg"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
-    assert response.headers["Cache-Control"] == "private, max-age=86400"
+    assert response.headers["Cache-Control"] == "private, max-age=57600"
     # The key is not sent along with a link that is signed already.
     assert silo.requests_to("/artwork/*")[-1].bearer is None
 
@@ -99,6 +101,26 @@ async def test_a_bad_signature_is_no_failed_login(
         assert (await browser.get(address)).status == 404
     wrong_login.assert_not_called()
     assert len(silo.requests_to("/artwork/*")) == 1
+
+
+async def test_an_address_outlives_what_a_browser_keeps(
+    hass: HomeAssistant,
+    silo: FakeSilo,
+    live_key: str,
+    hass_ws_client: Any,
+    hass_client_no_auth: Any,
+) -> None:
+    """Within a day it is worth nothing, wherever it went."""
+    _, entity_id = await loaded(hass, silo, live_key)
+    address = await poster(await hass_ws_client(hass), entity_id)
+    signature = parse_qs(urlsplit(address).query)["authSig"][0]
+    claims = jwt.decode(signature, options={"verify_signature": False})
+    assert claims["exp"] - claims["iat"] == timedelta(hours=24).total_seconds()
+
+    browser = await hass_client_no_auth()
+    kept = (await browser.get(address)).headers["Cache-Control"].removeprefix("private, max-age=")
+    # An address that is handed out for the last time is still good for that long.
+    assert ADDRESS_REUSE + timedelta(seconds=int(kept)) <= timedelta(hours=24)
 
 
 async def test_the_same_picture_keeps_its_address(

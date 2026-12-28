@@ -126,6 +126,8 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
     _attr_has_entity_name = True
     _attr_device_class = MediaPlayerDeviceClass.TV
     _attr_translation_key = "session"
+    # Good for the moment, but nothing to keep in the database.
+    _unrecorded_attributes = frozenset({"session_id", "user"})
 
     def __init__(self, entry: SilomaticConfigEntry) -> None:
         """Bind the player to the sessions of its server."""

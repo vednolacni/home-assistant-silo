@@ -153,14 +153,16 @@ async def _async_decline_request(call: ServiceCall) -> None:
 def async_setup_request_services(hass: HomeAssistant) -> None:
     """Register the actions for media requests. Called once, from ``async_setup``.
 
-    A decision counts for the whole server, so Home Assistant lets only its
-    administrators make one. Automations run without a user and may as well.
+    The list says what everybody on the server asked for, and a decision counts
+    for all of them. So Home Assistant lets only its administrators use these.
+    Automations run without a user and may as well.
     """
-    hass.services.async_register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_GET_REQUESTS,
         _async_get_requests,
-        schema=GET_REQUESTS_SCHEMA,
+        GET_REQUESTS_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
     async_register_admin_service(

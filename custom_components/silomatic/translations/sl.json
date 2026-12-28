@@ -946,7 +946,7 @@
     },
     "scan_library": {
       "name": "Preglej knjižnico",
-      "description": "Začne iskati nove, spremenjene in odstranjene datoteke v eni knjižnici, v vseh iste vrste ali v vseh. Lahko vrne začete preglede.",
+      "description": "Začne iskati nove, spremenjene in odstranjene datoteke v eni knjižnici, v vseh iste vrste ali v vseh. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Lahko vrne začete preglede.",
       "fields": {
         "library_id": {
           "name": "Knjižnica",
@@ -964,7 +964,7 @@
     },
     "refresh_metadata": {
       "name": "Osveži metapodatke",
-      "description": "Začne znova nalagati opise, slike in druge metapodatke za eno knjižnico, za vse iste vrste ali za vse. Potreben je skrbnikov ključ API brez izbranih dovoljenj. Lahko vrne začeta opravila.",
+      "description": "Začne znova nalagati opise, slike in druge metapodatke za eno knjižnico, za vse iste vrste ali za vse. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Potreben je skrbnikov ključ API brez izbranih dovoljenj. Lahko vrne začeta opravila.",
       "fields": {
         "library_id": {
           "name": "Knjižnica",
@@ -1060,7 +1060,7 @@
     },
     "get_requests": {
       "name": "Pridobi zahteve za vsebine",
-      "description": "Vrne zahteve za vsebine v eni fazi, najnovejše najprej, skupaj s tem, kdo jih je oddal.",
+      "description": "Vrne zahteve za vsebine v eni fazi, najnovejše najprej, skupaj s tem, kdo jih je oddal. To lahko storijo le skrbniki Home Assistanta in avtomatizacije.",
       "fields": {
         "view": {
           "name": "Faza",

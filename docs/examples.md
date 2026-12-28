@@ -299,7 +299,8 @@ data:
   library_id: Movies
 ```
 
-Both need an administrator's key without scopes.
+Both need an administrator's key without scopes. In Home Assistant, only administrators
+can use them, and automations can.
 
 ## 8. Pause everything at bedtime
 

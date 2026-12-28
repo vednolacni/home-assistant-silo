@@ -87,7 +87,7 @@ continued from the middle, the sum is too high.
 
 For some titles Silo knows where the end credits begin. When a playback reaches
 that point, Silomatic fires `silomatic_event` with the type `credits_started`, and the
-entity `event.silomatic_playback` shows the same.
+entity `event.silomatic_playback` shows it, too.
 
 **Many titles have no such mark, and films have it least often.** On the one real
 server that was looked at, none of the 28 newest titles had one, while episodes of

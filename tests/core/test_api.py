@@ -1643,9 +1643,10 @@ async def test_fetch_image_that_times_out_is_a_connection_error_that_says_so(
 
 
 async def test_a_picture_that_cannot_be_fetched_does_not_name_its_signed_link(
-    silo: FakeSilo, admin_client: SiloClient
+    silo: FakeSilo, admin_client: SiloClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The library quotes a link it cannot make sense of."""
+    """The library quotes a link it cannot make sense of. Not even the debug log gets it."""
+    caplog.set_level(logging.DEBUG, "custom_components.silomatic")
     link = "http://silo.test:port/poster.jpg?sig=secret"
 
     with pytest.raises(SiloConnectionError) as raised:
@@ -1653,6 +1654,7 @@ async def test_a_picture_that_cannot_be_fetched_does_not_name_its_signed_link(
 
     assert str(raised.value).startswith("downloading artwork failed: ")
     assert link not in "".join(traceback.format_exception(raised.value))
+    assert [record.getMessage() for record in caplog.records] == [str(raised.value)]
 
 
 @pytest.mark.parametrize(

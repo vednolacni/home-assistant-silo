@@ -25,6 +25,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import (
     async_get_config_entry,
+    async_register_admin_service,
     async_register_platform_entity_service,
 )
 import voluptuous as vol
@@ -655,19 +656,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=TERMINATE_SESSION_SCHEMA,
         func="async_terminate_session",
     )
+    # Work for the whole server is for administrators of Home Assistant.
+    # Automations run without a user and may start it as well.
+    for name, handler, schema in (
+        (SERVICE_SCAN_LIBRARY, _async_scan_library, SCAN_LIBRARY_SCHEMA),
+        (SERVICE_REFRESH_METADATA, _async_refresh_metadata, REFRESH_METADATA_SCHEMA),
+    ):
+        async_register_admin_service(
+            hass, DOMAIN, name, handler, schema, supports_response=SupportsResponse.OPTIONAL
+        )
     for name, handler, schema, response in (
-        (
-            SERVICE_SCAN_LIBRARY,
-            _async_scan_library,
-            SCAN_LIBRARY_SCHEMA,
-            SupportsResponse.OPTIONAL,
-        ),
-        (
-            SERVICE_REFRESH_METADATA,
-            _async_refresh_metadata,
-            REFRESH_METADATA_SCHEMA,
-            SupportsResponse.OPTIONAL,
-        ),
         (SERVICE_MARK_WATCHED, _async_mark_watched, MARK_WATCHED_SCHEMA, SupportsResponse.NONE),
         (SERVICE_SET_FAVORITE, _async_set_favorite, SET_FAVORITE_SCHEMA, SupportsResponse.NONE),
         (SERVICE_SEARCH, _async_search, SEARCH_SCHEMA, SupportsResponse.ONLY),

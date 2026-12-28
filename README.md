@@ -296,12 +296,13 @@ What you need, what it interrupts and what to do when nothing happens: [Start a 
 
 ## Where data goes
 
-Silomatic talks to your Silo server, at the address you entered and with the key or keys you gave it. The cards get their data and their pictures from Home Assistant. Nothing goes anywhere else, and there is no telemetry.
+Silomatic talks to your Silo server, at the address you entered and with the key or keys you gave it, and it loads pictures from where Silo keeps them. The cards get their data and their pictures from Home Assistant. Nothing goes anywhere else, and there is no telemetry.
 
 <details>
 <summary><b>What goes where, exactly</b></summary>
 
 - **Your Silo server.** Silomatic reads the sessions, the library, the server's health and whatever else your key allows. It sends something only when you use it: a command for a session, a message for a screen, a watched mark or a favorite, a scan, a backup, a decision about a media request.
+- **Where the pictures come from.** Silo gives a link for each poster. Home Assistant loads the picture from there: from your server, or from the storage service your server uses. The key is not sent along.
 - **What the setup sends.** A key cannot read its own rights, so Silomatic tries them. Three of these tries are requests that would change something if they named a real thing: a command for a session, the removal of a favorite, and the approval of a media request. Each names a random ID that belongs to nothing. They are repeated whenever the integration loads.
 - **The key Silomatic creates.** Only if you accept the offer during setup, Silomatic creates a second key on your server, named "Home Assistant (Silomatic)". It deletes that key again when you remove the integration or replace the key. [API keys](docs/keys.md) has the details.
 - **Your browser.** A card shows what Home Assistant passes on. Two buttons lead out of Home Assistant, and only when you tap them: **Open in Silo** opens your server's own page, and **Trailer** opens the trailer on YouTube or Vimeo.
@@ -317,6 +318,8 @@ Silomatic talks to your Silo server, at the address you entered and with the key
 - **Without live updates** Silomatic still works, but it asks at intervals: a change in playback arrives up to 10 seconds late by default.
 - **A pause with the TV's own remote arrives late, too.** Silo hears of it only with the next report of its app, after up to ten seconds. A pause from Home Assistant is there at once.
 - **Links to Silo** in the library card use the server address you entered. If people open Silo at another address, enter it in the options as **Address for Open in Silo**.
+- **Scans, backups and media requests** are for administrators of Home Assistant and for automations. For anybody else these buttons and actions fail.
+- **There is another integration for Silo.** [Silo Media Server](https://github.com/JosephMcGrath1999/HA_SiloMediaServer) is a project of its own, with many sensors for the library, media requests and releases. Silomatic is the one with players you can control, messages on the screen, events for playback and cards for the dashboard. Home Assistant tells the two apart, so you can have both.
 
 <details>
 <summary><b>What has been tested, and what has not</b></summary>

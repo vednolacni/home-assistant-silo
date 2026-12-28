@@ -56,7 +56,9 @@ async def test_playback_events_from_the_socket(
     """Each transition is one event, on the bus and in the entity."""
     events = async_capture_events(hass, "silomatic_event")
     assert state_of(hass, PLAYBACK) == "unknown"
-    row = silo.add_session(media_type="movie", media_item_id="m1", client_name="Silo TV")
+    row = silo.add_session(
+        media_type="movie", media_item_id="m1", client_name="Silo TV", device_id="tv-1"
+    )
 
     for number, (name, expected) in enumerate(
         (
@@ -92,6 +94,11 @@ async def test_playback_events_from_the_socket(
     assert shown["media_type"] == "movie"
     # What the server did not say has no attribute.
     assert "series_title" not in shown
+    # Every user of Home Assistant can read a state. The profile says who it was.
+    assert shown["profile_name"] == "Marta"
+    for name in ("device_id", "profile_id", "session_id", "user_id", "username"):
+        assert started[name]
+        assert name not in shown
 
 
 async def test_playback_events_from_polling(hass: HomeAssistant, silo: FakeSilo) -> None:

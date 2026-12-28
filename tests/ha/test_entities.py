@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
@@ -25,9 +31,11 @@ from tests.ha.conftest import (
 )
 
 
-async def press(hass: HomeAssistant, entity_id: str) -> None:
-    """Press a button."""
-    await hass.services.async_call("button", "press", {"entity_id": entity_id}, blocking=True)
+async def press(hass: HomeAssistant, entity_id: str, context: Context | None = None) -> None:
+    """Press a button, as an automation or as a user."""
+    await hass.services.async_call(
+        "button", "press", {"entity_id": entity_id}, blocking=True, context=context
+    )
 
 
 # --------------------------------------------------------------------- sensors
@@ -242,6 +250,30 @@ async def test_scan_buttons(hass: HomeAssistant, silo: FakeSilo, admin_key: str)
     assert silo.scans == [{"library_id": "1"}, {"library_id": "2"}]
 
 
+@pytest.mark.parametrize("button", ["scan_libraries", "scan_library_movies"])
+async def test_only_administrators_and_automations_scan(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str, hass_admin_user: Any, button: str
+) -> None:
+    """A scan is work for the whole server. A user who may press a button may not start one."""
+    silo.add_library("Movies", library_id="1")
+    await setup_entry(hass, make_entry(silo, admin_key))
+    button = f"button.silomatic_{button}"
+    user = Context(user_id=hass_admin_user.id)
+
+    await press(hass, button, user)
+    assert len(silo.scans) == 1
+    with pytest.raises(UnknownUser):
+        await press(hass, button, Context(user_id="nobody"))
+    hass_admin_user.groups = [await hass.auth.async_get_group("system-users")]
+    with pytest.raises(Unauthorized):
+        await press(hass, button, user)
+    assert len(silo.scans) == 1
+
+    # An automation has no user.
+    await press(hass, button, Context())
+    assert len(silo.scans) == 2
+
+
 async def test_scan_buttons_that_cannot_work(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str
 ) -> None:
@@ -276,6 +308,37 @@ async def test_library_buttons_follow_the_directory(
 
     assert state_of(hass, "button.silomatic_scan_library_concerts") == "unknown"
     assert state_of(hass, "button.silomatic_scan_library_movies") == "unavailable"
+
+
+async def test_a_library_that_is_switched_off_keeps_its_button(
+    hass: HomeAssistant, silo: FakeSilo, admin_key: str
+) -> None:
+    """Its name in Home Assistant is still there later. Only a deleted library loses its button."""
+    silo.add_library("Movies", library_id="1")
+    attic = silo.add_library("Attic", library_id="2")
+    concerts = silo.add_library("Concerts", library_id="3")
+    entry = await setup_entry(hass, make_entry(silo, admin_key))
+    registry = er.async_get(hass)
+    button = "button.silomatic_scan_library_attic"
+    registry.async_update_entity(button, name="Old films")
+
+    attic["enabled"] = False
+    silo.libraries.remove(concerts)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert {item for item in entity_ids(hass, entry) if "_scan_library_" in item} == {
+        "button.silomatic_scan_library_movies",
+        button,
+    }
+    assert state_of(hass, button) == "unavailable"
+
+    attic["enabled"] = True
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert state_of(hass, button) == "unknown"
+    kept = registry.async_get(button)
+    assert kept is not None
+    assert kept.name == "Old films"
 
 
 async def test_no_scan_buttons_for_a_scoped_key(hass: HomeAssistant, silo: FakeSilo) -> None:

@@ -49,9 +49,13 @@ Every event has the same data:
 | `status` | `pending`, `approved`, `queued`, `downloading` or `completed`. |
 | `outcome` | `active`, `declined`, `cancelled` or `failed`. |
 | `requested_by` | The name of the profile, or of its account if the profile is not known. Empty if neither is. |
-| `requested_by_profile_id`, `requested_by_user_id` | Silo's IDs of the two. |
+| `requested_by_profile_id`, `requested_by_user_id` | Silo's IDs of the two. Only in the event, not in the entity. |
 
 ## Actions
+
+Only administrators of Home Assistant can use these three actions, and automations
+can. The list names what everybody on the server asked for, and a decision counts
+for all of them.
 
 ### `silomatic.get_requests`
 
@@ -104,9 +108,8 @@ data:
   reason: We already have the director's cut.
 ```
 
-A decision counts for the whole server. Only administrators of Home Assistant
-can call these two actions, and automations can. If somebody else decided
-first, the action fails with a message that says so, and nothing is changed.
+If somebody else decided first, the action fails with a message that says so,
+and nothing is changed.
 
 ## Decide from your phone
 

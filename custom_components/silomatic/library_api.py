@@ -71,11 +71,12 @@ _LOGGER = logging.getLogger(__name__)
 
 IMAGE_URL: Final = "/api/silomatic/image/{entry_id}/{profile_id}/{content_id}/{kind}/{size}"
 #: How long a picture's address is good for.
-SIGNATURE_LIFE: Final = timedelta(days=3)
+SIGNATURE_LIFE: Final = timedelta(hours=24)
 #: How long it is handed out again. What remains after that is at least as long
-#: as a browser may keep the picture.
-ADDRESS_REUSE: Final = timedelta(days=2)
-BROWSER_LIFE: Final = timedelta(days=1)
+#: as a browser may keep the picture, and longer than an open card waits before
+#: it asks for new addresses (``LONGEST_REST`` in ``frontend/library-api.js``).
+ADDRESS_REUSE: Final = timedelta(hours=8)
+BROWSER_LIFE: Final = timedelta(hours=16)
 
 _DATA_ADDRESSES: Final = "library_addresses"
 _PREFIX: Final = f"{DOMAIN}/library/"
