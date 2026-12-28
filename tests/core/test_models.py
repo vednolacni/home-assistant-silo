@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.models import (
+from custom_components.silomatic.models import (
     SiloLibrary,
     SiloProfile,
     SiloSession,

@@ -17,7 +17,7 @@
         "audio_channels": "2.0"
       },
       "images": {
-        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-1/backdrop/500?v=5a0093bf8c0c&authSig=sample-signature",
+        "backdrop": "/api/silomatic/image/sample-entry/sample-profile/episode-sample-1/backdrop/500?v=5a0093bf8c0c&authSig=sample-signature",
         "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
       },
       "open_url": "http://silo.local:8070/item/episode-sample-1"
@@ -39,7 +39,7 @@
         "audio_channels": "2.0"
       },
       "images": {
-        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-2/backdrop/500?v=bef097aa0190&authSig=sample-signature",
+        "backdrop": "/api/silomatic/image/sample-entry/sample-profile/episode-sample-2/backdrop/500?v=bef097aa0190&authSig=sample-signature",
         "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
       },
       "open_url": "http://silo.local:8070/item/episode-sample-2"
@@ -65,7 +65,7 @@
         "audio_channels": "2.0"
       },
       "images": {
-        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-3/backdrop/500?v=6cd4a90c3412&authSig=sample-signature",
+        "backdrop": "/api/silomatic/image/sample-entry/sample-profile/episode-sample-3/backdrop/500?v=6cd4a90c3412&authSig=sample-signature",
         "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
       },
       "open_url": "http://silo.local:8070/item/episode-sample-3"
@@ -87,7 +87,7 @@
         "audio_channels": "2.0"
       },
       "images": {
-        "backdrop": "/api/siloha/image/sample-entry/sample-profile/episode-sample-4/backdrop/500?v=65b8abffad10&authSig=sample-signature",
+        "backdrop": "/api/silomatic/image/sample-entry/sample-profile/episode-sample-4/backdrop/500?v=65b8abffad10&authSig=sample-signature",
         "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"
       },
       "spoiler": true,

@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-PACKAGE = Path(__file__).parents[2] / "custom_components" / "siloha"
+PACKAGE = Path(__file__).parents[2] / "custom_components" / "silomatic"
 FILES = ("translations/en.json", "translations/sl.json", "icons.json")
 PLATFORMS = ("binary_sensor", "button", "calendar", "event", "media_player", "notify", "sensor")
 #: Keys whose entities take their name from a profile or a device instead.
@@ -452,7 +452,7 @@ def _entities() -> dict[tuple[str, str], set[str]]:
                         elif name == "_attr_translation_placeholders":
                             passed |= _dict_keys(platform, item.value) or set()
                     elif _called(item) == "__init__" and len(item.args) == 4:
-                        # SilohaEntity(coordinator, entry, key, platform)
+                        # SilomaticEntity(coordinator, entry, key, platform)
                         keys += _strings(platform, item.args[2])
                 for key in keys:
                     found[platform, key] = passed

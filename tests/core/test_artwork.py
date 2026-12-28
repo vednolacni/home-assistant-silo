@@ -8,21 +8,21 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import (
+from custom_components.silomatic.api import (
     SiloApiError,
     SiloClient,
     SiloConnectionError,
     SiloNotFoundError,
     SiloUnavailableError,
 )
-from custom_components.siloha.artwork import (
+from custom_components.silomatic.artwork import (
     MISSING_LIFE,
     PARALLEL_READS,
     AddressBook,
     PictureRef,
     PictureStore,
 )
-from custom_components.siloha.shelf import Art
+from custom_components.silomatic.shelf import Art
 from tests.fake_silo import FakeSilo
 
 

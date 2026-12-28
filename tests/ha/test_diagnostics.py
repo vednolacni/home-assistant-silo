@@ -8,7 +8,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
-from custom_components.siloha.diagnostics import async_get_config_entry_diagnostics
+from custom_components.silomatic.diagnostics import async_get_config_entry_diagnostics
 from tests.fake_silo import FakeSilo
 from tests.ha.conftest import SERVER_ID, choice, connect, make_entry, poll, setup_entry
 

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import SiloApiError, SiloClient, SiloPermissionError
-from custom_components.siloha.insights import MAX_PAGES, DayViewing, Viewing, read_day
+from custom_components.silomatic.api import SiloApiError, SiloClient, SiloPermissionError
+from custom_components.silomatic.insights import MAX_PAGES, DayViewing, Viewing, read_day
 from tests.fake_silo import FakeSilo
 
 TODAY = date(2026, 12, 20)

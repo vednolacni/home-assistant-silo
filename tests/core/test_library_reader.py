@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import SiloApiError, SiloNotFoundError, SiloUnavailableError
-from custom_components.siloha.browse import (
+from custom_components.silomatic.api import SiloApiError, SiloNotFoundError, SiloUnavailableError
+from custom_components.silomatic.browse import (
     FEATURES_LIFE,
     FEATURES_RETRY,
     PROFILES_LIFE,
@@ -19,7 +19,7 @@ from custom_components.siloha.browse import (
     ItemsRequest,
     catalog_params,
 )
-from custom_components.siloha.shelf import Shelf
+from custom_components.silomatic.shelf import Shelf
 from tests.core.library_samples import reader_for
 from tests.fake_silo import FakeSilo
 

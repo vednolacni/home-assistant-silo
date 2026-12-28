@@ -76,7 +76,7 @@ const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
 
 export class Home {
   /**
-   * `answer` decides what `siloha.send_message` returns: shown, partly,
+   * `answer` decides what `silomatic.send_message` returns: shown, partly,
    * unconfirmed, no_session, failed, unknown (a reason the card has no text
    * for), refused or waiting.
    */
@@ -127,16 +127,16 @@ export class Home {
     const deviceId = device ? `device_${entityId}` : "server";
     this.hass.entities = {
       ...this.hass.entities,
-      [entityId]: { entity_id: entityId, platform: "siloha", device_id: deviceId, name },
+      [entityId]: { entity_id: entityId, platform: "silomatic", device_id: deviceId, name },
     };
     if (device) {
       this.hass.devices = { ...this.hass.devices, [deviceId]: { id: deviceId, entry_type: null } };
     }
   }
 
-  /** Add a player with the attributes that SiloHA's media_player.py gives it. */
+  /** Add a player with the attributes that Silomatic's media_player.py gives it. */
   addPlayer(id, state, media = {}, session = {}, { device = true, name, control = FULL_CONTROL, paired = false } = {}) {
-    const entityId = `media_player.siloha_${id}`;
+    const entityId = `media_player.silomatic_${id}`;
     const friendly = name ?? session.device ?? "Living room TV";
     this._register(entityId, device, device ? undefined : friendly);
     // What a device can do that is paired with the entity of the same TV.
@@ -188,7 +188,7 @@ export class Home {
       await wait(this.answer === "waiting" ? 60000 : 1200);
       if (this.answer !== "refused") return { context: { id: "demo" } };
       throw {
-        translation_domain: "siloha",
+        translation_domain: "silomatic",
         translation_key: "start_not_confirmed",
         translation_placeholders: { seconds: "20" },
       };

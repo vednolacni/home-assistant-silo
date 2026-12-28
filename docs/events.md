@@ -1,20 +1,20 @@
 # Events
 
-Part of the [SiloHA documentation](../README.md#documentation).
+Part of the [Silomatic documentation](../README.md#documentation).
 
-SiloHA fires `siloha_event` on the Home Assistant event bus. The field `type` says what
+Silomatic fires `silomatic_event` on the Home Assistant event bus. The field `type` says what
 happened, and `config_entry_id` says on which server.
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: siloha_event
+    event_type: silomatic_event
     event_data:
       type: playback_started
 ```
 
-The event entities `event.siloha_playback`, `event.siloha_library` and
-`event.siloha_requests` show the last event
+The event entities `event.silomatic_playback`, `event.silomatic_library` and
+`event.silomatic_requests` show the last event
 of their kind with the same fields as attributes. Three things differ there: the type is
 in the attribute `event_type`, `config_entry_id` is missing, and so is every field
 without a value.
@@ -46,7 +46,7 @@ This page describes the playback and library events. What happens to a media req
 | `end_reason` | Meaning |
 |---|---|
 | `stopped` | Stopped by the viewer |
-| `terminated` | Ended by an administrator, for example with `siloha.terminate_session` |
+| `terminated` | Ended by an administrator, for example with `silomatic.terminate_session` |
 | `expired` | The player stopped responding |
 | `aborted` | Aborted by the server |
 | `replaced` | Continues in a new session |
@@ -76,10 +76,10 @@ that a large import does not flood your phone.
 
 Library events name only what the chosen profile can see. In `library_items_added`,
 `content_ids` holds items the profile was seen to see. To keep the load on the server
-small, SiloHA checks at most the 20 newest of those that are not among the newest 50
+small, Silomatic checks at most the 20 newest of those that are not among the newest 50
 movies and 50 episodes of the profile. `count` is the number of new items without
 those that the check found to be hidden. After a very large import it can therefore
-include some items the profile cannot see, but never their IDs. If SiloHA finds no item
+include some items the profile cannot see, but never their IDs. If Silomatic finds no item
 the profile can see, there is no event.
 
 Fields of `library_item_added`. A field without a value is left out:
@@ -95,7 +95,7 @@ Fields of `library_item_added`. A field without a value is left out:
 
 ## When a library event is late or missing
 
-SiloHA checks a change before it announces it, because Silo also calls an item "added"
+Silomatic checks a change before it announces it, because Silo also calls an item "added"
 when it enters a second library, and "removed" when it leaves one of two. That takes
 time:
 
@@ -107,7 +107,7 @@ time:
 - **Removals** wait 10 minutes and are then checked again, because a file that is being
   replaced is gone for a moment as well. They need live updates from a key with
   `admin:monitor:read`, and those made while the connection is down are not reported.
-- **Without live updates**, SiloHA looks for new items every 15 minutes, among the newest
+- **Without live updates**, Silomatic looks for new items every 15 minutes, among the newest
   50 movies and 50 episodes.
 
 You get no event for:

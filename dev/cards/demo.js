@@ -10,11 +10,11 @@ import {
   TECHNICAL,
 } from "./home.js";
 import { LibraryBackend, WATCHED_ID } from "./library.js";
-import "../../custom_components/siloha/frontend/siloha-cards.js";
+import "../../custom_components/silomatic/frontend/silomatic-cards.js";
 
-const NOW = "siloha-now-playing-card";
-const WHO = "siloha-who-is-watching-card";
-const LIBRARY = "siloha-library-card";
+const NOW = "silomatic-now-playing-card";
+const WHO = "silomatic-who-is-watching-card";
+const LIBRARY = "silomatic-library-card";
 const ONLY = new URLSearchParams(location.search).get("only");
 
 const stages = document.querySelector("#stages");
@@ -534,7 +534,7 @@ if (playground) {
   household(3).fill(home);
   home.addTv();
   for (const [type, config] of [
-    [NOW, { ...EVERYTHING, entity: "media_player.siloha_tv" }],
+    [NOW, { ...EVERYTHING, entity: "media_player.silomatic_tv" }],
     [WHO, { title: "Who is watching", show_controls: true }],
   ]) {
     const card = document.createElement(type);

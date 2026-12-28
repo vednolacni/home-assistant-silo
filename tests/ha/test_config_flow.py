@@ -13,8 +13,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 import pytest
 
-from custom_components.siloha import config_flow
-from custom_components.siloha.api import SiloClient, SiloError
+from custom_components.silomatic import config_flow
+from custom_components.silomatic.api import SiloClient, SiloError
 from tests.fake_silo import MONITOR_SCOPES, FakeSilo
 from tests.ha.conftest import (
     DOMAIN,
@@ -81,7 +81,7 @@ async def test_an_administrator_key_and_a_created_key(
     entry = created(result)
     (key,) = [key for key in silo.keys.values() if key.secret != admin_key]
     assert key.scopes == LIVE_SCOPES
-    assert key.label == "Home Assistant (SiloHA)"
+    assert key.label == "Home Assistant (Silomatic)"
     assert entry.title == "Silo"
     assert entry.unique_id == SERVER_ID
     assert dict(entry.data) == {
@@ -348,7 +348,8 @@ def warnings_of(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         record.getMessage()
         for record in caplog.records
-        if record.name.startswith("custom_components.siloha") and record.levelno >= logging.WARNING
+        if record.name.startswith("custom_components.silomatic")
+        and record.levelno >= logging.WARNING
     ]
 
 
@@ -395,7 +396,7 @@ async def test_a_created_key_that_cannot_be_deleted_is_named(
     await settle(hass)
 
     (warning,) = warnings_of(caplog)
-    assert "Home Assistant (SiloHA)" in warning
+    assert "Home Assistant (Silomatic)" in warning
     assert not any(key in caplog.text for key in silo.keys)
 
 
@@ -694,7 +695,7 @@ async def test_a_replaced_key_that_stays_is_remembered(
     await settle(hass)
 
     (warning,) = warnings_of(caplog)
-    assert "Home Assistant (SiloHA)" in warning
+    assert "Home Assistant (Silomatic)" in warning
     assert entry.data["created_key_id"] == key_id
     silo.clear_faults()
     await hass.config_entries.async_remove(entry.entry_id)
@@ -808,9 +809,9 @@ async def test_options_reload_the_entry(
     assert entry.runtime_data.sessions.update_interval.total_seconds() == 30
     assert entry.runtime_data.hub.profile_id == kids
     # The players of the profiles are gone, not just unavailable.
-    assert hass.states.get("media_player.siloha_marta") is None
-    assert hass.states.get("notify.siloha_marta") is None
-    assert hass.states.get("notify.siloha_all_screens") is not None
+    assert hass.states.get("media_player.silomatic_marta") is None
+    assert hass.states.get("notify.silomatic_marta") is None
+    assert hass.states.get("notify.silomatic_all_screens") is not None
 
 
 async def test_options_with_their_defaults(
@@ -1007,7 +1008,7 @@ async def test_a_choice_of_calendars_does_not_follow_to_another_account(
     entry = await setup_entry(
         hass, make_entry(silo, live_key, silo.add_key(user=anna), options=options)
     )
-    assert calendars(hass, entry) == {"calendar.siloha_ben"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ben"}
 
     result = await submit(
         hass,
@@ -1018,7 +1019,7 @@ async def test_a_choice_of_calendars_does_not_follow_to_another_account(
     assert result["reason"] == "reconfigure_successful"
     await settle(hass)
 
-    assert calendars(hass, entry) == {"calendar.siloha_ines"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ines"}
 
 
 async def test_a_pin_set_later_closes_a_calendar_of_a_second_account(
@@ -1029,7 +1030,7 @@ async def test_a_pin_set_later_closes_a_calendar_of_a_second_account(
     ines = silo.profiles[viewer["id"]][0]["id"]
     ben = silo.add_profile("Ben", user=viewer)
     entry = await setup_entry(hass, make_entry(silo, live_key, silo.add_key(user=viewer)))
-    assert calendars(hass, entry) == {"calendar.siloha_ines", "calendar.siloha_ben"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ines", "calendar.silomatic_ben"}
 
     ben["has_pin"] = True
     for interval in (30, 40):
@@ -1037,14 +1038,14 @@ async def test_a_pin_set_later_closes_a_calendar_of_a_second_account(
         marker, selector = field_of(form, "calendar_profiles")
         assert marker.default() == [ines]
         assert selector.config["options"][1] == {"value": ben["id"], "label": "Ben (PIN)"}
-        assert calendars(hass, entry) == {"calendar.siloha_ines"}
+        assert calendars(hass, entry) == {"calendar.silomatic_ines"}
 
     await save(hass, entry, calendar_profiles=[ines, ben["id"]])
     known = {"account": viewer["id"], "with_pin": [ben["id"]]}
     assert entry.options["calendar_profiles_known"] == known
-    assert calendars(hass, entry) == {"calendar.siloha_ines", "calendar.siloha_ben"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ines", "calendar.silomatic_ben"}
     await save(hass, entry, scan_interval=50)
-    assert calendars(hass, entry) == {"calendar.siloha_ines", "calendar.siloha_ben"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ines", "calendar.silomatic_ben"}
 
 
 async def test_profiles_for_the_calendars_of_a_second_account(
@@ -1056,7 +1057,7 @@ async def test_profiles_for_the_calendars_of_a_second_account(
     ines = silo.profiles[viewer["id"]][0]["id"]
     ben = silo.add_profile("Ben", user=viewer, has_pin=True)["id"]
     entry = await setup_entry(hass, make_entry(silo, live_key, silo.add_key(user=viewer)))
-    assert calendars(hass, entry) == {"calendar.siloha_ines"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ines"}
 
     result = await open_options(hass, entry)
     marker, selector = field_of(result, "calendar_profiles")
@@ -1073,14 +1074,14 @@ async def test_profiles_for_the_calendars_of_a_second_account(
     await settle(hass)
     assert entry.options["dashboard_profiles"] == [marta]
     assert entry.options["calendar_profiles"] == [ines]
-    assert calendars(hass, entry) == {"calendar.siloha_ines"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ines"}
 
     result = await open_options(hass, entry)
     await hass.config_entries.options.async_configure(
         result["flow_id"], {"calendar_profiles": [ben]}
     )
     await settle(hass)
-    assert calendars(hass, entry) == {"calendar.siloha_ben"}
+    assert calendars(hass, entry) == {"calendar.silomatic_ben"}
 
     result = await open_options(hass, entry)
     await hass.config_entries.options.async_configure(result["flow_id"], {"calendar_profiles": []})
@@ -1102,7 +1103,7 @@ async def test_two_keys_of_one_account_have_one_choice(
     await settle(hass)
 
     assert "calendar_profiles" not in entry.options
-    assert calendars(hass, entry) == {"calendar.siloha_marta"}
+    assert calendars(hass, entry) == {"calendar.silomatic_marta"}
 
 
 async def test_a_released_profile_that_was_deleted(
@@ -1280,7 +1281,7 @@ async def test_a_roku_needs_the_id_of_the_app(hass: HomeAssistant, silo: FakeSil
     assert entry.options["launchers"] == {"tv-1": {"entity_id": launcher, "app_id": "123456"}}
 
 
-@pytest.mark.parametrize("platform", ["cast", "siloha"])
+@pytest.mark.parametrize("platform", ["cast", "silomatic"])
 async def test_a_player_that_cannot_open_a_link(
     hass: HomeAssistant, silo: FakeSilo, platform: str
 ) -> None:
@@ -1340,7 +1341,7 @@ def test_a_client_keeps_the_router_open(aiohttp_client: Any) -> None:
     """The client is Home Assistant's, not the one of pytest-aiohttp.
 
     Only the first lets an integration register its views after a client has
-    connected, which is what happens when somebody adds SiloHA in the interface.
+    connected, which is what happens when somebody adds Silomatic in the interface.
     """
     assert aiohttp_client.__module__.startswith("pytest_homeassistant")
 

@@ -1,1 +1,1 @@
-"""Tests of the SiloHA integration, and the fake Silo server they share."""
+"""Tests of the Silomatic integration, and the fake Silo server they share."""

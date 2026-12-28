@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 
-import { libraryFor } from "../../custom_components/siloha/frontend/library-api.js";
-import { Shelf } from "../../custom_components/siloha/frontend/library-shelf.js";
+import { libraryFor } from "../../custom_components/silomatic/frontend/library-api.js";
+import { Shelf } from "../../custom_components/silomatic/frontend/library-shelf.js";
 
-const ENTITY = "media_player.siloha_ana";
+const ENTITY = "media_player.silomatic_ana";
 /** Let everything that waits for a promise go on. */
 const settle = async () => {
   for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
@@ -60,7 +60,7 @@ test("the same question is asked once while it is on its way", async () => {
   const request = { entity_id: ENTITY, source: "favorites", limit: 5 };
   const both = Promise.all([library.items(request), library.items(request)]);
   assert.equal(connection.sent.length, 1);
-  assert.deepEqual(connection.sent[0].message, { type: "siloha/library/items", ...request });
+  assert.deepEqual(connection.sent[0].message, { type: "silomatic/library/items", ...request });
   connection.sent[0].resolve({ items: items("a"), next_cursor: null });
   const [first, second] = await both;
   assert.deepEqual(first, second);
@@ -93,10 +93,10 @@ test("commands carry what the contract asks for", async () => {
   assert.deepEqual(
     connection.sent.map((entry) => entry.message),
     [
-      { type: "siloha/library/item", ...base, content_id: "a/b", image_width: 200 },
-      { type: "siloha/library/episodes", ...base, series_id: "s", season_number: 0 },
-      { type: "siloha/library/set_state", ...base, content_id: "a", watched: true },
-      { type: "siloha/library/set_state", ...base, content_id: "a", watched: true },
+      { type: "silomatic/library/item", ...base, content_id: "a/b", image_width: 200 },
+      { type: "silomatic/library/episodes", ...base, series_id: "s", season_number: 0 },
+      { type: "silomatic/library/set_state", ...base, content_id: "a", watched: true },
+      { type: "silomatic/library/set_state", ...base, content_id: "a", watched: true },
     ],
   );
 });
@@ -109,7 +109,7 @@ test("cards share one subscription, which ends with the last of them", async () 
   await settle();
   assert.equal(connection.subscriptions.length, 1);
   assert.deepEqual(connection.subscriptions[0].message, {
-    type: "siloha/library/subscribe",
+    type: "silomatic/library/subscribe",
     entity_id: ENTITY,
   });
   assert.equal(heard, 0);

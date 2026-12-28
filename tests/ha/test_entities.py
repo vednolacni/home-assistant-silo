@@ -48,13 +48,13 @@ async def test_sensors_of_the_server(hass: HomeAssistant, silo: FakeSilo, admin_
         "failed_requests": 1,
         "users": 1,
     }.items():
-        assert float(state_of(hass, f"sensor.siloha_{key}")) == pytest.approx(expected), key
-    assert state_of(hass, "sensor.siloha_server_version") == "1.0.0-fake"
-    started = dt_util.parse_datetime(state_of(hass, "sensor.siloha_server_started"))
+        assert float(state_of(hass, f"sensor.silomatic_{key}")) == pytest.approx(expected), key
+    assert state_of(hass, "sensor.silomatic_server_version") == "1.0.0-fake"
+    started = dt_util.parse_datetime(state_of(hass, "sensor.silomatic_server_started"))
     assert started == datetime(2026, 12, 1, 6, tzinfo=UTC)
     # 5476083302400 bytes, whichever unit the state is shown in.
-    size = float(state_of(hass, "sensor.siloha_library_size"))
-    unit = attributes(hass, "sensor.siloha_library_size")["unit_of_measurement"]
+    size = float(state_of(hass, "sensor.silomatic_library_size"))
+    unit = attributes(hass, "sensor.silomatic_library_size")["unit_of_measurement"]
     factor = {"B": 1, "GB": 1e9, "GiB": 2**30, "TB": 1e12, "TiB": 2**40}[unit]
     assert size * factor == pytest.approx(5476083302400, rel=0.01)
 
@@ -65,15 +65,15 @@ async def test_sensors_of_the_streams(hass: HomeAssistant, silo: FakeSilo, admin
     row = silo.add_session()
     entry = await setup_entry(hass, make_entry(silo, admin_key))
 
-    assert state_of(hass, "sensor.siloha_active_streams") == "2"
-    assert state_of(hass, "sensor.siloha_transcoding_streams") == "1"
-    assert state_of(hass, "sensor.siloha_remote_streams") == "1"
-    assert len(attributes(hass, "sensor.siloha_active_streams")["sessions"]) == 2
+    assert state_of(hass, "sensor.silomatic_active_streams") == "2"
+    assert state_of(hass, "sensor.silomatic_transcoding_streams") == "1"
+    assert state_of(hass, "sensor.silomatic_remote_streams") == "1"
+    assert len(attributes(hass, "sensor.silomatic_active_streams")["sessions"]) == 2
 
     silo.end_session(row["session_id"])
     silo.add_history(row)
     await poll(hass, entry)
-    assert state_of(hass, "sensor.siloha_active_streams") == "1"
+    assert state_of(hass, "sensor.silomatic_active_streams") == "1"
 
 
 async def test_sensors_of_the_library(hass: HomeAssistant, silo: FakeSilo, admin_key: str) -> None:
@@ -90,19 +90,19 @@ async def test_sensors_of_the_library(hass: HomeAssistant, silo: FakeSilo, admin
     )
     await setup_entry(hass, make_entry(silo, admin_key))
 
-    assert state_of(hass, "sensor.siloha_movies") == "2"
-    assert state_of(hass, "sensor.siloha_series") == "1"
-    assert state_of(hass, "sensor.siloha_episodes") == "1"
-    assert state_of(hass, "sensor.siloha_latest_movie") == "Paper Harbor"
-    assert state_of(hass, "sensor.siloha_latest_episode") == "Harbor Lights S01E02 - Pilot"
+    assert state_of(hass, "sensor.silomatic_movies") == "2"
+    assert state_of(hass, "sensor.silomatic_series") == "1"
+    assert state_of(hass, "sensor.silomatic_episodes") == "1"
+    assert state_of(hass, "sensor.silomatic_latest_movie") == "Paper Harbor"
+    assert state_of(hass, "sensor.silomatic_latest_episode") == "Harbor Lights S01E02 - Pilot"
 
 
 async def test_an_empty_library(hass: HomeAssistant, silo: FakeSilo, admin_key: str) -> None:
     """No movie yet is an unknown title, not a failure."""
     await setup_entry(hass, make_entry(silo, admin_key))
 
-    assert state_of(hass, "sensor.siloha_movies") == "0"
-    assert state_of(hass, "sensor.siloha_latest_movie") == "unknown"
+    assert state_of(hass, "sensor.silomatic_movies") == "0"
+    assert state_of(hass, "sensor.silomatic_latest_movie") == "unknown"
 
 
 async def test_traffic_sensors_start_disabled(
@@ -112,7 +112,7 @@ async def test_traffic_sensors_start_disabled(
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     registry = er.async_get(hass)
     for key in ("network_in", "network_out"):
-        registered = registry.async_get(f"sensor.siloha_{key}")
+        registered = registry.async_get(f"sensor.silomatic_{key}")
         assert registered is not None
         assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
         assert hass.states.get(registered.entity_id) is None
@@ -121,8 +121,8 @@ async def test_traffic_sensors_start_disabled(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    shown = attributes(hass, "sensor.siloha_network_out")
-    assert float(state_of(hass, "sensor.siloha_network_out")) == pytest.approx(4.8)
+    shown = attributes(hass, "sensor.silomatic_network_out")
+    assert float(state_of(hass, "sensor.silomatic_network_out")) == pytest.approx(4.8)
     assert shown["unit_of_measurement"] == "Mbit/s"
 
 
@@ -134,7 +134,7 @@ async def test_a_server_without_requests(
 
     entry = await setup_entry(hass, make_entry(silo, admin_key))
 
-    assert "sensor.siloha_pending_requests" not in entity_ids(hass, entry)
+    assert "sensor.silomatic_pending_requests" not in entity_ids(hass, entry)
 
 
 async def test_entities_follow_an_outage(
@@ -143,12 +143,12 @@ async def test_entities_follow_an_outage(
     """Everything is unavailable while the server is away, and comes back by itself."""
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     watched = (
-        "sensor.siloha_active_streams",
-        "sensor.siloha_cpu_usage",
-        "sensor.siloha_movies",
-        "media_player.siloha_marta",
-        "binary_sensor.siloha_restart_required",
-        "button.siloha_scan_libraries",
+        "sensor.silomatic_active_streams",
+        "sensor.silomatic_cpu_usage",
+        "sensor.silomatic_movies",
+        "media_player.silomatic_marta",
+        "binary_sensor.silomatic_restart_required",
+        "button.silomatic_scan_libraries",
     )
     silo.fail("*", 503)
     for name in ("sessions", "server", "library"):
@@ -171,11 +171,11 @@ async def test_one_failing_document_hides_nothing_else(
 
     entry = await setup_entry(hass, make_entry(silo, admin_key))
 
-    assert state_of(hass, "sensor.siloha_cpu_usage") == "unavailable"
-    assert state_of(hass, "sensor.siloha_warnings_24h") == "2"
+    assert state_of(hass, "sensor.silomatic_cpu_usage") == "unavailable"
+    assert state_of(hass, "sensor.silomatic_warnings_24h") == "2"
     silo.clear_faults()
     await poll(hass, entry, "server")
-    assert state_of(hass, "sensor.siloha_cpu_usage") == "17"
+    assert state_of(hass, "sensor.silomatic_cpu_usage") == "17"
 
 
 # -------------------------------------------------------------- binary sensors
@@ -184,7 +184,7 @@ async def test_one_failing_document_hides_nothing_else(
 async def test_the_live_updates_sensor(hass: HomeAssistant, silo: FakeSilo, live_key: str) -> None:
     """It follows the socket at once, in both directions."""
     await connect(hass, silo, make_entry(silo, live_key))
-    sensor = "binary_sensor.siloha_realtime"
+    sensor = "binary_sensor.silomatic_realtime"
     assert state_of(hass, sensor) == "on"
 
     # Without a ticket there is no new connection.
@@ -199,7 +199,7 @@ async def test_the_live_updates_sensor(hass: HomeAssistant, silo: FakeSilo, live
 async def test_a_pending_restart(hass: HomeAssistant, silo: FakeSilo, admin_key: str) -> None:
     """The server says when a changed setting needs a restart, and why."""
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    sensor = "binary_sensor.siloha_restart_required"
+    sensor = "binary_sensor.silomatic_restart_required"
     assert state_of(hass, sensor) == "off"
 
     silo.server_status.update(
@@ -227,18 +227,18 @@ async def test_scan_buttons(hass: HomeAssistant, silo: FakeSilo, admin_key: str)
     silo.add_library("Attic", library_id="3", enabled=False)
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     assert {item for item in entity_ids(hass, entry) if item.startswith("button.")} == {
-        "button.siloha_backup_now",
-        "button.siloha_scan_libraries",
-        "button.siloha_scan_library_movies",
-        "button.siloha_scan_library_tv_shows",
+        "button.silomatic_backup_now",
+        "button.silomatic_scan_libraries",
+        "button.silomatic_scan_library_movies",
+        "button.silomatic_scan_library_tv_shows",
     }
-    assert attributes(hass, "button.siloha_scan_library_tv_shows")["library_id"] == "2"
+    assert attributes(hass, "button.silomatic_scan_library_tv_shows")["library_id"] == "2"
 
-    await press(hass, "button.siloha_scan_library_tv_shows")
+    await press(hass, "button.silomatic_scan_library_tv_shows")
     assert silo.scans == [{"library_id": "2"}]
 
     silo.scans.clear()
-    await press(hass, "button.siloha_scan_libraries")
+    await press(hass, "button.silomatic_scan_libraries")
     assert silo.scans == [{"library_id": "1"}, {"library_id": "2"}]
 
 
@@ -248,7 +248,7 @@ async def test_scan_buttons_that_cannot_work(
     """The error names the reason."""
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     with pytest.raises(ServiceValidationError) as err:
-        await press(hass, "button.siloha_scan_libraries")
+        await press(hass, "button.silomatic_scan_libraries")
     assert err.value.translation_domain == DOMAIN
     assert err.value.translation_key == "no_libraries"
 
@@ -257,7 +257,7 @@ async def test_scan_buttons_that_cannot_work(
     await hass.async_block_till_done()
     silo.fail("/scan", 403)
     with pytest.raises(HomeAssistantError) as refused:
-        await press(hass, "button.siloha_scan_libraries")
+        await press(hass, "button.silomatic_scan_libraries")
     assert refused.value.translation_key == "permission_denied"
 
 
@@ -274,8 +274,8 @@ async def test_library_buttons_follow_the_directory(
     clock.move(1801)
     await poll(hass, entry, "server")
 
-    assert state_of(hass, "button.siloha_scan_library_concerts") == "unknown"
-    assert state_of(hass, "button.siloha_scan_library_movies") == "unavailable"
+    assert state_of(hass, "button.silomatic_scan_library_concerts") == "unknown"
+    assert state_of(hass, "button.silomatic_scan_library_movies") == "unavailable"
 
 
 async def test_no_scan_buttons_for_a_scoped_key(hass: HomeAssistant, silo: FakeSilo) -> None:
@@ -297,4 +297,4 @@ async def test_the_newest_movie_changes_with_a_poll(
 
     await poll(hass, entry, "library")
 
-    assert state_of(hass, "sensor.siloha_latest_movie") == "Paper Harbor"
+    assert state_of(hass, "sensor.silomatic_latest_movie") == "Paper Harbor"

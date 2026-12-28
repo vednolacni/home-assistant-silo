@@ -1,0 +1,14 @@
+{
+  "domain": "silomatic",
+  "name": "Silomatic",
+  "after_dependencies": ["frontend", "http"],
+  "codeowners": ["@vednolacni"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/vednolacni/home-assistant-silo",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/vednolacni/home-assistant-silo/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

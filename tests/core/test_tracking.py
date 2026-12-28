@@ -7,21 +7,21 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import (
+from custom_components.silomatic.api import (
     SiloAuthError,
     SiloClient,
     SiloConnectionError,
     SiloNotFoundError,
     SiloUnavailableError,
 )
-from custom_components.siloha.const import (
+from custom_components.silomatic.const import (
     EVENT_PLAYBACK_PAUSED,
     EVENT_PLAYBACK_RESUMED,
     EVENT_PLAYBACK_STARTED,
     EVENT_PLAYBACK_STOPPED,
     MISSING_GRACE,
 )
-from custom_components.siloha.tracking import (
+from custom_components.silomatic.tracking import (
     HISTORY_WAIT,
     MAX_ENDED,
     MAX_HISTORY_READS,

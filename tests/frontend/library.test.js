@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { TABLES, translator } from "../../custom_components/siloha/frontend/i18n.js";
+import { TABLES, translator } from "../../custom_components/silomatic/frontend/i18n.js";
 import {
   appendItems,
   canRetry,
@@ -25,7 +25,7 @@ import {
   readOverview,
   readPage,
   scriptVariables,
-  silohaPlayers,
+  silomaticPlayers,
   playTargets,
   suggestProfile,
   tapAction,
@@ -34,9 +34,9 @@ import {
   watchersOf,
   withMark,
   webAddress,
-} from "../../custom_components/siloha/frontend/library.js";
+} from "../../custom_components/silomatic/frontend/library.js";
 
-const ENTITY = "media_player.siloha_ana";
+const ENTITY = "media_player.silomatic_ana";
 const en = translator("en");
 const sl = translator("sl");
 const plain = (text) => text.replace(/[\u00a0\u202f]/g, " ");
@@ -173,7 +173,7 @@ test("fields of an unexpected type count as missing", () => {
 
 test("pictures are paths of Home Assistant and nothing else", () => {
   const poster = (value) => item({ images: { poster: value } }).images.poster;
-  assert.equal(poster("/api/siloha/image/a?authSig=b"), "/api/siloha/image/a?authSig=b");
+  assert.equal(poster("/api/silomatic/image/a?authSig=b"), "/api/silomatic/image/a?authSig=b");
   for (const elsewhere of ["https://cdn.example/a.jpg", "//cdn.example/a.jpg", "/\\cdn.example/a", "javascript:1", ""]) {
     assert.equal(poster(elsewhere), undefined, elsewhere);
   }
@@ -343,9 +343,9 @@ test("spoilers", () => {
 
 function house() {
   const player = (id, state, attributes, device) => ({
-    id: `media_player.siloha_${id}`,
-    state: { entity_id: `media_player.siloha_${id}`, state, attributes },
-    entry: { platform: "siloha", device_id: device, name: device === "server" ? id : undefined },
+    id: `media_player.silomatic_${id}`,
+    state: { entity_id: `media_player.silomatic_${id}`, state, attributes },
+    entry: { platform: "silomatic", device_id: device, name: device === "server" ? id : undefined },
   });
   const all = [
     player("tv", "playing", { media_content_id: "7", profile: "Ana", user: "family" }, "tv"),
@@ -360,7 +360,7 @@ function house() {
     entities: {
       ...Object.fromEntries(all.map((entry) => [entry.id, entry.entry])),
       "media_player.other": { platform: "cast", device_id: "x" },
-      "sensor.siloha_streams": { platform: "siloha", device_id: "server" },
+      "sensor.silomatic_streams": { platform: "silomatic", device_id: "server" },
     },
     devices: { server: { entry_type: "service" }, tv: {}, den: {}, new: {} },
   };
@@ -368,7 +368,7 @@ function house() {
 
 test("titles that somebody is watching now", () => {
   const hass = house();
-  const players = silohaPlayers(hass);
+  const players = silomaticPlayers(hass);
   assert.equal(players.length, 6);
   const watching = watchedNow(hass, players);
   const watchers = (content_id) => watchersOf(item({ content_id, media_type: "movie" }), watching);
@@ -383,9 +383,9 @@ test("titles that somebody is watching now", () => {
 test("a series is watched while one of its episodes is", () => {
   const hass = house();
   const episode = { media_content_id: "7", media_series_title: "The Harbour" };
-  Object.assign(hass.states["media_player.siloha_ana"].attributes, episode);
-  Object.assign(hass.states["media_player.siloha_eva"].attributes, { media_series_title: "Idle" });
-  const watching = watchedNow(hass, silohaPlayers(hass));
+  Object.assign(hass.states["media_player.silomatic_ana"].attributes, episode);
+  Object.assign(hass.states["media_player.silomatic_eva"].attributes, { media_series_title: "Idle" });
+  const watching = watchedNow(hass, silomaticPlayers(hass));
   const watchers = (more) => watchersOf(item({ content_id: "1", ...more }), watching);
   assert.deepEqual(watchers({ media_type: "series", title: "The Harbour" }), ["Ana"]);
   assert.equal(watchers({ media_type: "series", title: "Idle" }), undefined);
@@ -396,7 +396,7 @@ test("a series is watched while one of its episodes is", () => {
 });
 
 test("a new card starts with the player of a profile", () => {
-  assert.equal(suggestProfile(house()), "media_player.siloha_ana");
+  assert.equal(suggestProfile(house()), "media_player.silomatic_ana");
   assert.equal(suggestProfile({ states: {}, entities: {} }), "");
 });
 
@@ -409,18 +409,18 @@ test("a title plays on paired devices only", () => {
     Object.assign(hass.states[id], extra);
     Object.assign(hass.states[id].attributes, { friendly_name: name, supported_features: 512 | 131072 });
   };
-  pair("media_player.siloha_tv", "Living room TV (Silo)");
-  pair("media_player.siloha_den", "Den TV");
+  pair("media_player.silomatic_tv", "Living room TV (Silo)");
+  pair("media_player.silomatic_den", "Den TV");
   // One that is away, one that somebody hid, and a TV of another integration.
-  pair("media_player.siloha_new", "Attic TV", { state: "unavailable" });
-  pair("media_player.siloha_eva", "Hidden TV");
-  hass.entities["media_player.siloha_eva"].hidden = true;
+  pair("media_player.silomatic_new", "Attic TV", { state: "unavailable" });
+  pair("media_player.silomatic_eva", "Hidden TV");
+  hass.entities["media_player.silomatic_eva"].hidden = true;
   hass.states["media_player.other"] = { state: "idle", attributes: { supported_features: 512 } };
 
   const names = (media_type) => playTargets(hass, item({ media_type }), "en").map(({ name }) => name);
   assert.deepEqual(playTargets(hass, movie, "en"), [
-    { entityId: "media_player.siloha_den", name: "Den TV" },
-    { entityId: "media_player.siloha_tv", name: "Living room TV" },
+    { entityId: "media_player.silomatic_den", name: "Den TV" },
+    { entityId: "media_player.silomatic_tv", name: "Living room TV" },
   ]);
   assert.equal(names("episode").length, 2);
   assert.equal(names("series").length, 2);
@@ -429,14 +429,14 @@ test("a title plays on paired devices only", () => {
 
 test("a title whose id no TV can be sent has no button", () => {
   const hass = house();
-  Object.assign(hass.states["media_player.siloha_tv"].attributes, { supported_features: 512 });
+  Object.assign(hass.states["media_player.silomatic_tv"].attributes, { supported_features: 512 });
   const targets = (content_id) => playTargets(hass, item({ content_id, media_type: "movie" }), "en").length;
   for (const id of ["7", "movie-heat", "tmdb:movie_1.a", "a".repeat(128)]) assert.equal(targets(id), 1, id);
   for (const id of ["a~b", "a".repeat(129), "-a", "a b", "a\n", "a/b"]) assert.equal(targets(id), 0, id);
 
   // The backend decides. The card must neither offer more nor less.
-  const launch = readFileSync(new URL("../../custom_components/siloha/launch.py", import.meta.url), "utf8");
-  const card = readFileSync(new URL("../../custom_components/siloha/frontend/library.js", import.meta.url), "utf8");
+  const launch = readFileSync(new URL("../../custom_components/silomatic/launch.py", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../../custom_components/silomatic/frontend/library.js", import.meta.url), "utf8");
   const [, rule] = launch.match(/_CONTENT_ID: Final = re\.compile\(r"(.+)"\)/);
   assert.ok(card.includes(`/^${rule}$/`));
 });

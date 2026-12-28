@@ -1,14 +1,14 @@
 # Release calendar
 
-Part of the [SiloHA documentation](../README.md#documentation).
+Part of the [Silomatic documentation](../README.md#documentation).
 
-SiloHA adds a calendar to Home Assistant for each released profile. It shows
+Silomatic adds a calendar to Home Assistant for each released profile. It shows
 which new episodes and movies are coming, among the titles that are already
 known to your Silo library and that this profile follows.
 
 > **Seen with one real Silo server so far.** Its entries stood in Home Assistant
 > on the days Silo lists them under. If a date or a title looks wrong, please
-> [report it](https://github.com/vednolacni/SiloHA/issues).
+> [report it](https://github.com/vednolacni/home-assistant-silo/issues).
 
 ## What is in it
 
@@ -28,11 +28,11 @@ An entry says when something is released, not when it is in your library.
 ## What it needs
 
 - **An API key without restricted permissions.** Silo gives the calendar to no
-  key whose permissions were limited, so the key that SiloHA creates for live
+  key whose permissions were limited, so the key that Silomatic creates for live
   updates is not enough. A normal key of any account will do, as the only key
   or as the second one.
 - **A profile that is released.** These are the profiles you chose in the
-  [options](setup.md#options) of SiloHA under **Profiles for the dashboard**. If
+  [options](setup.md#options) of Silomatic under **Profiles for the dashboard**. If
   the key of the calendar belongs to another account than the key that reads the
   library, the options have a field of their own for the profiles of that
   account, **Profiles for the release calendars**. As long as a field was never
@@ -43,7 +43,7 @@ An entry says when something is released, not when it is in your library.
   key the calendar of somebody else.
 
 The calendars are named after their profile, for example
-`calendar.siloha_anna`, and belong to the device of the server. A profile that
+`calendar.silomatic_anna`, and belong to the device of the server. A profile that
 you withdraw in the options loses its calendar.
 
 Everyone who may see the calendar entity in Home Assistant can read what the
@@ -55,7 +55,7 @@ profile follows.
 type: calendar
 initial_view: listWeek
 entities:
-  - calendar.siloha_anna
+  - calendar.silomatic_anna
 ```
 
 `listWeek` lists the next seven days with full titles, so it is empty when
@@ -81,14 +81,14 @@ triggers:
 actions:
   - action: calendar.get_events
     target:
-      entity_id: calendar.siloha_anna
+      entity_id: calendar.silomatic_anna
     data:
       start_date_time: "{{ now().isoformat() }}"
       end_date_time: "{{ (today_at('00:00') + timedelta(days=1)).isoformat() }}"
     response_variable: answer
   - variables:
       premieres: >
-        {{ answer['calendar.siloha_anna'].events
+        {{ answer['calendar.silomatic_anna'].events
            | selectattr('description', 'defined')
            | selectattr('description', 'search', 'premiere')
            | map(attribute='summary') | list }}
@@ -108,9 +108,9 @@ With Slovenian, search for `Premiera` instead of `premiere`.
 
 ## Limits and honest notes
 
-- **SiloHA reads the calendar once an hour**, from yesterday to 29 days ahead.
+- **Silomatic reads the calendar once an hour**, from yesterday to 29 days ahead.
   A title that is added to the watchlist can take that long to appear. After a
-  failed read SiloHA tries again in five minutes, and the calendar is
+  failed read Silomatic tries again in five minutes, and the calendar is
   unavailable until then.
 - **Other days are read when somebody looks at them** and kept for five
   minutes. One question may cover at most 366 days; a longer one is answered

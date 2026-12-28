@@ -11,7 +11,7 @@ import pkgutil
 
 import pytest
 
-import custom_components.siloha as package
+import custom_components.silomatic as package
 
 MODULES = sorted(module.name for module in pkgutil.iter_modules(package.__path__))
 

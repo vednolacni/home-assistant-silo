@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import (
+from custom_components.silomatic.api import (
     SiloApiError,
     SiloAuthError,
     SiloClient,
@@ -22,7 +22,7 @@ from custom_components.siloha.api import (
     SiloPermissionError,
     SiloRateLimitError,
 )
-from custom_components.siloha.backups import (
+from custom_components.silomatic.backups import (
     BACKUP_BUSY_INTERVAL,
     BACKUP_BUSY_LIMIT,
     BACKUP_INTERVAL,
@@ -33,9 +33,9 @@ from custom_components.siloha.backups import (
     refused_as_busy,
     warning_codes,
 )
-from custom_components.siloha.hub import Capability, probe_key
-from custom_components.siloha.models import SiloProfile
-from custom_components.siloha.requests import (
+from custom_components.silomatic.hub import Capability, probe_key
+from custom_components.silomatic.models import SiloProfile
+from custom_components.silomatic.requests import (
     MAX_REQUESTS,
     OPEN_VIEWS,
     RequestReading,

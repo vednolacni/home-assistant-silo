@@ -62,10 +62,10 @@ async def test_playback_devices_hang_below_the_server(
     assert television.name == "Living room TV (Silo)"
     assert television.model == "tvos"
     # The player and the message target of a screen share its device.
-    assert device_of(hass, "media_player.siloha_living_room_tv") == television.id
-    assert device_of(hass, "notify.siloha_living_room_tv") == television.id
-    assert device_of(hass, "media_player.siloha_marta") == server.id
-    assert device_of(hass, "sensor.siloha_active_streams") == server.id
+    assert device_of(hass, "media_player.silomatic_living_room_tv") == television.id
+    assert device_of(hass, "notify.silomatic_living_room_tv") == television.id
+    assert device_of(hass, "media_player.silomatic_marta") == server.id
+    assert device_of(hass, "sensor.silomatic_active_streams") == server.id
     assert DEPRECATION not in caplog.text
 
 
@@ -87,7 +87,7 @@ async def test_the_version_follows_the_server(
     server = device(hass, entry, SERVER_ID)
     assert server is not None
     assert server.sw_version == "1.1.0-fake"
-    assert state_of(hass, "sensor.siloha_server_version") == "1.1.0-fake"
+    assert state_of(hass, "sensor.silomatic_server_version") == "1.1.0-fake"
     assert DEPRECATION not in caplog.text
 
 
@@ -97,15 +97,15 @@ async def test_devices_come_back_after_a_reload(
     """A screen that is off now keeps its player for the automations that use it."""
     row = silo.add_session(device_id="tv-1", client_name="Silo TV")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    assert state_of(hass, "media_player.siloha_silo_tv") == "playing"
+    assert state_of(hass, "media_player.silomatic_silo_tv") == "playing"
     known = entity_ids(hass, entry)
     silo.end_session(row["session_id"])
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert state_of(hass, "media_player.siloha_silo_tv") == "idle"
-    assert state_of(hass, "notify.siloha_silo_tv") == "unknown"
+    assert state_of(hass, "media_player.silomatic_silo_tv") == "idle"
+    assert state_of(hass, "notify.silomatic_silo_tv") == "unknown"
     assert entity_ids(hass, entry) == known
     found = device(hass, entry, f"{SERVER_ID}_device_tv-1")
     assert found is not None
@@ -123,23 +123,23 @@ async def test_a_removed_device_comes_back_when_it_plays_again(
     silo.end_session(row["session_id"])
     silo.add_history(row)
     await poll(hass, entry)
-    assert state_of(hass, "media_player.siloha_silo_tv") == "idle"
+    assert state_of(hass, "media_player.silomatic_silo_tv") == "idle"
     found = device(hass, entry, f"{SERVER_ID}_device_tv-1")
     assert found is not None
 
     dr.async_get(hass).async_remove_device(found.id)
     await hass.async_block_till_done()
     await poll(hass, entry)
-    assert hass.states.get("media_player.siloha_silo_tv") is None
-    assert hass.states.get("notify.siloha_silo_tv") is None
-    assert state_of(hass, "media_player.siloha_tablet") == "playing"
+    assert hass.states.get("media_player.silomatic_silo_tv") is None
+    assert hass.states.get("notify.silomatic_silo_tv") is None
+    assert state_of(hass, "media_player.silomatic_tablet") == "playing"
 
     silo.add_session(device_id="tv-1", client_name="Silo TV")
     await poll(hass, entry)
     await hass.async_block_till_done()
 
-    assert state_of(hass, "media_player.siloha_silo_tv") == "playing"
-    assert hass.states.get("notify.siloha_silo_tv") is not None
+    assert state_of(hass, "media_player.silomatic_silo_tv") == "playing"
+    assert hass.states.get("notify.silomatic_silo_tv") is not None
     assert device(hass, entry, f"{SERVER_ID}_device_tv-1") is not None
 
 
@@ -149,16 +149,16 @@ async def test_a_deleted_profile_leaves_with_the_next_start(
     """Its entities would stay unavailable for ever otherwise."""
     kids = silo.add_profile("Kids")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    assert "media_player.siloha_kids" in entity_ids(hass, entry)
+    assert "media_player.silomatic_kids" in entity_ids(hass, entry)
     silo.profiles[silo.owner["id"]].remove(kids)
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
     found = entity_ids(hass, entry)
-    assert "media_player.siloha_kids" not in found
-    assert "notify.siloha_kids" not in found
-    assert "media_player.siloha_marta" in found
+    assert "media_player.silomatic_kids" not in found
+    assert "notify.silomatic_kids" not in found
+    assert "media_player.silomatic_marta" in found
 
 
 async def test_an_unread_directory_removes_nobody(
@@ -167,10 +167,10 @@ async def test_an_unread_directory_removes_nobody(
     """A profile that could not be read is not a profile that was deleted."""
     silo.add_user("ines", profiles=("Ines",))
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    assert "media_player.siloha_ines" in entity_ids(hass, entry)
+    assert "media_player.silomatic_ines" in entity_ids(hass, entry)
     silo.fail("/admin/users/*/profiles", 503)
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert "media_player.siloha_ines" in entity_ids(hass, entry)
+    assert "media_player.silomatic_ines" in entity_ids(hass, entry)

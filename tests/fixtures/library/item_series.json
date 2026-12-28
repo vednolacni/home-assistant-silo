@@ -14,8 +14,8 @@
     "favorite": false,
     "unwatched_count": 5,
     "images": {
-      "poster": "/api/siloha/image/sample-entry/sample-profile/series-sample-1/poster/500?v=a9ff5719debe&authSig=sample-signature",
-      "backdrop": "/api/siloha/image/sample-entry/sample-profile/series-sample-1/backdrop/1280?v=cb5ffb79b661&authSig=sample-signature",
+      "poster": "/api/silomatic/image/sample-entry/sample-profile/series-sample-1/poster/500?v=a9ff5719debe&authSig=sample-signature",
+      "backdrop": "/api/silomatic/image/sample-entry/sample-profile/series-sample-1/backdrop/1280?v=cb5ffb79b661&authSig=sample-signature",
       "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"
     },
     "open_url": "http://silo.local:8070/item/series-sample-1"
@@ -27,7 +27,7 @@
       "episode_count": 4,
       "watched_count": 3,
       "images": {
-        "poster": "/api/siloha/image/sample-entry/sample-profile/season-sample-1/poster/500?v=035c7d69c562&authSig=sample-signature"
+        "poster": "/api/silomatic/image/sample-entry/sample-profile/season-sample-1/poster/500?v=035c7d69c562&authSig=sample-signature"
       }
     },
     {

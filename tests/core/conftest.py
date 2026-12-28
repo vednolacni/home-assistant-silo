@@ -4,7 +4,7 @@ The API client, the models, the hub, the events socket and the modules that
 decide what a change means (``tracking``, ``catalog``, ``directory``) do not
 import Home Assistant, but the package they live in does. Where Home Assistant
 is not installed, this file registers empty stand-ins for ``custom_components``
-and ``custom_components.siloha`` whose ``__path__`` is the real folder, so those
+and ``custom_components.silomatic`` whose ``__path__`` is the real folder, so those
 modules import without the package's ``__init__`` being run. Where Home
 Assistant is installed, nothing is registered and the real package is used.
 
@@ -27,7 +27,7 @@ import pytest
 from tests.fake_silo import MONITOR_SCOPES, FakeSilo
 
 if TYPE_CHECKING:
-    from custom_components.siloha.api import SiloClient
+    from custom_components.silomatic.api import SiloClient
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 #: Scopes of the plain user key the fixtures make.
@@ -35,11 +35,11 @@ USER_SCOPES = ("catalog:read",)
 
 
 def _register_stand_in_packages() -> None:
-    """Make ``custom_components.siloha.<module>`` importable without its package."""
+    """Make ``custom_components.silomatic.<module>`` importable without its package."""
     parent: types.ModuleType | None = None
     for name, folder in (
         ("custom_components", REPOSITORY / "custom_components"),
-        ("custom_components.siloha", REPOSITORY / "custom_components" / "siloha"),
+        ("custom_components.silomatic", REPOSITORY / "custom_components" / "silomatic"),
     ):
         module = sys.modules.get(name)
         if module is None:
@@ -74,7 +74,7 @@ def naps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     It never really sleeps in these tests. ``silo.clock = lambda: sum(naps)``
     lets the fake's request budget see the time that would have passed.
     """
-    from custom_components.siloha import api
+    from custom_components.silomatic import api
 
     waited: list[float] = []
 
@@ -98,7 +98,7 @@ def make_client(silo: FakeSilo, http: aiohttp.ClientSession) -> Callable[..., Si
 
     The options are those of ``SiloClient`` (``verify_ssl``, ``user_agent``).
     """
-    from custom_components.siloha.api import SiloClient
+    from custom_components.silomatic.api import SiloClient
 
     def make(api_key: str | None, **options: Any) -> SiloClient:
         return SiloClient(http, silo.url, api_key, **options)

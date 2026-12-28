@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import (
+from custom_components.silomatic.api import (
     MAX_CATALOG_IDS,
     SiloApiError,
     SiloAuthError,
@@ -19,7 +19,7 @@ from custom_components.siloha.api import (
     SiloRateLimitError,
     SiloUnavailableError,
 )
-from custom_components.siloha.catalog import (
+from custom_components.silomatic.catalog import (
     CATCH_UP_COUNT,
     DEPARTURE_WAIT,
     LOCAL_HOLD,
@@ -32,7 +32,7 @@ from custom_components.siloha.catalog import (
     catalog_card,
     read_library,
 )
-from custom_components.siloha.const import (
+from custom_components.silomatic.const import (
     EVENT_LIBRARY_ITEM_ADDED,
     EVENT_LIBRARY_ITEM_REMOVED,
     EVENT_LIBRARY_ITEMS_ADDED,

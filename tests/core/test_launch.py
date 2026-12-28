@@ -6,7 +6,7 @@ import shlex
 
 import pytest
 
-from custom_components.siloha.launch import (
+from custom_components.silomatic.launch import (
     INTEGRATIONS,
     InvalidContentIdError,
     LaunchCall,
@@ -152,7 +152,7 @@ def test_a_roku_without_the_id_of_the_app(app_id: str | None) -> None:
         build_call("roku", Launcher("media_player.roku", app_id), "movie-heat", "movie")
 
 
-@pytest.mark.parametrize("integration", ["", "cast", "webostv", "siloha", "ROKU"])
+@pytest.mark.parametrize("integration", ["", "cast", "webostv", "silomatic", "ROKU"])
 def test_another_integration_is_refused(integration: str) -> None:
     with pytest.raises(UnknownLauncherError):
         build_call(integration, TV, "movie-heat", "movie")

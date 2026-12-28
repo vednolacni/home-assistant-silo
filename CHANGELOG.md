@@ -1,23 +1,25 @@
 # Changelog
 
-All notable changes to SiloHA are listed here. The format is based on
+All notable changes to Silomatic are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Version 0.1.0, the first version. It needs Home Assistant 2026.6.0 or newer and a Silo server
-with version 2 of the native API. Entity names and actions can still change before the release.
+## [0.1.0] - 2026-12-28
+
+The first version. It needs Home Assistant 2026.6.0 or newer and a Silo server with version 2 of
+the native API. This is an early preview: entity names and actions can still change.
 
 ### Added
 
 **Setup**
 
-- Connect a Silo server in the interface with its address and an API key. SiloHA finds out what
+- Connect a Silo server in the interface with its address and an API key. Silomatic finds out what
   the key can do and creates only the entities it can serve.
-- Use two keys together, because no single key covers everything. SiloHA can create the second
+- Use two keys together, because no single key covers everything. Silomatic can create the second
   one for live updates, also when you reconfigure it later, and deletes it again when it is no
   longer used: when you remove the integration, replace the key or do not finish the setup.
-- Choose the profile whose library SiloHA uses.
+- Choose the profile whose library Silomatic uses.
 - Renew the keys when Silo refuses one, and change the address or the keys at any time.
 - Options for the update interval, for the entities of profiles and playback devices, for the
   profiles whose library dashboards and the media browser may show, for the profiles whose
@@ -32,10 +34,10 @@ with version 2 of the native API. Entity names and actions can still change befo
 - See what each profile watches and what plays on each device, as media players with title,
   artwork, position and stream details.
 - See how many streams are active, converted or remote, and their total bitrate.
-- Start automations when playback starts, pauses, resumes or stops, with `siloha_event` or an
+- Start automations when playback starts, pauses, resumes or stops, with `silomatic_event` or an
   event entity.
 - Start an automation when a playback reaches the end credits, for titles for which Silo knows
-  where they begin. When the last report of the player is more than a minute old, SiloHA asks
+  where they begin. When the last report of the player is more than a minute old, Silomatic asks
   Silo before it announces them, so a pause between two updates does not cause a false event.
 - See how long and how often was watched today, on the whole server and for each profile.
 - Get changes at once over a live connection, and by asking at intervals without one.
@@ -44,17 +46,17 @@ with version 2 of the native API. Entity names and actions can still change befo
 
 - Pause, resume and stop playback, and end a session for good with a reason.
 - Write a message to one device, one profile or all screens that are playing, with Home
-  Assistant's `notify.send_message` or with `siloha.send_message`, which can tell you whether
+  Assistant's `notify.send_message` or with `silomatic.send_message`, which can tell you whether
   the message arrived and, with `error_code`, why it did not.
 - See on each media player whether a message would arrive, with the attribute
   `can_show_messages`.
 
 **On the dashboard**
 
-- Three dashboard cards that are installed with the integration: "Silo: now playing" for one
+- Three dashboard cards that are installed with the integration: "Silomatic: now playing" for one
   profile or device, with controls, stream details, a message box and the power and volume
-  of another entity, "Silo: who is watching" for everyone at once, and "Silo: library" for a
-  shelf of titles as one profile sees them.
+  of another entity, "Silomatic: who is watching" for everyone at once, and "Silomatic: library"
+  for a shelf of titles as one profile sees them.
 - The library card shows what was recently added, what to continue, what is next, the favorites
   or a whole library, as a carousel, a grid, a list or with one large title. It can search, and
   a tap opens the details of a title with cast, versions, seasons and episodes, watched marks
@@ -87,7 +89,7 @@ with version 2 of the native API. Entity names and actions can still change befo
 **Media requests**
 
 - Start automations when somebody asks for a title and when a request is approved, declined,
-  fulfilled or fails, with `siloha_event` or the event entity "Media requests".
+  fulfilled or fails, with `silomatic_event` or the event entity "Media requests".
 - List the open requests, and approve or decline one, for example from a notification on your
   phone. Decisions are for administrators of Home Assistant and for automations.
 
@@ -108,18 +110,18 @@ with version 2 of the native API. Entity names and actions can still change befo
 
 Found when the reading side first ran against a real Silo server.
 
-- The library card can order a library by rating. Silo refused the word SiloHA sent for it.
+- The library card can order a library by rating. Silo refused the word Silomatic sent for it.
 - The day an episode airs is known in lists too. Silo gives it another name there than in the
   details of the episode.
 - The poster of what plays is handed to Home Assistant only when it is a picture.
 
-Found when SiloHA first ran in a real Home Assistant.
+Found when Silomatic first ran in a real Home Assistant.
 
 - A title that is watched again shows how far it was watched. Silo keeps it marked as watched
   meanwhile, and the library card showed only the check mark.
 - A row of the library card that stands at its start shows a title that arrives in front of the
   first one. The row used to move on with the old first title and hide the new one.
-- The poster of what plays is a large one if SiloHA can read the library. The small one that
+- The poster of what plays is a large one if Silomatic can read the library. The small one that
   Silo gives with a stream was too coarse for a card that it fills.
 - The library card marks a series, too, while one of its episodes plays.
 - The large picture above the details of a title, and the one of the layout `featured`, keep
@@ -127,11 +129,12 @@ Found when SiloHA first ran in a real Home Assistant.
 - The card picker suggests the library card for the player of a profile.
 - The library card no longer flashes a thick frame when a dashboard opens.
 
-Found when SiloHA first controlled a real TV.
+Found when Silomatic first controlled a real TV.
 
 - A title that the TV plays already is not sent to it again. Silo's app for Android TV froze when
   it was. Tapping twice sends a title once.
 - The position of what plays stays where it was when it is paused or resumed from Home Assistant.
   It used to jump back by up to 20 seconds, to the last report of the player.
 
-[Unreleased]: https://github.com/vednolacni/SiloHA/commits/main
+[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/vednolacni/home-assistant-silo/releases/tag/v0.1.0

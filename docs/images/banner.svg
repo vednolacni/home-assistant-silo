@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t d">
-  <title id="t">SiloHA</title>
-  <desc id="d">SiloHA: the Silo media server in Home Assistant. Now playing, who is watching, library, messages and automations.</desc>
+  <title id="t">Silomatic</title>
+  <desc id="d">Silomatic: the Silo media server in Home Assistant. Now playing, who is watching, library, messages and automations.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#010D9F"/>
@@ -62,7 +62,7 @@
     </g>
 
     <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
-      <text x="282" y="140" font-size="88" font-weight="700" fill="#ffffff" letter-spacing="-1">SiloHA</text>
+      <text x="282" y="140" font-size="88" font-weight="700" fill="#ffffff" letter-spacing="-1">Silomatic</text>
       <text x="286" y="190" font-size="29" fill="#d5dcff">The Silo media server in Home Assistant</text>
 
       <g font-size="19" fill="#eef1ff" text-anchor="middle">

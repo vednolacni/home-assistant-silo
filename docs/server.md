@@ -1,15 +1,15 @@
 # Looking after the server
 
-Part of the [SiloHA documentation](../README.md#documentation).
+Part of the [Silomatic documentation](../README.md#documentation).
 
-Besides playback and the library, SiloHA shows two things an administrator of a
+Besides playback and the library, Silomatic shows two things an administrator of a
 Silo server wants to know: whether the backups work, and whether viewers have
 reported problems.
 
 > **Tried with one real server so far.** The sensors showed its values, a backup that
 > was started with the button was finished seconds later, and a key with scopes was
 > refused the backups, as expected. If something behaves differently, please
-> [report it](https://github.com/vednolacni/SiloHA/issues).
+> [report it](https://github.com/vednolacni/home-assistant-silo/issues).
 
 ## What you need
 
@@ -25,9 +25,9 @@ what they show.
 
 | Entity | What it shows |
 |---|---|
-| **Last successful backup** (`sensor.siloha_last_backup`) | When the last backup that succeeded was finished. Unknown if there has never been one. |
-| **Backup problem** (`binary_sensor.siloha_backup_problem`) | On when somebody should look at the backups. |
-| **Back up now** (`button.siloha_backup_now`) | Starts a backup. |
+| **Last successful backup** (`sensor.silomatic_last_backup`) | When the last backup that succeeded was finished. Unknown if there has never been one. |
+| **Backup problem** (`binary_sensor.silomatic_backup_problem`) | On when somebody should look at the backups. |
+| **Back up now** (`button.silomatic_backup_now`) | Starts a backup. |
 
 ### When there is a problem
 
@@ -65,7 +65,7 @@ alias: Tell me when Silo's backups are switched off
 triggers:
   - trigger: template
     value_template: >-
-      {{ 'disabled' in (state_attr('binary_sensor.siloha_backup_problem', 'warnings') or []) }}
+      {{ 'disabled' in (state_attr('binary_sensor.silomatic_backup_problem', 'warnings') or []) }}
 actions:
   - action: persistent_notification.create
     data:
@@ -90,10 +90,10 @@ conditions:
 actions:
   - action: button.press
     target:
-      entity_id: button.siloha_backup_now
+      entity_id: button.silomatic_backup_now
   - delay: "01:00:00"
   - condition: state
-    entity_id: binary_sensor.siloha_backup_problem
+    entity_id: binary_sensor.silomatic_backup_problem
     state: "on"
   - action: persistent_notification.create
     data:
@@ -110,7 +110,7 @@ For anybody else it fails.
 ## Problem reports
 
 Viewers can report a problem with a title in Silo, such as a missing subtitle.
-**Open problem reports** (`sensor.siloha_open_problem_reports`) counts those
+**Open problem reports** (`sensor.silomatic_open_problem_reports`) counts those
 nobody has dealt with yet. It is read once a minute.
 
 The sensor exists only if problem reports are switched on in Silo. After
@@ -120,7 +120,7 @@ switching them on or off, reload the integration.
 alias: Tell me about new problem reports
 triggers:
   - trigger: state
-    entity_id: sensor.siloha_open_problem_reports
+    entity_id: sensor.silomatic_open_problem_reports
     not_from:
       - unknown
       - unavailable
@@ -143,7 +143,7 @@ actions:
   working on one. After an hour of work the reading goes back to every half
   hour, so the end of a very long backup shows up later.
 - **A refused press still shows a time.** Home Assistant notes when a button was
-  last pressed before SiloHA can check who pressed it. If somebody who is not an
+  last pressed before Silomatic can check who pressed it. If somebody who is not an
   administrator tries, the time changes and no backup is started.
 - **Restoring, deleting and downloading backups** is not possible from Home
   Assistant. Use Silo for that.

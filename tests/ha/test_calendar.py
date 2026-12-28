@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 import pytest
 
-from custom_components.siloha.diagnostics import async_get_config_entry_diagnostics
+from custom_components.silomatic.diagnostics import async_get_config_entry_diagnostics
 from tests.fake_silo import FakeSilo
 from tests.ha.conftest import (
     DOMAIN,
@@ -29,7 +29,7 @@ from tests.ha.conftest import (
     state_of,
 )
 
-MARTA = "calendar.siloha_marta"
+MARTA = "calendar.silomatic_marta"
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +80,7 @@ async def test_only_released_profiles_have_a_calendar(
 
     entry = await setup_entry(hass, make_entry(silo, admin_key))
 
-    assert calendars(hass, entry) == {MARTA, "calendar.siloha_kids"}
+    assert calendars(hass, entry) == {MARTA, "calendar.silomatic_kids"}
     name = attributes(hass, MARTA)["friendly_name"]
     assert name == "Silo Upcoming releases (Marta)"
 
@@ -90,7 +90,7 @@ async def test_a_profile_that_is_no_longer_released_loses_its_calendar(
 ) -> None:
     kids = silo.add_profile("Kids")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    assert "calendar.siloha_kids" in calendars(hass, entry)
+    assert "calendar.silomatic_kids" in calendars(hass, entry)
 
     await hass.config_entries.async_unload(entry.entry_id)
     owner = silo.profiles[silo.owner["id"]][0]
@@ -130,8 +130,8 @@ async def test_a_scoped_key_has_none(hass: HomeAssistant, silo: FakeSilo, live_k
     ("option", "expected"),
     [
         # Chosen in the account that browses. Here the profiles without a PIN count.
-        ("dashboard_profiles", {"calendar.siloha_ines"}),
-        ("calendar_profiles", {"calendar.siloha_private"}),
+        ("dashboard_profiles", {"calendar.silomatic_ines"}),
+        ("calendar_profiles", {"calendar.silomatic_private"}),
     ],
 )
 async def test_another_account_has_a_choice_of_its_own(
@@ -160,7 +160,7 @@ async def test_two_keys_of_one_account_share_the_choice_for_the_dashboard(
 
     entry = await setup_entry(hass, make_entry(silo, live_key, admin_key, options=options))
 
-    assert calendars(hass, entry) == {"calendar.siloha_kids"}
+    assert calendars(hass, entry) == {"calendar.silomatic_kids"}
 
 
 async def test_the_next_release_is_the_state(
@@ -287,7 +287,7 @@ async def test_a_server_that_is_gone_is_not_named(
     assert error.startswith("GET /calendar failed: ")
     assert "127.0.0.1" not in error
     logged = [record.getMessage() for record in caplog.records if record.levelno > logging.DEBUG]
-    assert any("Error fetching siloha calendar data" in text for text in logged)
+    assert any("Error fetching silomatic calendar data" in text for text in logged)
     assert not [text for text in logged if address in text or "Cannot connect" in text]
 
 
@@ -299,7 +299,7 @@ async def test_an_outage_and_back(
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     assert entry.state is ConfigEntryState.LOADED
     assert state_of(hass, MARTA) == "unavailable"
-    assert state_of(hass, "sensor.siloha_movies") == "0"
+    assert state_of(hass, "sensor.silomatic_movies") == "0"
 
     silo.clear_faults()
     await clock.advance(302)

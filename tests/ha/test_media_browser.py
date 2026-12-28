@@ -254,7 +254,7 @@ async def test_a_profile_that_is_not_released(
 async def test_only_the_released_one_of_two_profiles_is_shown(
     hass: HomeAssistant, silo: FakeSilo, hass_ws_client: Any, released: str
 ) -> None:
-    """Ben watched last and SiloHA works as Marta. Either takes the other's place."""
+    """Ben watched last and Silomatic works as Marta. Either takes the other's place."""
     owner = silo.profiles[silo.owner["id"]][0]
     ben = silo.add_profile("Ben")
     chosen = {"Marta": owner["id"], "Ben": ben["id"]}[released]

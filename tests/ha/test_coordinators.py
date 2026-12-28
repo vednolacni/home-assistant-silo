@@ -19,14 +19,14 @@ from tests.ha.conftest import (
     session_reads,
     settle,
     setup_entry,
-    siloha_tasks,
-    siloha_timers,
+    silomatic_tasks,
+    silomatic_timers,
     state_of,
     wait_for,
 )
 
-FLUSH = "siloha library flush"
-REREAD = "siloha sessions reread"
+FLUSH = "silomatic library flush"
+REREAD = "silomatic sessions reread"
 
 
 # -------------------------------------------------------------------- sessions
@@ -39,7 +39,7 @@ async def test_connecting_reads_the_sessions_once_more(
     await connect(hass, silo, make_entry(silo, live_key))
 
     assert len(session_reads(silo)) == 2
-    assert REREAD not in siloha_timers(hass)
+    assert REREAD not in silomatic_timers(hass)
 
 
 async def test_a_frame_does_not_swallow_a_read_that_was_asked_for(
@@ -57,15 +57,15 @@ async def test_a_frame_does_not_swallow_a_read_that_was_asked_for(
     silo.add_session(media_title="Moved here")
 
     await silo.emit("sessions", "sessions.replaced")
-    await wait_for(lambda: REREAD in siloha_timers(hass), "the read timer")
+    await wait_for(lambda: REREAD in silomatic_timers(hass), "the read timer")
     await lifecycle(silo, "paused", row)
-    await wait_for(lambda: state_of(hass, "media_player.siloha_marta") == "paused", "the pause")
+    await wait_for(lambda: state_of(hass, "media_player.silomatic_marta") == "paused", "the pause")
     assert not session_reads(silo)
 
     await clock.advance(10)
 
     assert len(session_reads(silo)) == 1
-    assert state_of(hass, "sensor.siloha_active_streams") == "2"
+    assert state_of(hass, "sensor.silomatic_active_streams") == "2"
 
 
 async def test_time_alone_drives_the_polling(
@@ -78,13 +78,13 @@ async def test_time_alone_drives_the_polling(
 
     await clock.advance(11)
     assert len(session_reads(silo)) == 1
-    assert state_of(hass, "media_player.siloha_marta") == "playing"
+    assert state_of(hass, "media_player.silomatic_marta") == "playing"
 
     # The next read is planned by the one before.
     row["is_paused"] = True
     await clock.advance(11)
     assert len(session_reads(silo)) == 2
-    assert state_of(hass, "media_player.siloha_marta") == "paused"
+    assert state_of(hass, "media_player.silomatic_marta") == "paused"
 
 
 async def test_the_interval_follows_the_socket_and_the_audience(
@@ -150,7 +150,7 @@ async def test_a_long_scan_is_not_waited_for(
     await frame()
     clock.move(59)
     await frame()
-    assert FLUSH in siloha_timers(hass)
+    assert FLUSH in silomatic_timers(hass)
     assert not silo.requests_to("/user/libraries")
 
     # Two minutes after the first frame the read does not wait any longer.
@@ -168,7 +168,7 @@ async def test_a_frame_during_a_flush_gets_its_own(
     """What changed after the lists were read is not in them."""
     silo.add_library("Movies", library_id="1")
     await connect(hass, silo, make_entry(silo, live_key))
-    events = async_capture_events(hass, "siloha_event")
+    events = async_capture_events(hass, "silomatic_event")
     silo.clear_requests()
 
     async def added(content_id: str) -> None:
@@ -176,20 +176,20 @@ async def test_a_frame_during_a_flush_gets_its_own(
         await silo.emit(
             "catalog", "catalog.item.changed", {"content_id": content_id, "change": "added"}
         )
-        await wait_for(lambda: FLUSH in siloha_timers(hass), "the flush timer")
+        await wait_for(lambda: FLUSH in silomatic_timers(hass), "the flush timer")
 
     await added("m1")
     silo.stall("/user/libraries")
     clock.run_timers(15)
     await silo.wait_until(lambda: bool(silo.requests_to("/user/libraries")), what="the flush")
-    assert FLUSH not in siloha_timers(hass)
+    assert FLUSH not in silomatic_timers(hass)
     await added("m2")
-    assert "siloha library refresh" in siloha_tasks()
+    assert "silomatic library refresh" in silomatic_tasks()
 
     silo.release()
     await settle(hass)
     assert len(silo.requests_to("/user/libraries")) == 1
-    assert FLUSH in siloha_timers(hass)
+    assert FLUSH in silomatic_timers(hass)
     await clock.advance(15)
 
     assert len(silo.requests_to("/user/libraries")) == 2
@@ -202,14 +202,14 @@ async def test_an_unmatched_file_is_held_back(
     """A file gets its title and its final id soon, or else is announced as it is."""
     silo.add_library("Movies", library_id="1")
     await connect(hass, silo, make_entry(silo, live_key))
-    events = async_capture_events(hass, "siloha_event")
+    events = async_capture_events(hass, "silomatic_event")
     silo.add_item("paper.harbor", content_id="local-1", library="1", added_at=timestamp())
     await silo.emit("catalog", "catalog.item.changed", {"content_id": "local-1", "change": "added"})
-    await wait_for(lambda: FLUSH in siloha_timers(hass), "the flush timer")
+    await wait_for(lambda: FLUSH in silomatic_timers(hass), "the flush timer")
 
     await clock.advance(15)
     assert events == []
-    assert FLUSH in siloha_timers(hass)
+    assert FLUSH in silomatic_timers(hass)
 
     await clock.advance(600)
     assert [event.data["content_id"] for event in events] == ["local-1"]
@@ -221,7 +221,7 @@ async def test_news_found_by_polling_is_announced_at_once(
     """An administrator key opens no socket, so the lists are all there is."""
     silo.add_item("Already here", content_id="m1", added_at=timestamp())
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    events = async_capture_events(hass, "siloha_event")
+    events = async_capture_events(hass, "silomatic_event")
     silo.add_item("Paper Harbor", content_id="m2", added_at=timestamp())
 
     await poll(hass, entry, "library")
@@ -313,7 +313,7 @@ async def test_a_disabled_account(hass: HomeAssistant, silo: FakeSilo, admin_key
     server = entry.runtime_data.server
     calls: list[None] = []
     remove = server.async_add_directory_listener(lambda: calls.append(None))
-    assert hass.states.get("media_player.siloha_ines") is None
+    assert hass.states.get("media_player.silomatic_ines") is None
 
     await server.async_refresh_directory()
     assert calls == []
@@ -322,7 +322,7 @@ async def test_a_disabled_account(hass: HomeAssistant, silo: FakeSilo, admin_key
     await server.async_refresh_directory()
     await hass.async_block_till_done()
     assert len(calls) == 1
-    assert state_of(hass, "media_player.siloha_ines") == "idle"
+    assert state_of(hass, "media_player.silomatic_ines") == "idle"
 
     viewer["enabled"] = False
     await server.async_refresh_directory()

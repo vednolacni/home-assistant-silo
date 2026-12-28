@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 import pytest
 
-from custom_components.siloha.media_player import MAX_POSTER_RETRIES, POSTER_RETRY_DELAY
+from custom_components.silomatic.media_player import MAX_POSTER_RETRIES, POSTER_RETRY_DELAY
 from tests.fake_silo import CONTROL, MONITOR, FakeSilo, timestamp
 from tests.ha.conftest import (
     DOMAIN,
@@ -26,13 +26,13 @@ from tests.ha.conftest import (
     make_entry,
     poll,
     setup_entry,
-    siloha_timers,
+    silomatic_timers,
     state_of,
     wait_for,
 )
 
-PROFILE = "media_player.siloha_marta"
-DEVICE = "media_player.siloha_living_room_tv"
+PROFILE = "media_player.silomatic_marta"
+DEVICE = "media_player.silomatic_living_room_tv"
 
 
 @pytest.fixture
@@ -165,8 +165,8 @@ async def test_a_new_profile_gets_a_player(hass: HomeAssistant, silo: FakeSilo) 
 
     await poll(hass, entry)
 
-    assert state_of(hass, "media_player.siloha_guest") == "playing"
-    assert state_of(hass, "notify.siloha_guest") == "unknown"
+    assert state_of(hass, "media_player.silomatic_guest") == "playing"
+    assert state_of(hass, "notify.silomatic_guest") == "unknown"
     assert state_of(hass, PROFILE) == "idle"
 
 
@@ -175,8 +175,8 @@ async def test_profiles_of_one_name_are_told_apart(hass: HomeAssistant, silo: Fa
     silo.add_user("ines", profiles=("Marta",))
     await loaded(hass, silo)
 
-    assert state_of(hass, "media_player.siloha_marta_marta") == "idle"
-    assert state_of(hass, "media_player.siloha_marta_ines") == "idle"
+    assert state_of(hass, "media_player.silomatic_marta_marta") == "idle"
+    assert state_of(hass, "media_player.silomatic_marta_ines") == "idle"
 
 
 # --------------------------------------------------------------------- commands
@@ -505,7 +505,7 @@ async def test_an_episode_never_shows_a_frame_of_itself_as_its_poster(
 async def test_without_a_large_poster_the_small_one_is_shown(
     hass: HomeAssistant, silo: FakeSilo, hass_client: Any, reason: str
 ) -> None:
-    """The profile that SiloHA reads the library as may not see every title."""
+    """The profile that Silomatic reads the library as may not see every title."""
     if reason != "not in the library":
         silo.add_item("Granite Tide", content_id="m1")
     link = silo.add_artwork("posters/small", b"small", "image/webp")
@@ -590,7 +590,7 @@ async def test_the_new_address_of_a_poster_needs_no_change_of_the_session(
     assert len(set(seen)) == MAX_POSTER_RETRIES + 1
 
     assert (await client.get(seen[-1])).status != 200
-    assert "siloha poster retry" not in siloha_timers(hass)
+    assert "silomatic poster retry" not in silomatic_timers(hass)
 
 
 # -------------------------------------------------------------------- messages

@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha.api import SiloClient
-from custom_components.siloha.markers import (
+from custom_components.silomatic.api import SiloClient
+from custom_components.silomatic.markers import (
     MAX_CARRY,
     MAX_READS,
     NO_MARKERS,
@@ -18,7 +18,7 @@ from custom_components.siloha.markers import (
     Markers,
     read_markers,
 )
-from custom_components.siloha.models import SiloSession
+from custom_components.silomatic.models import SiloSession
 from tests.fake_silo import FakeSilo
 
 START = 5000.0

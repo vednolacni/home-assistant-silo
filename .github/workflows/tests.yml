@@ -98,7 +98,7 @@ jobs:
         run: python -c "import homeassistant.const as c; print(c.__version__)"
 
       - name: Run the Home Assistant tests
-        run: pytest tests/ha --cov=custom_components/siloha --cov-report=term-missing
+        run: pytest tests/ha --cov=custom_components/silomatic --cov-report=term-missing
 
   frontend:
     name: Frontend
@@ -117,7 +117,7 @@ jobs:
       - name: Check that every module parses
         run: |
           shopt -s globstar nullglob
-          files=(custom_components/siloha/frontend/**/*.js)
+          files=(custom_components/silomatic/frontend/**/*.js)
           if [ ${#files[@]} -eq 0 ]; then
             echo "No frontend modules yet."
             exit 0

@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from custom_components.siloha import realtime
-from custom_components.siloha.api import SiloClient
-from custom_components.siloha.realtime import (
+from custom_components.silomatic import realtime
+from custom_components.silomatic.api import SiloClient
+from custom_components.silomatic.realtime import (
     AUTHORITY_WAIT,
     BACKOFF_MAX,
     BACKOFF_MIN,

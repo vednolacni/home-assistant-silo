@@ -31,7 +31,7 @@ ignore = [
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
-known-first-party = ["custom_components.siloha"]
+known-first-party = ["custom_components.silomatic"]
 combine-as-imports = true
 
 [tool.pytest.ini_options]

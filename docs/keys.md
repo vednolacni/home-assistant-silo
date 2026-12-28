@@ -1,6 +1,6 @@
 # API keys
 
-Part of the [SiloHA documentation](../README.md#documentation).
+Part of the [Silomatic documentation](../README.md#documentation).
 
 An API key is a text that starts with `sa_`. It always acts for the Silo account
 it belongs to and can never do more than that account may.
@@ -8,7 +8,7 @@ it belongs to and can never do more than that account may.
 ## Which key do I need?
 
 **You administer the server and want everything.** Create one key **without
-scopes** in Silo and enter it. SiloHA then offers to create the second key it needs
+scopes** in Silo and enter it. Silomatic then offers to create the second key it needs
 for live updates. Accept, and you are done.
 
 **You administer the server and do not want to hand out full access.** Create one
@@ -41,14 +41,14 @@ deciding media requests and the release calendar.
 | Scan libraries | yes | **no** | no |
 | Refresh metadata | yes | **no** | no |
 
-SiloHA does not ask what kind of key it was given. It tries what the key can do
+Silomatic does not ask what kind of key it was given. It tries what the key can do
 and creates only the entities the key can serve.
 
 ## Why two keys?
 
 No single key covers the whole table. Silo opens its live event stream only for a
 key **with** scopes, and allows scans and metadata refreshes only for a key
-**without** them. SiloHA can therefore use two keys together and picks the right
+**without** them. Silomatic can therefore use two keys together and picks the right
 one for each request. If both can do something, the first one does it. Watched marks
 and favorites belong to a person, so they are only ever written with a key of the
 account whose key reads the library.
@@ -58,13 +58,13 @@ integration.
 
 ## What each scope is for
 
-| Scope | What SiloHA uses it for |
+| Scope | What Silomatic uses it for |
 |---|---|
 | `admin:monitor:read` | Who is watching, live updates, server health, users, devices, media requests, problem reports, watch time |
 | `admin:sessions:control` | Pause, resume, stop, messages, end session. Needs `admin:monitor:read` as well, to find the sessions |
 | `catalog:read` | Library counts, latest items, search, item details, the library card, the media browser, the event when the end credits begin |
 | `watch:write` | Mark as watched, set favorite |
-| `watch:read` | Not used by this version, but part of the key SiloHA creates |
+| `watch:read` | Not used by this version, but part of the key Silomatic creates |
 
 The two `admin:` scopes only work in a key that belongs to an administrator
 account.
@@ -79,15 +79,15 @@ account.
 
 Silo shows the full key only once, so copy it right away.
 
-## The key SiloHA creates
+## The key Silomatic creates
 
 If you enter an administrator's key without scopes, the next step offers
 **Create the second key for me**. You get the same offer when you reconfigure an
-integration that has only such a key. SiloHA then creates a key named
-"Home Assistant (SiloHA)" with the five scopes above. It creates nothing unless you
+integration that has only such a key. Silomatic then creates a key named
+"Home Assistant (Silomatic)" with the five scopes above. It creates nothing unless you
 turn this on.
 
-SiloHA deletes that key from Silo again when:
+Silomatic deletes that key from Silo again when:
 
 - you remove the integration;
 - you replace the second key with another one, or remove it;
@@ -98,7 +98,7 @@ Assistant log says so and names the label of the key, and you have to delete it 
 Silo yourself. The same is true if Home Assistant stops while the setup is still
 open: then the key stays, and nothing reports it.
 
-SiloHA never deletes a key you created yourself.
+Silomatic never deletes a key you created yourself.
 
 ## What you hand over
 
@@ -110,5 +110,5 @@ SiloHA never deletes a key you created yourself.
   can do that only as the profiles that are
   [released for the dashboard](setup.md#options). A key that was created for a single
   profile acts only as that profile and has no administrator access.
-- SiloHA sends the keys only to the server address you entered. If that address
+- Silomatic sends the keys only to the server address you entered. If that address
   redirects, it follows only the step from `http` to `https` on the same host.
