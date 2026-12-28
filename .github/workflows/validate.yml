@@ -41,5 +41,3 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
-          # The icon ships with the integration, in custom_components/silomatic/brand.
-          ignore: brands

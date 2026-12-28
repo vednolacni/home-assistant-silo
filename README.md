@@ -104,14 +104,23 @@ What you get depends on your API key: **API keys** under [Guides](https://github
 
 You need Home Assistant **2026.6** or newer, and a Silo server with version 2 of its API (`/api/v2`) that Home Assistant can reach.
 
-1. **Install it** as a custom repository, from the Marketplace or with HACS. **Installing** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) has the steps, also for copying the files by hand.
-2. **Create an API key in Silo.** If you administer the server and want everything, create one key **without scopes** on the API keys page of Silo's administration (`/admin/api-keys`). Silo shows the key only once. **API keys** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) lists the other choices.
-3. **Add the integration.** Go to **Settings > Devices & services > Add integration** and choose **Silomatic**, or use this button:
+<!-- ha-marketplace:exclude-start -->
+
+**Install Silomatic first**, as a custom repository of the Marketplace, or of HACS if your Home Assistant is older than 2026.11. This button opens it there:
+
+[![Open your Home Assistant instance and open Silomatic in the Marketplace or in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=vednolacni&repository=home-assistant-silo&category=integration)
+
+**Installing** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) has every step, also for copying the files by hand. Then:
+
+<!-- ha-marketplace:exclude-end -->
+
+1. **Create an API key in Silo.** If you administer the server and want everything, create one key **without scopes** on the API keys page of Silo's administration (`/admin/api-keys`). Silo shows the key only once. **API keys** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) lists the other choices.
+2. **Add the integration.** Go to **Settings > Devices & services > Add integration** and choose **Silomatic**, or use this button:
 
    [![Open your Home Assistant instance and start setting up Silomatic.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=silomatic)
 
-4. **Enter the server's address and the key.** The address looks like `http://silo.local:8070`. After a key without scopes, Silomatic offers to create the second key it needs for live updates. Accept, then choose the profile whose library the sensors use.
-5. **Add the cards.** Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for "Silomatic".
+3. **Enter the server's address and the key.** The address looks like `http://silo.local:8070`. After a key without scopes, Silomatic offers to create the second key it needs for live updates. Accept, then choose the profile whose library the sensors use.
+4. **Add the cards.** Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for "Silomatic".
 
 Every step, the options and how to renew a key are in [Setup and options](docs/setup.md).
 
