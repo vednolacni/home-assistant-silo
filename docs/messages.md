@@ -1,19 +1,19 @@
 # On-screen messages
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
 You can put a text on a screen **while something is playing or paused on it**. There
 are two ways:
 
 - **Notify entities**, with Home Assistant's own action `notify.send_message`. This is
   the simple way and works wherever Home Assistant offers a notification target.
-- **`silomatic.send_message`**, which targets media players and can
-  [tell you](actions.md#silomaticsend_message) whether the message arrived.
+- **`ha_silo.send_message`**, which targets media players and can
+  [tell you](actions.md#ha_silosend_message) whether the message arrived.
 
 ```yaml
 action: notify.send_message
 target:
-  entity_id: notify.silomatic_all_screens
+  entity_id: notify.ha_silo_all_screens
 data:
   title: Front door
   message: Somebody is at the door.
@@ -37,7 +37,7 @@ long it stays. Some apps do not show the title, so put what matters in the messa
 
 **Which apps can receive one.** The app needs a live control connection to the server.
 Silo has one for its own players. Its app for Android TV has confirmed messages from
-Silomatic; the others have not been tried. Apps that connect to Silo as Jellyfin apps never
+ha-silo; the others have not been tried. Apps that connect to Silo as Jellyfin apps never
 have one. They appear as media players and can be stopped, but they cannot be paused and
 cannot show a message. While something plays, the attribute `can_show_messages` of the
 media player tells you whether a message is expected to arrive.
@@ -57,11 +57,11 @@ script:
       screen:
         name: Screen
         required: true
-        default: notify.silomatic_all_screens
+        default: notify.ha_silo_all_screens
         selector:
           entity:
             filter:
-              - integration: silomatic
+              - integration: ha_silo
                 domain: notify
       message:
         name: Message
@@ -82,6 +82,6 @@ to put a text box on a dashboard.
 
 ![The message box of the now playing card: a text to send, and the note that it was shown](images/message.webp)
 
-The card **Silomatic: now playing** has such a box built in: switch on its option
+The card **ha-silo: now playing** has such a box built in: switch on its option
 `show_message`, and it also tells you whether the message arrived. See
-[docs/cards.md](cards.md#silomatic-now-playing).
+[docs/cards.md](cards.md#ha-silo-now-playing).

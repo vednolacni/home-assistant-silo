@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized, UnknownUs
 import pytest
 import voluptuous as vol
 
-from custom_components.silomatic.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_silo.diagnostics import async_get_config_entry_diagnostics
 from tests.fake_silo import FakeSilo, RecordedRequest
 from tests.ha.conftest import (
     DOMAIN,
@@ -21,17 +21,17 @@ from tests.ha.conftest import (
     async_capture_events,
     attributes,
     entity_ids,
+    ha_silo_tasks,
+    ha_silo_timers,
     make_entry,
     poll,
     reauth_flows,
     settle,
     setup_entry,
-    silomatic_tasks,
-    silomatic_timers,
     state_of,
 )
 
-ENTITY = "event.silomatic_requests"
+ENTITY = "event.ha_silo_requests"
 DECISIONS = ("approve_request", "decline_request")
 
 
@@ -72,7 +72,7 @@ async def test_what_happens_to_a_request(
     hass: HomeAssistant, silo: FakeSilo, entry: MockConfigEntry
 ) -> None:
     """Every step is one event on the bus and in the entity."""
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     assert state_of(hass, ENTITY) == "unknown"
     asked = silo.add_request("Paper Harbor", media_type="series", seasons=[2])
 
@@ -130,7 +130,7 @@ async def test_how_a_request_ends(
     """One request more finds out what became of one that is no longer open."""
     asked = silo.add_request("Paper Harbor")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     asked.update(change)
     silo.clear_requests()
 
@@ -144,7 +144,7 @@ async def test_nothing_is_announced_at_the_start(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str
 ) -> None:
     """Requests that were there before are no news, neither now nor after a reload."""
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     silo.add_request("Paper Harbor")
     silo.add_request("Granite Tide", status="approved")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
@@ -162,7 +162,7 @@ async def test_the_list_is_read_when_the_counters_change(
     """The counters are read every minute anyway, and mostly nothing changes."""
     silo.add_request("Paper Harbor")
     entry = await setup_entry(hass, make_entry(silo, admin_key))
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     silo.clear_requests()
 
     await poll(hass, entry, "server")
@@ -183,7 +183,7 @@ async def test_the_list_is_read_every_five_minutes_as_well(
     withdrawn = silo.add_request("Paper Harbor")
     silo.add_request("Quiet Fields", outcome="cancelled")
     await setup_entry(hass, make_entry(silo, admin_key))
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     del silo.media_requests[withdrawn["id"]]
     silo.add_request("Granite Tide")
 
@@ -196,7 +196,7 @@ async def test_readings_do_not_overtake_each_other(
     hass: HomeAssistant, silo: FakeSilo, entry: MockConfigEntry
 ) -> None:
     """Two that are asked for at once run one after the other, and announce once."""
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     silo.add_request("Paper Harbor")
     silo.clear_requests()
 
@@ -212,7 +212,7 @@ async def test_a_first_reading_that_fails(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str
 ) -> None:
     """The entry loads without it, and the first one that works is the baseline."""
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     silo.add_request("Paper Harbor")
     silo.fail("/admin/requests", 503)
     entry = await setup_entry(hass, make_entry(silo, admin_key))
@@ -239,11 +239,11 @@ async def test_unloading_leaves_nothing_behind(
     hass: HomeAssistant, silo: FakeSilo, entry: MockConfigEntry
 ) -> None:
     """Neither the requests nor the backups are read any more."""
-    assert {"silomatic requests poll", "silomatic backups poll"} <= set(silomatic_timers(hass))
+    assert {"ha_silo requests poll", "ha_silo backups poll"} <= set(ha_silo_timers(hass))
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert silomatic_tasks() == []
-    assert silomatic_timers(hass) == []
+    assert ha_silo_tasks() == []
+    assert ha_silo_timers(hass) == []
 
 
 async def test_a_scoped_key_reads_requests_too(
@@ -338,7 +338,7 @@ async def test_approving_and_declining(hass: HomeAssistant, silo: FakeSilo, admi
     """The decision reaches the server, and its event follows at once."""
     movie, other = silo.add_request("Paper Harbor"), silo.add_request("Granite Tide")
     await setup_entry(hass, make_entry(silo, admin_key))
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
 
     await act(hass, "approve_request", request_id=movie["id"])
     assert movie["status"] == "approved"
@@ -355,7 +355,7 @@ async def test_a_decision_somebody_else_made(
     """The error says so, and the event tells what they decided."""
     asked = silo.add_request("Paper Harbor")
     await setup_entry(hass, make_entry(silo, admin_key))
-    events = async_capture_events(hass, "silomatic_event")
+    events = async_capture_events(hass, "ha_silo_event")
     asked["outcome"] = "declined"
 
     with pytest.raises(HomeAssistantError) as err:

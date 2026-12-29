@@ -1,6 +1,6 @@
 # Watch time, plays and end credits
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
 This page describes two things: sensors that say how much was watched today, and
 an event that tells your automations when the end credits begin.
@@ -13,18 +13,18 @@ an event that tells your automations when the end credits begin.
 
 | Sensor | Enabled | What it says |
 |---|---|---|
-| `sensor.silomatic_watch_time_today` | yes | How long everybody on the server watched today, in minutes. |
-| `sensor.silomatic_plays_today` | yes | How many viewings there were today. |
-| `sensor.silomatic_anna_watch_time_today` | no | The same time for one profile. |
-| `sensor.silomatic_anna_plays_today` | no | The same count for one profile. |
+| `sensor.ha_silo_watch_time_today` | yes | How long everybody on the server watched today, in minutes. |
+| `sensor.ha_silo_plays_today` | yes | How many viewings there were today. |
+| `sensor.ha_silo_anna_watch_time_today` | no | The same time for one profile. |
+| `sensor.ha_silo_anna_plays_today` | no | The same count for one profile. |
 
 The sensors of the profiles are created for every profile on the server and
 start disabled, because they show what one person did. To enable one, open
-**Settings → Devices & services → Silomatic**, choose the entities, and enable it
+**Settings → Devices & services → ha-silo**, choose the entities, and enable it
 in the settings of the sensor.
 
 They need a key of an administrator, or one with the permission
-`admin:monitor:read`, such as the key that Silomatic creates for live updates. A
+`admin:monitor:read`, such as the key that ha-silo creates for live updates. A
 server whose statistics are switched off has no such sensors.
 
 ### What the numbers mean
@@ -50,7 +50,7 @@ Enable the sensor of the profile first.
 alias: Two hours of watching
 triggers:
   - trigger: numeric_state
-    entity_id: sensor.silomatic_kids_watch_time_today
+    entity_id: sensor.ha_silo_kids_watch_time_today
     above: 120
 actions:
   - action: notify.send_message
@@ -74,10 +74,10 @@ adds the position of what is playing now:
 triggers:
   - trigger: template
     value_template: >
-      {% set player = 'media_player.silomatic_kids' %}
+      {% set player = 'media_player.ha_silo_kids' %}
       {% set running = (state_attr(player, 'media_position') or 0) / 60
          if states(player) in ['playing', 'paused'] else 0 %}
-      {{ states('sensor.silomatic_kids_watch_time_today') | float(0) + running > 120 }}
+      {{ states('sensor.ha_silo_kids_watch_time_today') | float(0) + running > 120 }}
 ```
 
 The position is counted from the beginning of the title. For a film that was
@@ -86,8 +86,8 @@ continued from the middle, the sum is too high.
 ## When the end credits begin
 
 For some titles Silo knows where the end credits begin. When a playback reaches
-that point, Silomatic fires `silomatic_event` with the type `credits_started`, and the
-entity `event.silomatic_playback` shows it, too.
+that point, ha-silo fires `ha_silo_event` with the type `credits_started`, and the
+entity `event.ha_silo_playback` shows it, too.
 
 **Many titles have no such mark, and films have it least often.** On the one real
 server that was looked at, none of the 28 newest titles had one, while episodes of
@@ -111,7 +111,7 @@ The event has the same fields as the other playback events, and one more:
 alias: Lights up for the credits
 triggers:
   - trigger: event
-    event_type: silomatic_event
+    event_type: ha_silo_event
     event_data:
       type: credits_started
       profile_name: Anna
@@ -140,20 +140,20 @@ mode: single
 ## Limits and honest notes
 
 - **The moment is calculated.** A player reports its position only every few
-  seconds, and Silomatic counts on from the last report. Expect the event to be a
+  seconds, and ha-silo counts on from the last report. Expect the event to be a
   few seconds early or late.
-- **The clocks of Silo and Home Assistant have to agree.** Silomatic works out from
+- **The clocks of Silo and Home Assistant have to agree.** ha-silo works out from
   both how old a report is, so a difference between them shifts the event by as
   much.
-- **Silomatic counts on from a report for one minute at most.** For that minute it
+- **ha-silo counts on from a report for one minute at most.** For that minute it
   takes it that the playback goes on, so the event can also come for a player
   that stopped without telling Silo less than a minute before the credits. When
-  an older report says that the credits should begin now, Silomatic does not fire
+  an older report says that the credits should begin now, ha-silo does not fire
   the event yet. This happens with an update interval of more than about half a
-  minute, and when a player stops reporting. Silomatic then asks Silo once what is
+  minute, and when a player stops reporting. ha-silo then asks Silo once what is
   playing and decides by the answer, so the event comes a second or so later,
   and not at all if the playback was paused or stopped meanwhile. If the player
-  has reported nothing new, Silomatic waits for its next report.
+  has reported nothing new, ha-silo waits for its next report.
 - **Without live updates a pause, its end and a jump are noticed late**, at the
   next regular read. If somebody pauses or jumps back less than a minute before
   the credits, the event can come all the same. After a pause that ended
@@ -161,7 +161,7 @@ mode: single
   late.
 - **A title that cannot be read for the moment**, for example because Silo is
   busy, is read again after a minute, three times at most in one playback.
-- **The mark can be wrong.** Silomatic uses the mark of the file that is playing,
+- **The mark can be wrong.** ha-silo uses the mark of the file that is playing,
   or else the mark of the title. It does not check either.
 - **The numbers of today are no exact measurement.** They are what Silo counted,
   and Silo can correct them later.

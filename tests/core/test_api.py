@@ -16,8 +16,8 @@ import uuid
 import aiohttp
 import pytest
 
-from custom_components.silomatic import api
-from custom_components.silomatic.api import (
+from custom_components.ha_silo import api
+from custom_components.ha_silo.api import (
     SiloApiError,
     SiloAuthError,
     SiloClient,
@@ -202,7 +202,7 @@ async def test_request_sends_the_key_the_accepted_type_and_the_user_agent(
     assert (sent.method, sent.path, sent.text) == ("GET", "/account/me", "")
     assert sent.headers["Authorization"] == f"Bearer {admin_key}"
     assert sent.headers["Accept"] == "application/json"
-    assert sent.headers["User-Agent"] == "Silomatic"
+    assert sent.headers["User-Agent"] == "ha-silo"
     assert "X-Profile-Id" not in sent.headers
     assert "If-Match" not in sent.headers
     assert sent.query == {}
@@ -212,9 +212,9 @@ async def test_user_agent_is_the_one_the_client_was_given(
     silo: FakeSilo, make_client: Callable[..., SiloClient], admin_key: str
 ) -> None:
     """The integration names itself in every request."""
-    await make_client(admin_key, user_agent="Silomatic (Home Assistant)").account()
+    await make_client(admin_key, user_agent="ha-silo (Home Assistant)").account()
 
-    assert silo.requests[-1].headers["User-Agent"] == "Silomatic (Home Assistant)"
+    assert silo.requests[-1].headers["User-Agent"] == "ha-silo (Home Assistant)"
 
 
 async def test_profile_header_is_sent_only_where_a_profile_is_given(
@@ -325,7 +325,7 @@ async def test_a_redirect_is_an_error_and_is_never_followed(
     silo: FakeSilo, admin_client: SiloClient, caplog: pytest.LogCaptureFixture, status: int
 ) -> None:
     """The key goes to the address the client was given and to no other."""
-    caplog.set_level(logging.DEBUG, "custom_components.silomatic")
+    caplog.set_level(logging.DEBUG, "custom_components.ha_silo")
     async with FakeSilo() as elsewhere:
         silo.redirect_to = elsewhere.url
         silo.redirect_status = status
@@ -740,7 +740,7 @@ async def test_a_refused_connection_is_a_connection_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Nothing listening is reported without the address, which only the debug log has."""
-    caplog.set_level(logging.DEBUG, "custom_components.silomatic")
+    caplog.set_level(logging.DEBUG, "custom_components.ha_silo")
     await silo.close()
     if sys.platform == "win32":
         # Windows tries a refused local connection again for two seconds
@@ -1336,15 +1336,15 @@ async def test_create_admin_api_key_sends_label_and_scopes_and_returns_the_secre
     silo: FakeSilo, admin_client: SiloClient, make_client: Callable[..., SiloClient]
 ) -> None:
     """The scopes may come from any iterable; the new key works at once."""
-    created = await admin_client.create_admin_api_key("Silomatic", iter(MONITOR_SCOPES))
+    created = await admin_client.create_admin_api_key("ha-silo", iter(MONITOR_SCOPES))
 
     (sent,) = silo.requests
     assert (sent.method, sent.path, sent.status) == ("POST", "/admin/api-keys", 201)
     assert sent.body == {
-        "label": "Silomatic",
+        "label": "ha-silo",
         "scopes": ["admin:monitor:read", "admin:sessions:control"],
     }
-    assert created["label"] == "Silomatic"
+    assert created["label"] == "ha-silo"
     assert created["scopes"] == ["admin:monitor:read", "admin:sessions:control"]
     assert silo.keys[created["key"]].key_id == created["id"]
     assert await make_client(created["key"]).sessions() == []
@@ -1356,7 +1356,7 @@ async def test_only_an_unscoped_administrator_key_creates_keys(
     """A scoped key and a user's key are both refused."""
     for client in (monitor_client, user_client):
         with pytest.raises(SiloPermissionError):
-            await client.create_admin_api_key("Silomatic", MONITOR_SCOPES)
+            await client.create_admin_api_key("ha-silo", MONITOR_SCOPES)
 
     assert len(silo.keys) == 2
 
@@ -1365,7 +1365,7 @@ async def test_delete_admin_api_key_sends_the_precondition_the_operation_require
     silo: FakeSilo, admin_client: SiloClient, make_client: Callable[..., SiloClient]
 ) -> None:
     """The deletion is guarded: without ``If-Match`` the server answers 428."""
-    created = await admin_client.create_admin_api_key("Silomatic", MONITOR_SCOPES)
+    created = await admin_client.create_admin_api_key("ha-silo", MONITOR_SCOPES)
 
     assert await admin_client.delete_admin_api_key(created["id"]) is None
 
@@ -1489,7 +1489,7 @@ async def test_connect_events_offers_the_protocol_and_the_ticket_as_subprotocols
     assert upgrade.query == {"channels": "sessions,catalog"}
     assert ticket not in upgrade.raw_path
     assert "Authorization" not in upgrade.headers
-    assert upgrade.headers["User-Agent"] == "Silomatic"
+    assert upgrade.headers["User-Agent"] == "ha-silo"
     assert upgrade.status == 101
 
 
@@ -1524,7 +1524,7 @@ async def test_fetch_image_downloads_a_relative_link_without_the_key(
     assert set(sent.query) == {"exp", "sig"}
     assert "Authorization" not in sent.headers
     assert "X-Profile-Id" not in sent.headers
-    assert sent.headers["User-Agent"] == "Silomatic"
+    assert sent.headers["User-Agent"] == "ha-silo"
 
 
 async def test_fetch_image_adds_the_sub_path_a_relative_link_lacks(
@@ -1646,7 +1646,7 @@ async def test_a_picture_that_cannot_be_fetched_does_not_name_its_signed_link(
     silo: FakeSilo, admin_client: SiloClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The library quotes a link it cannot make sense of. Not even the debug log gets it."""
-    caplog.set_level(logging.DEBUG, "custom_components.silomatic")
+    caplog.set_level(logging.DEBUG, "custom_components.ha_silo")
     link = "http://silo.test:port/poster.jpg?sig=secret"
 
     with pytest.raises(SiloConnectionError) as raised:

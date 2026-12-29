@@ -8,9 +8,9 @@ import {
   TABLES,
   textLanguage,
   translator,
-} from "../../custom_components/silomatic/frontend/i18n.js";
+} from "../../custom_components/ha_silo/frontend/i18n.js";
 
-const FRONTEND = new URL("../../custom_components/silomatic/frontend/", import.meta.url);
+const FRONTEND = new URL("../../custom_components/ha_silo/frontend/", import.meta.url);
 
 test("the language falls back to English", () => {
   assert.equal(textLanguage("sl"), "sl");

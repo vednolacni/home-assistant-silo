@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from custom_components.silomatic.catalog import OVERVIEW_LIMIT
-from custom_components.silomatic.shelf import (
+from custom_components.ha_silo.catalog import OVERVIEW_LIMIT
+from custom_components.ha_silo.shelf import (
     CAST_LIMIT,
     Art,
     Shelf,

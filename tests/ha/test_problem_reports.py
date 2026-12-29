@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from tests.fake_silo import FakeSilo
 from tests.ha.conftest import attributes, entity_ids, make_entry, poll, setup_entry, state_of
 
-SENSOR = "sensor.silomatic_open_problem_reports"
+SENSOR = "sensor.ha_silo_open_problem_reports"
 
 
 async def test_open_reports_are_counted(hass: HomeAssistant, silo: FakeSilo, live_key: str) -> None:
@@ -49,4 +49,4 @@ async def test_a_count_that_cannot_be_read(
     silo.issue_counts["open"] = 5
     await poll(hass, entry, "server")
     assert state_of(hass, SENSOR) == "2"
-    assert state_of(hass, "sensor.silomatic_cpu_usage") == "17"
+    assert state_of(hass, "sensor.ha_silo_cpu_usage") == "17"

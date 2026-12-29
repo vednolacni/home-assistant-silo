@@ -19,11 +19,11 @@ from tests.ha.conftest import (
     state_of,
 )
 
-ALL_SCREENS = "notify.silomatic_all_screens"
-PROFILE = "notify.silomatic_marta"
-DEVICE = "notify.silomatic_living_room_tv"
-PLAYER = "media_player.silomatic_marta"
-DEVICE_PLAYER = "media_player.silomatic_living_room_tv"
+ALL_SCREENS = "notify.ha_silo_all_screens"
+PROFILE = "notify.ha_silo_marta"
+DEVICE = "notify.ha_silo_living_room_tv"
+PLAYER = "media_player.ha_silo_marta"
+DEVICE_PLAYER = "media_player.ha_silo_living_room_tv"
 #: Every message the fake is asked to show.
 MESSAGES = "/admin/sessions/*/message"
 
@@ -275,12 +275,12 @@ async def test_the_action_tells_what_happened(hass: HomeAssistant, silo: FakeSil
     await loaded(hass, silo)
 
     response = await send(
-        hass, [PLAYER, "media_player.silomatic_kids"], "Dinner is ready", title="Kitchen"
+        hass, [PLAYER, "media_player.ha_silo_kids"], "Dinner is ready", title="Kitchen"
     )
 
     assert response == {
         PLAYER: {"status": "sent", "sessions": 1, "accepted": 1, "acknowledged": 1},
-        "media_player.silomatic_kids": {
+        "media_player.ha_silo_kids": {
             "status": "no_session",
             "sessions": 0,
             "accepted": 0,

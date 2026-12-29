@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from custom_components.silomatic.browse import ItemsRequest, LibraryReader
-from custom_components.silomatic.shelf import STILL_SIZE, Art, Shelf
+from custom_components.ha_silo.browse import ItemsRequest, LibraryReader
+from custom_components.ha_silo.shelf import STILL_SIZE, Art, Shelf
 from tests.core import library_samples as samples
 from tests.core.library_samples import reader_for
 from tests.fake_silo import FakeSilo
@@ -27,9 +27,7 @@ async def ask(reader: LibraryReader, profile_id: str, request: dict[str, Any]) -
     """Answer a request as the websocket command does."""
 
     def picture(content_id: str, art: Art, size: int) -> str:
-        path = (
-            f"/api/silomatic/image/{samples.ENTRY_ID}/{profile_id}/{content_id}/{art.kind}/{size}"
-        )
+        path = f"/api/ha_silo/image/{samples.ENTRY_ID}/{profile_id}/{content_id}/{art.kind}/{size}"
         return f"{path}?v={art.token}&authSig={samples.SIGNATURE}"
 
     shelf = Shelf(picture, samples.SERVER)
@@ -52,7 +50,7 @@ async def test_a_sample_is_what_the_code_answers(name: str, silo: FakeSilo) -> N
     answer = samples.neutral(
         answer, server=silo.url, entry_id=samples.ENTRY_ID, profile_id=profile_id
     )
-    if os.environ.get("SILOMATIC_WRITE_SAMPLES"):
+    if os.environ.get("HA_SILO_WRITE_SAMPLES"):
         samples.write(name, answer)
     assert answer == samples.read(name)
     assert answer.keys() == TOP_LEVEL[name]

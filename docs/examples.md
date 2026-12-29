@@ -1,15 +1,15 @@
 # Examples
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
 Automations and scripts to copy. They assume the server is named "Silo", which gives
-entity IDs that start with `silomatic_`. Replace these names with yours:
+entity IDs that start with `ha_silo_`. Replace these names with yours:
 
 | In the examples | Is |
 |---|---|
-| `media_player.silomatic_living_room_tv`, `notify.silomatic_living_room_tv` | A playback device called "Living room TV" |
-| `media_player.silomatic_anna` | A profile called "Anna" |
-| `button.silomatic_scan_library_movies` | A library called "Movies" |
+| `media_player.ha_silo_living_room_tv`, `notify.ha_silo_living_room_tv` | A playback device called "Living room TV" |
+| `media_player.ha_silo_anna` | A profile called "Anna" |
+| `button.ha_silo_scan_library_movies` | A library called "Movies" |
 | `light.living_room`, `binary_sensor.front_door_bell`, `notify.mobile_app_my_phone` | Things from your own home |
 
 **Automations:** create a new automation, choose **Edit in YAML** from its menu, and paste
@@ -39,19 +39,19 @@ alias: Living room lights follow the TV
 mode: restart
 triggers:
   - trigger: state
-    entity_id: media_player.silomatic_living_room_tv
+    entity_id: media_player.ha_silo_living_room_tv
     from:
       - idle
       - paused
     to: playing
     id: playing
   - trigger: state
-    entity_id: media_player.silomatic_living_room_tv
+    entity_id: media_player.ha_silo_living_room_tv
     from: playing
     to: paused
     id: paused
   - trigger: state
-    entity_id: media_player.silomatic_living_room_tv
+    entity_id: media_player.ha_silo_living_room_tv
     from:
       - playing
       - paused
@@ -105,7 +105,7 @@ alias: Somebody started watching
 mode: queued
 triggers:
   - trigger: event
-    event_type: silomatic_event
+    event_type: ha_silo_event
     event_data:
       type: playback_started
 conditions:
@@ -144,7 +144,7 @@ triggers:
 actions:
   - action: notify.send_message
     target:
-      entity_id: notify.silomatic_all_screens
+      entity_id: notify.ha_silo_all_screens
     data:
       title: Front door
       message: Somebody is at the front door.
@@ -171,7 +171,7 @@ script:
         value_template: "{{ states('input_text.tv_message') | trim | length > 0 }}"
       - action: notify.send_message
         target:
-          entity_id: notify.silomatic_living_room_tv
+          entity_id: notify.ha_silo_living_room_tv
         data:
           message: "{{ states('input_text.tv_message') }}"
       - action: input_text.set_value
@@ -200,7 +200,7 @@ on-screen messages.
 
 ## 5. Dinner is ready, and a fallback to the phone
 
-`silomatic.send_message` can tell what became of the message. This script writes to the TV, and
+`ha_silo.send_message` can tell what became of the message. This script writes to the TV, and
 to a phone if the TV did not confirm it.
 
 ```yaml
@@ -209,16 +209,16 @@ script:
     alias: Dinner is ready
     icon: mdi:silverware-fork-knife
     sequence:
-      - action: silomatic.send_message
+      - action: ha_silo.send_message
         target:
-          entity_id: media_player.silomatic_living_room_tv
+          entity_id: media_player.ha_silo_living_room_tv
         data:
           message: Dinner is ready.
         response_variable: result
       - if:
           - condition: template
             value_template: >-
-              {{ result['media_player.silomatic_living_room_tv'].acknowledged == 0 }}
+              {{ result['media_player.ha_silo_living_room_tv'].acknowledged == 0 }}
         then:
           - action: notify.mobile_app_my_phone
             data:
@@ -237,13 +237,13 @@ alias: New films in Silo
 mode: queued
 triggers:
   - trigger: event
-    event_type: silomatic_event
+    event_type: ha_silo_event
     event_data:
       type: library_item_added
       media_type: movie
     id: one
   - trigger: event
-    event_type: silomatic_event
+    event_type: ha_silo_event
     event_data:
       type: library_items_added
     id: many
@@ -281,20 +281,20 @@ Each library has a button entity already, so a card is enough:
 
 ```yaml
 type: tile
-entity: button.silomatic_scan_library_movies
+entity: button.ha_silo_scan_library_movies
 name: Scan movies
 tap_action:
   action: perform-action
   perform_action: button.press
   target:
-    entity_id: button.silomatic_scan_library_movies
+    entity_id: button.ha_silo_scan_library_movies
 ```
 
 In a script or an automation, use the action. It also takes a type instead of a name, for
 several libraries at once:
 
 ```yaml
-action: silomatic.scan_library
+action: ha_silo.scan_library
 data:
   library_id: Movies
 ```
@@ -316,7 +316,7 @@ triggers:
 variables:
   players: >-
     {% set ns = namespace(players=[], sessions=[]) %}
-    {% for player in integration_entities('silomatic') | sort %}
+    {% for player in integration_entities('ha_silo') | sort %}
       {% if player.startswith('media_player.') and is_state(player, 'playing') %}
         {% set session = state_attr(player, 'session_id') %}
         {% set features = state_attr(player, 'supported_features') | int(0) %}
@@ -351,22 +351,22 @@ triggers:
     at: "21:00:00"
 conditions:
   - condition: state
-    entity_id: media_player.silomatic_anna
+    entity_id: media_player.ha_silo_anna
     state: playing
 actions:
   - action: notify.send_message
     target:
-      entity_id: notify.silomatic_anna
+      entity_id: notify.ha_silo_anna
     data:
       message: Time for bed. This pauses in one minute.
     continue_on_error: true
   - delay: "00:01:00"
   - condition: state
-    entity_id: media_player.silomatic_anna
+    entity_id: media_player.ha_silo_anna
     state: playing
   - action: media_player.media_pause
     target:
-      entity_id: media_player.silomatic_anna
+      entity_id: media_player.ha_silo_anna
 ```
 
 ## 9. Search the library from a script
@@ -385,7 +385,7 @@ script:
         selector:
           text:
     sequence:
-      - action: silomatic.search
+      - action: ha_silo.search
         data:
           query: "{{ query }}"
           media_type: video

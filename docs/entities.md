@@ -1,13 +1,13 @@
 # Entities
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
 All entities belong to a device for the server, except those of a playback device,
 which has a device of its own named after it, for example "Living room TV (Silo)".
 
-**Entity IDs** start with `silomatic_`, for example `sensor.silomatic_active_streams`. If
+**Entity IDs** start with `ha_silo_`, for example `sensor.ha_silo_active_streams`. If
 you gave the server a name other than "Silo", the name follows: a server named
-"Cabin" has `sensor.silomatic_cabin_active_streams`. If two entities would get the
+"Cabin" has `sensor.ha_silo_cabin_active_streams`. If two entities would get the
 same ID, for example a profile and a device that are both called "Anna", Home
 Assistant adds `_2` to one of them.
 
@@ -19,7 +19,7 @@ scopes covers all of them, unless the table says otherwise.
 | | One per profile | One per playback device |
 |---|---|---|
 | Answers | What is Anna watching? | What is playing on the living room TV? |
-| Example | `media_player.silomatic_anna` | `media_player.silomatic_living_room_tv` |
+| Example | `media_player.ha_silo_anna` | `media_player.ha_silo_living_room_tv` |
 | Appears | For every profile of an enabled account. New ones are found within about half an hour, or when they play | When the device plays something for the first time |
 | Disappears | At the next reload after the profile was deleted in Silo, or when you turn off the option | When you delete the device in Home Assistant or turn off the option |
 | Needs | `admin:monitor:read` | `admin:monitor:read` |
@@ -39,7 +39,7 @@ buttons act on the session it shows.
 | Stop | The key has `admin:sessions:control` |
 
 > If an app does not confirm a pause or resume within 10 seconds, Silo ends the
-> session. That is how Silo works, and Silomatic gives apps the longest time Silo
+> session. That is how Silo works, and ha-silo gives apps the longest time Silo
 > allows.
 
 Besides the usual attributes for title, series, season, episode, duration, position,
@@ -89,7 +89,7 @@ See [Start a title on a TV](launch.md).
 | Open problem reports | Problems that viewers reported and nobody has dealt with yet. Created only if problem reports are switched on in Silo | `admin:monitor:read` |
 | Last successful backup | When the last backup that succeeded was finished | Administrator's key **without scopes** |
 | Watch time today, Plays today | How long and how often was watched today on the whole server. Only finished viewings count | `admin:monitor:read` |
-| Watch time today (*profile*), Plays today (*profile*) | The same for one profile, for example `sensor.silomatic_anna_watch_time_today`. **Off by default** | `admin:monitor:read` |
+| Watch time today (*profile*), Plays today (*profile*) | The same for one profile, for example `sensor.ha_silo_anna_watch_time_today`. **Off by default** | `admin:monitor:read` |
 | Users | Accounts on the server | `admin:monitor:read` |
 | Library size | Storage used by the library | Administrator's key **without scopes** |
 | Server version | Version of Silo | Any key |
@@ -117,7 +117,7 @@ reports, and [Watch time, plays and end credits](viewing.md) for the sensors of 
 | Name | Does | Needs |
 |---|---|---|
 | Scan all libraries | Starts a scan of every library | Administrator's key **without scopes** |
-| Scan *library* | Starts a scan of one library, for example `button.silomatic_scan_library_movies`. The attribute `library_id` holds its ID | Administrator's key **without scopes** |
+| Scan *library* | Starts a scan of one library, for example `button.ha_silo_scan_library_movies`. The attribute `library_id` holds its ID | Administrator's key **without scopes** |
 | Back up now | Starts a backup | Administrator's key **without scopes** |
 
 Only administrators of Home Assistant can press these buttons, and automations can. For
@@ -140,7 +140,7 @@ See [Events](events.md) and [Media requests](requests.md).
 
 | Name | Shows | Needs |
 |---|---|---|
-| Upcoming releases (*profile*) | The coming episodes and movies among the titles a profile follows, for example `calendar.silomatic_anna`. One for each profile that is released in the options | A key **without scopes** of the account the profile belongs to |
+| Upcoming releases (*profile*) | The coming episodes and movies among the titles a profile follows, for example `calendar.ha_silo_anna`. One for each profile that is released in the options | A key **without scopes** of the account the profile belongs to |
 
 See [Release calendar](calendar.md).
 
@@ -148,8 +148,8 @@ See [Release calendar](calendar.md).
 
 | Name | Example | Needs |
 |---|---|---|
-| Message to all screens | `notify.silomatic_all_screens` | `admin:monitor:read` and `admin:sessions:control` |
-| Message to *profile* | `notify.silomatic_anna` | the same |
-| Message (on the playback device) | `notify.silomatic_living_room_tv` | the same |
+| Message to all screens | `notify.ha_silo_all_screens` | `admin:monitor:read` and `admin:sessions:control` |
+| Message to *profile* | `notify.ha_silo_anna` | the same |
+| Message (on the playback device) | `notify.ha_silo_living_room_tv` | the same |
 
 See [On-screen messages](messages.md).

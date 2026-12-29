@@ -71,6 +71,8 @@ __all__ = [
     "choice",
     "connect",
     "entity_ids",
+    "ha_silo_tasks",
+    "ha_silo_timers",
     "lifecycle",
     "make_entry",
     "poll",
@@ -78,13 +80,11 @@ __all__ = [
     "session_reads",
     "settle",
     "setup_entry",
-    "silomatic_tasks",
-    "silomatic_timers",
     "state_of",
     "wait_for",
 ]
 
-DOMAIN = "silomatic"
+DOMAIN = "ha_silo"
 #: Identity the fake server reports.
 SERVER_ID = "silo-fake-7d1c2b"
 #: What the key has that the config flow creates: sessions, commands, both
@@ -97,7 +97,7 @@ LIVE_SCOPES = (
     "watch:write",
 )
 #: The one task that runs as long as an entry with live updates is loaded.
-SOCKET_TASK = "silomatic events socket"
+SOCKET_TASK = "ha_silo events socket"
 
 
 # --------------------------------------------------------------------- fixtures
@@ -167,8 +167,8 @@ class Clock:
 @pytest.fixture
 def clock(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> Clock:
     """The integration's clock. Request it before the entry is set up."""
-    import custom_components.silomatic as package
-    from custom_components.silomatic import admin_data, coordinator, messaging, viewing_data
+    import custom_components.ha_silo as package
+    from custom_components.ha_silo import admin_data, coordinator, messaging, viewing_data
 
     moved = Clock(hass)
     for module in (package, admin_data, coordinator, messaging, viewing_data):
@@ -202,7 +202,7 @@ async def wait_for(
         await asyncio.sleep(0.01)
 
 
-def silomatic_tasks() -> list[str]:
+def ha_silo_tasks() -> list[str]:
     """Names of the integration's tasks that are still running."""
     return [
         task.get_name()
@@ -211,7 +211,7 @@ def silomatic_tasks() -> list[str]:
     ]
 
 
-def silomatic_timers(hass: HomeAssistant) -> list[str]:
+def ha_silo_timers(hass: HomeAssistant) -> list[str]:
     """Names of the integration's timers that are still waiting.
 
     The test packages complain about forgotten timers too, but not about those
@@ -234,7 +234,7 @@ async def settle(hass: HomeAssistant) -> None:
     """Wait until the integration has no read, flush or command under way."""
     await hass.async_block_till_done()
     await wait_for(
-        lambda: not [name for name in silomatic_tasks() if name != SOCKET_TASK],
+        lambda: not [name for name in ha_silo_tasks() if name != SOCKET_TASK],
         "the integration to finish its work",
     )
     await hass.async_block_till_done()

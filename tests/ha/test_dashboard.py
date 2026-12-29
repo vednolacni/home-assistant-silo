@@ -13,13 +13,13 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
-from custom_components.silomatic import dashboard
+from custom_components.ha_silo import dashboard
 from tests.ha.conftest import DOMAIN
 
 ANNOUNCE = "homeassistant.components.frontend.add_extra_js_url"
 #: Every module the two cards are made of. A missing one is a card that never loads.
 MODULES = (
-    "silomatic-cards.js",
+    "ha-silo-cards.js",
     "now-playing-card.js",
     "who-is-watching-card.js",
     "base-card.js",
@@ -49,7 +49,7 @@ async def test_the_cards_are_served_and_announced(
     assert url is not None
     assert again == url
     assert url.startswith(f"/{DOMAIN}_frontend/")
-    assert url.endswith("/silomatic-cards.js")
+    assert url.endswith("/ha-silo-cards.js")
     # Older frontends never refresh a file below a folder of these names.
     assert not {"static", "frontend_latest", "frontend_es5"} & set(url.split("/"))
     announce.assert_called_once_with(hass, url)

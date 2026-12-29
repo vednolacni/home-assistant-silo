@@ -1,0 +1,228 @@
+# Fields and selectors of the ha-silo actions.
+# Names and descriptions are in the translations.
+
+send_message:
+  target:
+    entity:
+      integration: ha_silo
+      domain: media_player
+  fields:
+    message:
+      required: true
+      example: "Dinner is ready."
+      selector:
+        text:
+          multiline: true
+    title:
+      example: "Home Assistant"
+      selector:
+        text:
+
+terminate_session:
+  target:
+    entity:
+      integration: ha_silo
+      domain: media_player
+  fields:
+    reason:
+      example: "The server is going down for maintenance."
+      selector:
+        text:
+
+scan_library:
+  fields:
+    library_id:
+      selector:
+        text:
+    library_type:
+      example: "movies"
+      selector:
+        select:
+          translation_key: library_type
+          custom_value: true
+          options:
+            - movies
+            - series
+            - mixed
+            - audiobooks
+            - ebooks
+            - podcasts
+            - manga
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+refresh_metadata:
+  fields:
+    library_id:
+      selector:
+        text:
+    library_type:
+      example: "movies"
+      selector:
+        select:
+          translation_key: library_type
+          custom_value: true
+          options:
+            - movies
+            - series
+            - mixed
+            - audiobooks
+            - ebooks
+            - podcasts
+            - manga
+    mode:
+      default: quick
+      selector:
+        select:
+          translation_key: refresh_mode
+          options:
+            - quick
+            - full
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+mark_watched:
+  fields:
+    content_id:
+      required: true
+      selector:
+        text:
+    watched:
+      default: true
+      selector:
+        boolean:
+    profile:
+      example: "Guest"
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+set_favorite:
+  fields:
+    content_id:
+      required: true
+      selector:
+        text:
+    favorite:
+      default: true
+      selector:
+        boolean:
+    profile:
+      example: "Guest"
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+search:
+  fields:
+    query:
+      required: true
+      example: "northern lights"
+      selector:
+        text:
+    media_type:
+      example: "movie"
+      selector:
+        select:
+          translation_key: media_type
+          options:
+            - movie
+            - series
+            - episode
+            - audiobook
+            - ebook
+            - manga
+            - video
+    library_id:
+      selector:
+        text:
+    limit:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 50
+          mode: box
+    profile:
+      example: "Guest"
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+get_requests:
+  fields:
+    view:
+      default: needs_approval
+      selector:
+        select:
+          translation_key: request_view
+          options:
+            - needs_approval
+            - in_progress
+            - failed
+            - done
+    limit:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 50
+          mode: box
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+approve_request:
+  fields:
+    request_id:
+      required: true
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+decline_request:
+  fields:
+    request_id:
+      required: true
+      selector:
+        text:
+    reason:
+      example: "This movie is already on a streaming service."
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo
+
+get_item:
+  fields:
+    content_id:
+      required: true
+      selector:
+        text:
+    profile:
+      example: "Guest"
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_silo

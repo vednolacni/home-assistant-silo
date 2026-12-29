@@ -11,9 +11,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 import pytest
 
-from custom_components.silomatic.diagnostics import async_get_config_entry_diagnostics
-from custom_components.silomatic.library_watch import QUIET_TIME
-from custom_components.silomatic.players import profile_unique_id
+from custom_components.ha_silo.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_silo.library_watch import QUIET_TIME
+from custom_components.ha_silo.players import profile_unique_id
 from tests.core import library_samples as samples
 from tests.fake_silo import FakeSilo, RecordedRequest
 from tests.ha.conftest import (
@@ -22,11 +22,11 @@ from tests.ha.conftest import (
     MockConfigEntry,
     choice,
     connect,
+    ha_silo_timers,
     make_entry,
     poll,
     settle,
     setup_entry,
-    silomatic_timers,
     wait_for,
 )
 
@@ -38,7 +38,7 @@ COMMANDS: dict[str, dict[str, Any]] = {
     "set_state": {"content_id": samples.MOVIE, "watched": True},
     "subscribe": {},
 }
-WATCHER_TIMER = "silomatic library subscription"
+WATCHER_TIMER = "ha_silo library subscription"
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +76,7 @@ def library_requests(silo: FakeSilo) -> list[RecordedRequest]:
 
 async def ask(client: Any, command: str, entity_id: str, **fields: Any) -> dict[str, Any]:
     """Send a command and return the whole answer."""
-    message = {"type": f"silomatic/library/{command}", "entity_id": entity_id, **fields}
+    message = {"type": f"ha_silo/library/{command}", "entity_id": entity_id, **fields}
     await client.send_json_auto_id(message)
     return await client.receive_json()
 
@@ -533,7 +533,7 @@ async def test_messages_keep_their_distance(
     assert await reason(client, number) == "progress"
     await clock.advance(QUIET_TIME)
     await nothing_waits(client)
-    assert WATCHER_TIMER not in silomatic_timers(hass)
+    assert WATCHER_TIMER not in ha_silo_timers(hass)
 
 
 async def test_nothing_is_left_of_a_subscription(
@@ -550,7 +550,7 @@ async def test_nothing_is_left_of_a_subscription(
     await subscribe(client, entity_id)
     assert len(runtime.watchers) == 2
     await runtime.hub.set_watched(profile_id, samples.MOVIE, True)
-    assert WATCHER_TIMER in silomatic_timers(hass)
+    assert WATCHER_TIMER in ha_silo_timers(hass)
     for _ in range(2):
         await client.receive_json()
     await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": number})
@@ -558,7 +558,7 @@ async def test_nothing_is_left_of_a_subscription(
     assert len(runtime.watchers) == 1
     await client.close()
     await wait_for(lambda: not runtime.watchers, "the connection to be forgotten")
-    assert WATCHER_TIMER not in silomatic_timers(hass)
+    assert WATCHER_TIMER not in ha_silo_timers(hass)
 
     client = await hass_ws_client(hass)
     await subscribe(client, entity_id)
@@ -567,7 +567,7 @@ async def test_nothing_is_left_of_a_subscription(
     assert await hass.config_entries.async_unload(entry.entry_id)
     await settle(hass)
     assert not runtime.watchers
-    assert silomatic_timers(hass) == []
+    assert ha_silo_timers(hass) == []
     await client.close()
     await hass.async_block_till_done()
 

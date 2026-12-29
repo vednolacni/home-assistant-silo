@@ -27,8 +27,8 @@
       "audio_channels": "7.1"
     },
     "images": {
-      "poster": "/api/silomatic/image/sample-entry/sample-profile/movie-sample-1/poster/500?v=c32d56e000c7&authSig=sample-signature",
-      "backdrop": "/api/silomatic/image/sample-entry/sample-profile/movie-sample-1/backdrop/1280?v=61a9f4cc1bb1&authSig=sample-signature",
+      "poster": "/api/ha_silo/image/sample-entry/sample-profile/movie-sample-1/poster/500?v=c32d56e000c7&authSig=sample-signature",
+      "backdrop": "/api/ha_silo/image/sample-entry/sample-profile/movie-sample-1/backdrop/1280?v=61a9f4cc1bb1&authSig=sample-signature",
       "thumbhash": "3OcRJYB4d3h/iIeHeEh3eIhw+j2w"
     },
     "open_url": "http://silo.local:8070/item/movie-sample-1",

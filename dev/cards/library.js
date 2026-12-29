@@ -1,5 +1,5 @@
 /**
- * A pretended backend for the library card: the websocket commands of Silomatic
+ * A pretended backend for the library card: the websocket commands of ha-silo
  * over invented titles, with drawn posters.
  */
 
@@ -228,7 +228,7 @@ export class LibraryBackend {
 
   /** What `hass.hassUrl` makes of a picture's path here. */
   picture(path) {
-    const [, id, kind] = /^\/api\/silomatic\/image\/demo\/(.+)\/(poster|backdrop)$/.exec(path) ?? [];
+    const [, id, kind] = /^\/api\/ha_silo\/image\/demo\/(.+)\/(poster|backdrop)$/.exec(path) ?? [];
     const item = ALL.find((candidate) => candidate.content_id === id);
     if (!item) return undefined;
     if (this.brokenPictures) return "data:image/png;base64,broken";
@@ -251,7 +251,7 @@ export class LibraryBackend {
     return async () => this._subscribers.delete(callback);
   }
 
-  /** Say that something changed, as Silomatic does. */
+  /** Say that something changed, as ha-silo does. */
   change(reason = "catalog") {
     for (const subscriber of this._subscribers) subscriber({ reason });
   }
@@ -264,7 +264,7 @@ export class LibraryBackend {
 
   async sendMessagePromise(message) {
     this.requests.push(message);
-    const command = message.type.replace("silomatic/library/", "");
+    const command = message.type.replace("ha_silo/library/", "");
     this.log(message.type, { ...message, type: undefined });
     if (this.delay === Infinity) return new Promise(() => {});
     await wait(this.delay);
@@ -278,7 +278,7 @@ export class LibraryBackend {
     const sent = { ...rest, ...this._changes.get(item.content_id) };
     for (const field of LIST_FIELDS) delete sent[field];
     if (this._changes.get(item.content_id)?.watched !== undefined) delete sent.progress;
-    const path = `/api/silomatic/image/demo/${item.content_id}`;
+    const path = `/api/ha_silo/image/demo/${item.content_id}`;
     return {
       ...sent,
       images: none ? {} : { poster: `${path}/poster`, backdrop: `${path}/backdrop` },

@@ -1,19 +1,19 @@
 # Troubleshooting
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
 ## Errors during setup
 
 | Message starts with | What to do |
 |---|---|
 | "This is not a valid address." | Enter the address as in your browser, for example `http://silo.local:8070` |
-| "No supported Silo server answers at this address." | Something answered, but not a Silo server with the API version Silomatic needs. Check the port, and update Silo if it is old |
+| "No supported Silo server answers at this address." | Something answered, but not a Silo server with the API version ha-silo needs. Check the port, and update Silo if it is old |
 | "This address redirects to another one." | Enter the address your browser shows once Silo has loaded. If a login page of a reverse proxy sits in front of Silo, use an address that bypasses it |
 | "Silo does not accept the API key." | Copy the key again, all of it, and check that it still exists in Silo |
 | "Silo cannot be reached, or is starting or overloaded." | Check that Home Assistant can reach the address. With a self-signed certificate, turn off **Verify SSL certificate**. Otherwise wait a moment and try again |
 | "The API key allows neither watching streams nor browsing the library." | The key lacks a scope, or `admin:monitor:read` is on a key of an account that is not an administrator. See [API keys](keys.md) |
 | "Silo did not create the second key." | Create the key in Silo yourself and paste it, or continue without live updates |
-| "Silo did not confirm the new key, so it may exist already." | Look for "Home Assistant (Silomatic)" among the API keys in Silo, delete it, and try again |
+| "Silo did not confirm the new key, so it may exist already." | Look for "Home Assistant (ha-silo)" among the API keys in Silo, delete it, and try again |
 | "A different Silo server answers at this address." | When reconfiguring, enter the address of the same server. Add another server as a new entry |
 | "Silo gave an unexpected answer." | Look in the Home Assistant log and report the problem |
 
@@ -28,7 +28,7 @@ Part of the [Silomatic documentation](../README.md#documentation).
   [On-screen messages](messages.md).
 - **"Live updates" does not exist.** No key can receive them. Reconfigure the integration
   and add a second key with the five scopes.
-- **"Live updates" is off.** Silomatic keeps trying to connect. Behind a reverse proxy, check
+- **"Live updates" is off.** ha-silo keeps trying to connect. Behind a reverse proxy, check
   that it passes WebSocket connections on.
 - **Marking as watched is refused.** No key may do it for this profile. It takes
   `watch:write` on the key that reads the library, or on a second key of the same account.
@@ -39,7 +39,7 @@ Part of the [Silomatic documentation](../README.md#documentation).
 
 ## Reporting a problem
 
-1. **Diagnostics.** In **Settings > Devices & services > Silomatic**, open the menu of the
+1. **Diagnostics.** In **Settings > Devices & services > ha-silo**, open the menu of the
    server and choose **Download diagnostics**. The file describes the connection and what
    the keys can do. It leaves out the keys, the server address, the names of people and
    what they watch. It does contain the names and versions of the apps that are playing.
@@ -49,7 +49,7 @@ Part of the [Silomatic documentation](../README.md#documentation).
    ```yaml
    logger:
      logs:
-       custom_components.silomatic: debug
+       custom_components.ha_silo: debug
    ```
 
    Read the log before you post it: unlike the diagnostics, it can contain addresses.
@@ -58,6 +58,6 @@ Part of the [Silomatic documentation](../README.md#documentation).
 
 ## Removing the integration
 
-Delete the server in **Settings > Devices & services > Silomatic**. If Silomatic created a key, it
+Delete the server in **Settings > Devices & services > ha-silo**. If ha-silo created a key, it
 deletes it in Silo. Keys you created yourself stay, so delete those in Silo when you no
 longer need them.

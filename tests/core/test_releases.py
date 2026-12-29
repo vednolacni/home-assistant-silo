@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from custom_components.silomatic.api import SiloApiError, SiloClient, SiloPermissionError
-from custom_components.silomatic.releases import (
+from custom_components.ha_silo.api import SiloApiError, SiloClient, SiloPermissionError
+from custom_components.ha_silo.releases import (
     MAX_DAYS,
     Release,
     Window,

@@ -6,7 +6,7 @@ compare the code's answers with those files, so the two cannot drift apart.
 
 After a wanted change, write the files anew and read the difference:
 
-    SILOMATIC_WRITE_SAMPLES=1 python -m pytest tests/core/test_library_samples.py
+    HA_SILO_WRITE_SAMPLES=1 python -m pytest tests/core/test_library_samples.py
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import aiohttp
 from tests.fake_silo import FakeSilo
 
 if TYPE_CHECKING:
-    from custom_components.silomatic.browse import LibraryReader
+    from custom_components.ha_silo.browse import LibraryReader
 
 FOLDER = Path(__file__).resolve().parents[1] / "fixtures" / "library"
 SERVER = "http://silo.local:8070"
@@ -50,8 +50,8 @@ async def reader_for(
     silo: FakeSilo, clock: Callable[[], float]
 ) -> AsyncIterator[tuple[LibraryReader, str]]:
     """A reader on the fake server and the id of the owner's first profile."""
-    from custom_components.silomatic.browse import LibraryReader
-    from custom_components.silomatic.hub import build_hub
+    from custom_components.ha_silo.browse import LibraryReader
+    from custom_components.ha_silo.hub import build_hub
 
     key = silo.add_key(scopes=("catalog:read", "watch:read", "watch:write"))
     async with aiohttp.ClientSession() as session:

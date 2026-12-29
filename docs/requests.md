@@ -1,9 +1,9 @@
 # Media requests
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
 People who use your Silo server can ask for a movie or a series it does not
-have yet. Silomatic tells Home Assistant when that happens and what becomes of the
+have yet. ha-silo tells Home Assistant when that happens and what becomes of the
 request, and lets you approve or decline it from an automation, a script or a
 notification on your phone.
 
@@ -17,17 +17,17 @@ notification on your phone.
 
 | Part | API key of an administrator |
 |---|---|
-| Events, the event entity and `silomatic.get_requests` | Without scopes, or with the scope `admin:monitor:read`. |
-| `silomatic.approve_request` and `silomatic.decline_request` | Without scopes. Silo has no scope for decisions. |
+| Events, the event entity and `ha_silo.get_requests` | Without scopes, or with the scope `admin:monitor:read`. |
+| `ha_silo.approve_request` and `ha_silo.decline_request` | Without scopes. Silo has no scope for decisions. |
 
-Silomatic tries out what each key may do and offers only that. Requests must also
+ha-silo tries out what each key may do and offers only that. Requests must also
 be switched on in Silo. After switching them on or off, reload the integration.
 
 ## Events
 
-What happens to a request appears in two places: as an event `silomatic_event` on
+What happens to a request appears in two places: as an event `ha_silo_event` on
 the event bus, and in the event entity **Media requests**
-(`event.silomatic_requests`).
+(`event.ha_silo_requests`).
 
 | Event type | What happened |
 |---|---|
@@ -57,7 +57,7 @@ Only administrators of Home Assistant can use these three actions, and automatio
 can. The list names what everybody on the server asked for, and a decision counts
 for all of them.
 
-### `silomatic.get_requests`
+### `ha_silo.get_requests`
 
 Returns the requests of one stage, the newest first.
 
@@ -68,7 +68,7 @@ Returns the requests of one stage, the newest first.
 | `config_entry_id` | none | Which server. Only needed if you have set up more than one. |
 
 ```yaml
-action: silomatic.get_requests
+action: ha_silo.get_requests
 data:
   view: in_progress
 response_variable: answer
@@ -93,16 +93,16 @@ download:
 
 What the server does not say is left out.
 
-### `silomatic.approve_request` and `silomatic.decline_request`
+### `ha_silo.approve_request` and `ha_silo.decline_request`
 
 | Field | Default | What it does |
 |---|---|---|
-| `request_id` | none, required | The ID from an event or from `silomatic.get_requests`. |
+| `request_id` | none, required | The ID from an event or from `ha_silo.get_requests`. |
 | `reason` | none | Only for declining: one line of at most 500 characters that Silo stores with the request. |
 | `config_entry_id` | none | Which server. Only needed if you have set up more than one. |
 
 ```yaml
-action: silomatic.decline_request
+action: ha_silo.decline_request
 data:
   request_id: "42"
   reason: We already have the director's cut.
@@ -123,7 +123,7 @@ mode: queued
 triggers:
   - trigger: event
     id: submitted
-    event_type: silomatic_event
+    event_type: ha_silo_event
     event_data:
       type: request_submitted
   - trigger: event
@@ -155,7 +155,7 @@ actions:
           - condition: template
             value_template: "{{ trigger.event.data.action.startswith('SILO_APPROVE_') }}"
         sequence:
-          - action: silomatic.approve_request
+          - action: ha_silo.approve_request
             data:
               request_id: "{{ trigger.event.data.action | replace('SILO_APPROVE_', '') }}"
       - conditions:
@@ -164,7 +164,7 @@ actions:
           - condition: template
             value_template: "{{ trigger.event.data.action.startswith('SILO_DECLINE_') }}"
         sequence:
-          - action: silomatic.decline_request
+          - action: ha_silo.decline_request
             data:
               request_id: "{{ trigger.event.data.action | replace('SILO_DECLINE_', '') }}"
 ```
@@ -178,7 +178,7 @@ With more than one Silo server, add `config_entry_id` to the two actions and to
 
 ## Limits and honest notes
 
-- **Up to about a minute late.** Silo does not announce requests, so Silomatic
+- **Up to about a minute late.** Silo does not announce requests, so ha-silo
   asks. It reads the counters of requests once a minute and the list when they
   have changed, and the list every five minutes in any case.
 - **Steps can be skipped.** If a request is approved and arrives between two
@@ -186,13 +186,13 @@ With more than one Silo server, add `config_entry_id` to the two actions and to
   and closed between two readings is not noticed at all.
 - **Nothing is announced at the start.** What happened while Home Assistant was
   not running is not made up for.
-- **Fifty requests per stage.** Silomatic follows the newest 50 requests that
+- **Fifty requests per stage.** ha-silo follows the newest 50 requests that
   await approval and the newest 50 in progress. Older ones have no events.
 - **When several requests close at once**, their events may take a few minutes,
-  because Silomatic looks up no more than one page after each reading.
+  because ha-silo looks up no more than one page after each reading.
 - **A cancelled request has no event.** The person who asked withdrew it.
 - **Declining also works on an approved request**, as long as Silo has not sent
   it to a download server.
 - **Names are in the events.** Home Assistant stores the titles and who asked
   for them in its history, like any other event entity. Exclude
-  `event.silomatic_requests` from the recorder if you do not want that.
+  `event.ha_silo_requests` from the recorder if you do not want that.

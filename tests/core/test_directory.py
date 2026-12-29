@@ -8,16 +8,16 @@ from typing import Any
 import aiohttp
 import pytest
 
-from custom_components.silomatic.api import SiloAuthError
-from custom_components.silomatic.const import DIRECTORY_INTERVAL
-from custom_components.silomatic.directory import (
+from custom_components.ha_silo.api import SiloAuthError
+from custom_components.ha_silo.const import DIRECTORY_INTERVAL
+from custom_components.ha_silo.directory import (
     DIRECTORY_RETRY,
     MAX_DIRECTORY_USERS,
     Directory,
     DirectoryReader,
     ServerInfoWatch,
 )
-from custom_components.silomatic.hub import SiloHub, build_hub
+from custom_components.ha_silo.hub import SiloHub, build_hub
 from tests.fake_silo import FakeSilo
 
 

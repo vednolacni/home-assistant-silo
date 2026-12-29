@@ -14,7 +14,7 @@ from homeassistant.setup import async_setup_component
 import jwt
 import pytest
 
-from custom_components.silomatic.library_api import ADDRESS_REUSE
+from custom_components.ha_silo.library_api import ADDRESS_REUSE
 from tests.fake_silo import FakeSilo
 from tests.ha.conftest import Clock, MockConfigEntry, choice, make_entry, setup_entry
 from tests.ha.test_library_api import ask_well, library_requests, owner_profile, player
@@ -53,7 +53,7 @@ async def test_a_signed_address_needs_no_login(
     """An <img> cannot send one. Without the signature nothing is served."""
     _, entity_id = await loaded(hass, silo, live_key)
     address = await poster(await hass_ws_client(hass), entity_id)
-    assert address.startswith("/api/silomatic/image/")
+    assert address.startswith("/api/ha_silo/image/")
     browser = await hass_client_no_auth()
 
     response = await browser.get(address)
@@ -214,7 +214,7 @@ async def test_a_login_in_place_of_a_signature(
     """Then the rights of the user who asks count, and odd parts lead nowhere."""
     entry, _ = await loaded(hass, silo, live_key)
     profile_id = owner_profile(silo)["id"]
-    base = f"/api/silomatic/image/{entry.entry_id}/{profile_id}"
+    base = f"/api/ha_silo/image/{entry.entry_id}/{profile_id}"
     # Any name of a picture will do: the title is looked up.
     good = f"{base}/{MOVIE}/poster/500?v={'0' * 12}"
     client = await hass_client()

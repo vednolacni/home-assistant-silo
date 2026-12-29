@@ -1,0 +1,1187 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Povezava s strežnikom Silo",
+        "description": "ha-silo potrebuje ključ API. Skrbnik ga ustvari v spletni aplikaciji Silo, na strani s ključi API v skrbniškem delu (`/admin/api-keys`). Celoten ključ se pokaže samo enkrat, zato ga takoj kopirajte.\n\nUporabite enega od teh ključev, ustvarjenega za skrbniški račun:\n\n- **Ključ brez izbranih dovoljenj (scopes)**, torej s polnim dostopom. Zmore vse razen sprotnih posodobitev. Te lahko dodate v naslednjem koraku.\n- **Ključ z dovoljenji** `admin:monitor:read`, `admin:sessions:control`, `catalog:read`, `watch:read` in `watch:write`. Pokrije sprotne posodobitve, upravljanje predvajanja in knjižnico, ne more pa pregledati knjižnic ali osvežiti njihovih metapodatkov.\n\nNoben ključ sam ne pokrije vsega, zato lahko ha-silo uporablja dva hkrati.",
+        "data": {
+          "url": "Naslov strežnika",
+          "api_key": "Ključ API",
+          "name": "Ime",
+          "verify_ssl": "Preveri potrdilo SSL"
+        },
+        "data_description": {
+          "url": "Naslov, na katerem odprete Silo, po potrebi s številko vrat, na primer silo.local:8070. Če na začetku ni https, se uporabi http.",
+          "api_key": "Začne se s sa_. Deluje tudi ključ računa, ki ni skrbniški, če ima dovoljenje catalog:read, vendar omogoča le knjižnico.",
+          "name": "Ime strežnika v Home Assistantu. Ime, ki ni Silo, postane tudi del ID-jev entitet, da se dva strežnika ne pomešata.",
+          "verify_ssl": "Izklopite le, če strežnik uporablja samopodpisano potrdilo, ki mu zaupate."
+        }
+      },
+      "monitor_key": {
+        "title": "Dodajanje sprotnih posodobitev",
+        "description": "Silo pošilja sprotne posodobitve le ključu z izbranimi dovoljenji (scopes), vneseni ključ pa jih nima. Dodate jih z drugim ključem. Brez njega ha-silo strežnik preverja v rednih presledkih, zato se spremembe pokažejo nekoliko pozneje.\n\nDrugi ključ potrebuje ta dovoljenja: `{scopes}`.\n\nPrilepite tak ključ, prepustite njegovo ustvarjanje integraciji ha-silo ali pa pustite polji nespremenjeni in nadaljujte brez sprotnih posodobitev.",
+        "data": {
+          "secondary_api_key": "Drugi ključ API",
+          "create_monitor_key": "Samodejno ustvari drugi ključ"
+        },
+        "data_description": {
+          "secondary_api_key": "Ključ z zgoraj naštetimi dovoljenji, ustvarjen za skrbniški račun. Če ga prilepite, se nov ne ustvari.",
+          "create_monitor_key": "ha-silo na strežniku ustvari ključ »Home Assistant (ha-silo)«. Izbriše ga, ko odstranite integracijo, zamenjate ključ ali nastavitve ne dokončate."
+        }
+      },
+      "second_key": {
+        "title": "Dodajanje drugega ključa",
+        "description": "Ključ deluje, vendar ne pokrije vsega. Za preostalo lahko dodate drugega:\n\n- Skrbnikov ključ brez izbranih dovoljenj (scopes) doda preglede knjižnic in osveževanje metapodatkov.\n- Skrbnikov ključ z dovoljenjem `admin:monitor:read` doda aktivna predvajanja in sprotne posodobitve, z dovoljenjem `admin:sessions:control` pa upravljanje predvajanja.\n- Ključ z dovoljenjem `catalog:read` doda knjižnico.\n\nČe želite nadaljevati z enim ključem, pustite polje prazno. Drugega lahko dodate pozneje, ko znova nastavite integracijo.",
+        "data": {
+          "secondary_api_key": "Drugi ključ API"
+        },
+        "data_description": {
+          "secondary_api_key": "Neobvezno. Ključ mora biti z istega strežnika."
+        }
+      },
+      "profile": {
+        "title": "Izbira profila",
+        "description": "Vsak profil v aplikaciji Silo vidi knjižnico po svoje. Izberite tistega, ki naj ga uporablja ha-silo. Pozneje ga lahko zamenjate v možnostih.",
+        "data": {
+          "profile_id": "Profil"
+        },
+        "data_description": {
+          "profile_id": "Senzorji knjižnice, iskanje, oznake ogledanega in priljubljene delujejo v imenu tega profila, z njegovim dostopom do knjižnic in omejitvami."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Obnovitev ključev API",
+        "description": "Silo je zavrnil ključ API za {name} ali pa ključi ne omogočajo več dovolj. Nov ključ vnesite v polje tistega, ki ga želite zamenjati.",
+        "data": {
+          "api_key": "Ključ API",
+          "secondary_api_key": "Drugi ključ API",
+          "remove_secondary_api_key": "Odstrani drugi ključ API"
+        },
+        "data_description": {
+          "api_key": "Pustite prazno, če želite obdržati shranjeni ključ. Ključ ustvarite v spletni aplikaciji Silo, na strani s ključi API v skrbniškem delu.",
+          "secondary_api_key": "Doda ali zamenja drugi ključ, ki pokrije, česar prvi ne zmore. Pustite prazno, če želite obdržati shranjenega, če obstaja.",
+          "remove_secondary_api_key": "Pozabi shranjeni drugi ključ, na primer ker je bil v aplikaciji Silo izbrisan. Če zgoraj vnesete nov drugi ključ, ga ta zamenja. Če je shranjeni ključ ustvarila integracija ha-silo, ga v obeh primerih izbriše tudi v aplikaciji Silo."
+        }
+      },
+      "reconfigure": {
+        "title": "Ponovna nastavitev strežnika",
+        "description": "Spremenite naslov ali ključe API. Naslov mora voditi do istega strežnika Silo kot doslej.",
+        "data": {
+          "url": "Naslov strežnika",
+          "api_key": "Ključ API",
+          "secondary_api_key": "Drugi ključ API",
+          "remove_secondary_api_key": "Odstrani drugi ključ API",
+          "verify_ssl": "Preveri potrdilo SSL"
+        },
+        "data_description": {
+          "url": "Naslov, na katerem odprete Silo, po potrebi s številko vrat.",
+          "api_key": "Pustite prazno, če želite obdržati shranjeni ključ. Ključ ustvarite v spletni aplikaciji Silo, na strani s ključi API v skrbniškem delu.",
+          "secondary_api_key": "Doda ali zamenja drugi ključ, ki pokrije, česar prvi ne zmore. Pustite prazno, če želite obdržati shranjenega, če obstaja.",
+          "remove_secondary_api_key": "Pozabi shranjeni drugi ključ, na primer ker je bil v aplikaciji Silo izbrisan. Če zgoraj vnesete nov drugi ključ, ga ta zamenja. Če je shranjeni ključ ustvarila integracija ha-silo, ga v obeh primerih izbriše tudi v aplikaciji Silo.",
+          "verify_ssl": "Izklopite le, če strežnik uporablja samopodpisano potrdilo, ki mu zaupate."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "To ni veljaven naslov. Vnesite ga kot v brskalniku, na primer silo.local:8070.",
+      "not_silo": "Na tem naslovu se ne odziva noben podprt strežnik Silo. Preverite naslov, vrata in ali je Silo posodobljen.",
+      "redirected": "Ta naslov preusmerja na drugega. Vnesite naslov, ki ga brskalnik pokaže, ko se Silo naloži.",
+      "invalid_auth": "Silo ne sprejme ključa API. Preverite, ali ste kopirali celega in ali ni bil v aplikaciji Silo izbrisan.",
+      "cannot_connect": "Strežnik Silo ni dosegljiv, se zaganja ali je preobremenjen. Preverite naslov in nastavitev potrdila ali poskusite znova čez trenutek.",
+      "insufficient_permissions": "Ključ API ne omogoča niti spremljanja predvajanj niti brskanja po knjižnici. Uporabite skrbnikov ključ brez izbranih dovoljenj ali ključ z dovoljenjem admin:monitor:read ali catalog:read.",
+      "create_key_failed": "Silo ni ustvaril drugega ključa. Prilepite ključ, ki ste ga ustvarili v aplikaciji Silo, ali izklopite možnost in nadaljujte brez sprotnih posodobitev.",
+      "create_key_unknown": "Silo ni potrdil novega ključa, zato ta morda že obstaja. Med ključi API v aplikaciji Silo poiščite »Home Assistant (ha-silo)« in ga izbrišite, preden poskusite znova.",
+      "wrong_server": "Na tem naslovu se odziva drug strežnik Silo. Vnesite naslov strežnika, ki ste ga nastavili, ali drugega dodajte kot nov vnos.",
+      "unknown": "Silo je odgovoril nepričakovano. Podrobnosti so v dnevniku Home Assistanta."
+    },
+    "abort": {
+      "already_configured": "Ta strežnik Silo je že nastavljen.",
+      "already_in_progress": "Nastavljanje tega strežnika Silo že poteka.",
+      "reauth_successful": "Ključi API so posodobljeni.",
+      "reconfigure_successful": "Nastavitve strežnika so posodobljene."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Možnosti integracije ha-silo",
+        "description": "Kaj želite nastaviti?",
+        "menu_options": {
+          "general": "Splošno",
+          "tv": "Predvajanje na televizorju (preizkusno)"
+        }
+      },
+      "general": {
+        "title": "Splošno",
+        "description": "Ko shranite, se integracija znova naloži.",
+        "data": {
+          "scan_interval": "Interval posodabljanja",
+          "profile_players": "Entitete za profile",
+          "device_players": "Entitete za naprave",
+          "profile_id": "Profil",
+          "dashboard_profiles": "Profili za nadzorno ploščo",
+          "calendar_profiles": "Profili za koledarje izdaj",
+          "public_url": "Naslov za odpiranje aplikacije Silo"
+        },
+        "data_description": {
+          "scan_interval": "Kako pogosto ha-silo preveri, kaj se predvaja. S sprotnimi posodobitvami spremembe tako ali tako prispejo takoj, in ko se nič ne predvaja, preverja le enkrat na minuto.",
+          "profile_players": "Za vsak profil ustvari predvajalnik in, če ključ API dovoljuje pošiljanje sporočil, še cilj za sporočila. Če možnost izklopite, se odstranijo.",
+          "device_players": "Enako ustvari za vsako napravo, ko ta prvič kaj predvaja. Če možnost izklopite, se odstranijo.",
+          "profile_id": "Senzorji knjižnice, iskanje, oznake ogledanega in priljubljene delujejo v imenu tega profila, z njegovim dostopom do knjižnic in omejitvami.",
+          "dashboard_profiles": "Profili, katerih knjižnico smejo prikazati kartice na nadzorni plošči in brskalnik medijev povezanega televizorja. Vsak, ki lahko odpre nadzorno ploščo v tem Home Assistantu, vidi knjižnico, napredek in priljubljene profila, ki ga tu izberete, in lahko spreminja njegove oznake ogledanega in priljubljene, če ključ API to dovoljuje. Profila, ki ga tu izberete, njegov PIN ne varuje. Profil, ki dobi PIN pozneje, je skrit, dokler ga tu znova ne izberete.",
+          "calendar_profiles": "Ključ API, ki bere koledarje izdaj, pripada drugemu računu kot knjižnica. To so profili tega računa, katerih koledar sme biti prikazan. Vsak, ki tak koledar vidi v tem Home Assistantu, izve, kaj profil spremlja. Profila, ki ga tu izberete, njegov PIN ne varuje. Profil, ki dobi PIN pozneje, je skrit, dokler ga tu znova ne izberete.",
+          "public_url": "Neobvezno. Naslov, na katerem uporabniki vaše nadzorne plošče odprejo Silo v brskalniku. ha-silo ga uporablja le za povezave in ne preverja, ali je dosegljiv. Če ga pustite praznega, velja naslov strežnika."
+        }
+      },
+      "tv": {
+        "title": "Predvajanje na televizorju",
+        "description": "Preizkusno: doslej je delovalo na enem televizorju z Android TV, z napravama Apple TV in Roku pa tega še nihče ni preizkusil. ha-silo odpre vsebino v aplikaciji Silo na televizorju prek integracije, ki ta televizor v Home Assistantu že upravlja: Android TV Remote, Android Debug Bridge, Apple TV ali Roku. Na seznamu so naprave, ki so že kdaj kaj predvajale iz aplikacije Silo.",
+        "data": {
+          "device": "Naprava za predvajanje"
+        },
+        "data_description": {
+          "device": "Naprava, kot jo pozna Silo. Puščica kaže, s čim je že povezana."
+        }
+      },
+      "launcher": {
+        "title": "Povezovanje naprave {device}",
+        "description": "Izberite predvajalnik, ki upravlja isti televizor kot {device}. Vsebina se predvaja v profilu, ki je odprt v aplikaciji Silo na televizorju, ne glede na to, kdo jo zažene tukaj. Če aplikacija prikazuje izbiro profila, se nič ne začne, dokler nekdo na televizorju ne izbere profila. Zagon vsebine prekine to, kar televizor predvaja.",
+        "data": {
+          "launcher": "Predvajalnik istega televizorja"
+        },
+        "data_description": {
+          "launcher": "Če ha-silo predlaga predvajalnik, ima ta enak omrežni naslov, kot ga je naprava imela nazadnje. Preverite, ali je pravi. Če polje pustite prazno, se povezava odstrani."
+        }
+      },
+      "roku_app": {
+        "title": "Aplikacija Silo na napravi Roku",
+        "description": "Za zagon aplikacije na napravi Roku, ki pripada napravi {device}, je potreben ID aplikacije. Aplikacija iz trgovine in razvojna namestitev imata različna, zato ga ha-silo ne ugiba.",
+        "data": {
+          "app_id": "ID aplikacije"
+        },
+        "data_description": {
+          "app_id": "Na napravi Roku odprite aplikacijo Silo in v Home Assistantu med orodji za razvijalce pod stanji poiščite atribut app_id njenega predvajalnika."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "To ni veljaven naslov. Vnesite ga kot v brskalniku, na primer silo.local:8070.",
+      "invalid_launcher": "Izberite predvajalnik ene od integracij Android TV Remote, Android Debug Bridge, Apple TV ali Roku.",
+      "invalid_app_id": "To ni ID aplikacije. Vsebuje lahko le črke, števke, pike, vezaje in podčrtaje."
+    },
+    "abort": {
+      "no_devices": "Znana ni še nobena naprava za predvajanje. Na televizorju enkrat kaj predvajajte iz aplikacije Silo in preverite, ali so v splošnih možnostih vklopljene entitete za naprave."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "watch_time_today": {
+        "name": "Čas gledanja danes"
+      },
+      "plays_today": {
+        "name": "Predvajanja danes"
+      },
+      "profile_watch_time_today": {
+        "name": "Čas gledanja danes ({profile})"
+      },
+      "profile_plays_today": {
+        "name": "Predvajanja danes ({profile})"
+      },
+      "active_streams": {
+        "name": "Aktivna predvajanja",
+        "state_attributes": {
+          "sessions": {
+            "name": "Seje"
+          }
+        }
+      },
+      "transcoding_streams": {
+        "name": "Pretvorjena predvajanja"
+      },
+      "remote_streams": {
+        "name": "Oddaljena predvajanja"
+      },
+      "streaming_bitrate": {
+        "name": "Bitna hitrost predvajanja"
+      },
+      "cpu_usage": {
+        "name": "Obremenitev procesorja",
+        "state_attributes": {
+          "cores": {
+            "name": "Jedra"
+          },
+          "load1": {
+            "name": "Obremenitev (1 min)"
+          }
+        }
+      },
+      "memory_usage": {
+        "name": "Zasedenost pomnilnika",
+        "state_attributes": {
+          "used_mib": {
+            "name": "Zasedeno (MiB)"
+          },
+          "total_mib": {
+            "name": "Skupaj (MiB)"
+          }
+        }
+      },
+      "disk_usage": {
+        "name": "Zasedenost diska",
+        "state_attributes": {
+          "role": {
+            "name": "Najbolj zaseden disk",
+            "state": {
+              "scratch": "Mapa za pretvarjanje"
+            }
+          },
+          "disks": {
+            "name": "Diski"
+          }
+        }
+      },
+      "network_in": {
+        "name": "Dohodni omrežni promet"
+      },
+      "network_out": {
+        "name": "Odhodni omrežni promet"
+      },
+      "errors_24h": {
+        "name": "Napake v zadnjih 24 urah"
+      },
+      "warnings_24h": {
+        "name": "Opozorila v zadnjih 24 urah"
+      },
+      "server_started": {
+        "name": "Zadnji zagon"
+      },
+      "pending_requests": {
+        "name": "Zahteve, ki čakajo na odobritev"
+      },
+      "requests_in_progress": {
+        "name": "Zahteve v obdelavi"
+      },
+      "failed_requests": {
+        "name": "Neuspele zahteve"
+      },
+      "open_problem_reports": {
+        "name": "Odprte prijave težav"
+      },
+      "last_backup": {
+        "name": "Zadnja uspešna varnostna kopija"
+      },
+      "library_size": {
+        "name": "Velikost knjižnice"
+      },
+      "users": {
+        "name": "Uporabniki"
+      },
+      "server_version": {
+        "name": "Različica strežnika"
+      },
+      "movies": {
+        "name": "Filmi"
+      },
+      "series": {
+        "name": "Serije"
+      },
+      "episodes": {
+        "name": "Epizode"
+      },
+      "latest_movie": {
+        "name": "Najnovejši film",
+        "state_attributes": {
+          "added_at": {
+            "name": "Dodano"
+          },
+          "items": {
+            "name": "Najnovejši filmi"
+          }
+        }
+      },
+      "latest_episode": {
+        "name": "Najnovejša epizoda",
+        "state_attributes": {
+          "added_at": {
+            "name": "Dodano"
+          },
+          "items": {
+            "name": "Najnovejše epizode"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "realtime": {
+        "name": "Sprotne posodobitve"
+      },
+      "backup_problem": {
+        "name": "Težava z varnostnim kopiranjem",
+        "state_attributes": {
+          "warnings": {
+            "name": "Opozorila"
+          },
+          "last_run_status": {
+            "name": "Zadnje kopiranje",
+            "state": {
+              "complete": "Končano",
+              "complete_with_warnings": "Končano z opozorili",
+              "failed": "Neuspelo",
+              "interrupted": "Prekinjeno"
+            }
+          },
+          "last_run_finished": {
+            "name": "Konec zadnjega kopiranja"
+          }
+        }
+      },
+      "restart_required": {
+        "name": "Potreben ponovni zagon",
+        "state": {
+          "off": "Ne",
+          "on": "Da"
+        },
+        "state_attributes": {
+          "reason": {
+            "name": "Zadnji razlog"
+          },
+          "reasons": {
+            "name": "Razlogi"
+          },
+          "since": {
+            "name": "Od"
+          }
+        }
+      }
+    },
+    "button": {
+      "backup_now": {
+        "name": "Ustvari varnostno kopijo"
+      },
+      "scan_libraries": {
+        "name": "Preglej vse knjižnice"
+      },
+      "scan_library": {
+        "name": "Preglej knjižnico {library}",
+        "state_attributes": {
+          "library_id": {
+            "name": "ID knjižnice"
+          },
+          "library_type": {
+            "name": "Vrsta knjižnice",
+            "state": {
+              "movies": "Filmi",
+              "series": "Serije",
+              "mixed": "Mešano",
+              "audiobooks": "Zvočne knjige",
+              "ebooks": "E-knjige",
+              "podcasts": "Podkasti",
+              "manga": "Manga"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "releases": {
+        "name": "Prihajajoče izdaje ({profile})"
+      }
+    },
+    "event": {
+      "requests": {
+        "name": "Zahteve za vsebine",
+        "state_attributes": {
+          "event_type": {
+            "name": "Vrsta dogodka",
+            "state": {
+              "request_submitted": "Oddana",
+              "request_approved": "Odobrena",
+              "request_declined": "Zavrnjena",
+              "request_available": "Na voljo",
+              "request_failed": "Neuspela"
+            }
+          },
+          "request_id": {
+            "name": "ID zahteve"
+          },
+          "title": {
+            "name": "Naslov"
+          },
+          "year": {
+            "name": "Leto"
+          },
+          "media_type": {
+            "name": "Vrsta vsebine",
+            "state": {
+              "movie": "Film",
+              "series": "Serija"
+            }
+          },
+          "seasons": {
+            "name": "Sezone"
+          },
+          "status": {
+            "name": "Stanje",
+            "state": {
+              "pending": "Čaka na odobritev",
+              "approved": "Odobrena",
+              "queued": "V čakalni vrsti",
+              "downloading": "Se prenaša",
+              "completed": "Končana"
+            }
+          },
+          "outcome": {
+            "name": "Izid",
+            "state": {
+              "active": "Dejavna",
+              "declined": "Zavrnjena",
+              "cancelled": "Preklicana",
+              "failed": "Neuspela"
+            }
+          },
+          "requested_by": {
+            "name": "Kdo je zahteval"
+          },
+          "requested_by_profile_id": {
+            "name": "ID profila, ki je zahteval"
+          },
+          "requested_by_user_id": {
+            "name": "ID uporabnika, ki je zahteval"
+          }
+        }
+      },
+      "playback": {
+        "name": "Predvajanje",
+        "state_attributes": {
+          "event_type": {
+            "name": "Vrsta dogodka",
+            "state": {
+              "playback_started": "Začeto",
+              "playback_paused": "Začasno ustavljeno",
+              "playback_resumed": "Nadaljevano",
+              "playback_stopped": "Ustavljeno",
+              "credits_started": "Začetek odjavne špice"
+            }
+          },
+          "credits_start": {
+            "name": "Začetek odjavne špice (s)"
+          },
+          "session_id": {
+            "name": "ID seje"
+          },
+          "user_id": {
+            "name": "ID uporabnika"
+          },
+          "username": {
+            "name": "Uporabnik"
+          },
+          "profile_id": {
+            "name": "ID profila"
+          },
+          "profile_name": {
+            "name": "Profil"
+          },
+          "device_id": {
+            "name": "ID naprave"
+          },
+          "device_platform": {
+            "name": "Platforma naprave"
+          },
+          "client_name": {
+            "name": "Aplikacija"
+          },
+          "media_type": {
+            "name": "Vrsta vsebine",
+            "state": {
+              "movie": "Film",
+              "series": "Serija",
+              "episode": "Epizoda",
+              "audiobook": "Zvočna knjiga",
+              "ebook": "E-knjiga",
+              "manga": "Manga"
+            }
+          },
+          "media_title": {
+            "name": "Naslov vsebine"
+          },
+          "series_title": {
+            "name": "Serija"
+          },
+          "season_number": {
+            "name": "Sezona"
+          },
+          "episode_number": {
+            "name": "Epizoda"
+          },
+          "content_id": {
+            "name": "ID vsebine"
+          },
+          "title": {
+            "name": "Celoten naslov"
+          },
+          "position": {
+            "name": "Položaj (s)"
+          },
+          "duration": {
+            "name": "Trajanje (s)"
+          },
+          "progress_percent": {
+            "name": "Napredek (%)"
+          },
+          "play_method": {
+            "name": "Način predvajanja",
+            "state": {
+              "direct": "Neposredno",
+              "remux": "Prepakirano",
+              "direct_stream": "Pretvorjen zvok",
+              "transcode": "Pretvorjeno"
+            }
+          },
+          "stream_location": {
+            "name": "Mesto predvajanja",
+            "state": {
+              "local": "Lokalno",
+              "remote": "Oddaljeno"
+            }
+          },
+          "end_reason": {
+            "name": "Razlog za konec",
+            "state": {
+              "stopped": "Ustavil gledalec",
+              "terminated": "Končal skrbnik",
+              "expired": "Predvajalnik se ni več odzival",
+              "aborted": "Prekinil strežnik",
+              "replaced": "Nadaljevano v novi seji"
+            }
+          }
+        }
+      },
+      "library": {
+        "name": "Knjižnica",
+        "state_attributes": {
+          "event_type": {
+            "name": "Vrsta dogodka",
+            "state": {
+              "library_item_added": "Vsebina dodana",
+              "library_items_added": "Dodanih več vsebin",
+              "library_item_removed": "Vsebina odstranjena",
+              "library_items_removed": "Odstranjenih več vsebin"
+            }
+          },
+          "content_id": {
+            "name": "ID vsebine"
+          },
+          "title": {
+            "name": "Naslov"
+          },
+          "media_type": {
+            "name": "Vrsta vsebine",
+            "state": {
+              "movie": "Film",
+              "series": "Serija",
+              "episode": "Epizoda",
+              "audiobook": "Zvočna knjiga",
+              "ebook": "E-knjiga",
+              "manga": "Manga"
+            }
+          },
+          "year": {
+            "name": "Leto"
+          },
+          "added_at": {
+            "name": "Dodano"
+          },
+          "series_id": {
+            "name": "ID serije"
+          },
+          "series_title": {
+            "name": "Serija"
+          },
+          "season_number": {
+            "name": "Sezona"
+          },
+          "episode_number": {
+            "name": "Epizoda"
+          },
+          "episode_labels": {
+            "name": "Označevanje epizod"
+          },
+          "air_date": {
+            "name": "Datum izida"
+          },
+          "genres": {
+            "name": "Žanri"
+          },
+          "runtime": {
+            "name": "Dolžina"
+          },
+          "content_rating": {
+            "name": "Starostna oznaka"
+          },
+          "rating_tmdb": {
+            "name": "Ocena TMDB"
+          },
+          "rating_imdb": {
+            "name": "Ocena IMDb"
+          },
+          "overview": {
+            "name": "Opis"
+          },
+          "count": {
+            "name": "Število vsebin"
+          },
+          "content_ids": {
+            "name": "ID-ji vsebin"
+          }
+        }
+      }
+    },
+    "media_player": {
+      "session": {
+        "state_attributes": {
+          "session_id": {
+            "name": "ID seje"
+          },
+          "user": {
+            "name": "Uporabnik"
+          },
+          "profile": {
+            "name": "Profil"
+          },
+          "device": {
+            "name": "Naprava"
+          },
+          "device_platform": {
+            "name": "Platforma naprave"
+          },
+          "client": {
+            "name": "Aplikacija"
+          },
+          "client_version": {
+            "name": "Različica aplikacije"
+          },
+          "play_method": {
+            "name": "Način predvajanja",
+            "state": {
+              "direct": "Neposredno",
+              "remux": "Prepakirano",
+              "direct_stream": "Pretvorjen zvok",
+              "transcode": "Pretvorjeno"
+            }
+          },
+          "video_decision": {
+            "name": "Prenos slike",
+            "state": {
+              "direct": "Neposredno",
+              "remux": "Prepakirano",
+              "transcode": "Pretvorjeno"
+            }
+          },
+          "audio_decision": {
+            "name": "Prenos zvoka",
+            "state": {
+              "direct": "Neposredno",
+              "remux": "Prepakirano",
+              "transcode": "Pretvorjeno"
+            }
+          },
+          "stream_location": {
+            "name": "Mesto predvajanja",
+            "state": {
+              "local": "Lokalno",
+              "remote": "Oddaljeno"
+            }
+          },
+          "bitrate_kbps": {
+            "name": "Bitna hitrost (kbit/s)"
+          },
+          "video_codec": {
+            "name": "Kodek slike"
+          },
+          "resolution": {
+            "name": "Ločljivost"
+          },
+          "audio_codec": {
+            "name": "Kodek zvoka"
+          },
+          "audio_channels": {
+            "name": "Zvočni kanali"
+          },
+          "transcode_video_codec": {
+            "name": "Kodek pretvorjene slike"
+          },
+          "transcode_resolution": {
+            "name": "Pretvorjena ločljivost"
+          },
+          "transcode_audio_codec": {
+            "name": "Kodek pretvorjenega zvoka"
+          },
+          "subtitle_language": {
+            "name": "Jezik podnapisov"
+          },
+          "session_count": {
+            "name": "Število sej"
+          },
+          "can_show_messages": {
+            "name": "Lahko prikaže sporočila"
+          }
+        }
+      }
+    },
+    "notify": {
+      "all_screens": {
+        "name": "Sporočilo na vse zaslone"
+      },
+      "profile_message": {
+        "name": "Sporočilo za profil {profile}"
+      },
+      "device_message": {
+        "name": "Sporočilo"
+      }
+    }
+  },
+  "exceptions": {
+    "calendar_not_released": {
+      "message": "Ta profil ni več odobren za nadzorne plošče, zato njegov koledar ni prikazan."
+    },
+    "calendar_span_too_long": {
+      "message": "Koledar izdaj je mogoče naenkrat prebrati za največ {days} dni. Izberite krajše obdobje."
+    },
+    "calendar_failed": {
+      "message": "Koledarja izdaj ni bilo mogoče prebrati: {error}"
+    },
+    "setup_invalid_auth": {
+      "message": "Silo ne sprejme ključa API ({error}). Vnesite veljaven ključ."
+    },
+    "setup_insufficient_permissions": {
+      "message": "Ključi API ne omogočajo niti spremljanja predvajanj niti brskanja po knjižnici. Vnesite ključ z več dovoljenji."
+    },
+    "setup_redirected": {
+      "message": "Shranjeni naslov vodi na drugega ({error}). Znova nastavite integracijo z naslovom, na katerem je Silo dejansko dosegljiv."
+    },
+    "setup_not_silo": {
+      "message": "Na shranjenem naslovu se ne odziva noben podprt strežnik Silo ({error}). Preverite naslov in različico strežnika Silo."
+    },
+    "setup_cannot_connect": {
+      "message": "Strežnik Silo ni dosegljiv ali še ni pripravljen ({error}). Preverite, ali deluje."
+    },
+    "setup_invalid_url": {
+      "message": "Shranjeni naslov ni veljaven ({error}). Znova nastavite integracijo."
+    },
+    "no_session": {
+      "message": "Na {entity} se nič ne predvaja."
+    },
+    "control_unavailable": {
+      "message": "Ključ API ne dovoljuje upravljanja predvajanja. Potreben je skrbnikov ključ brez izbranih dovoljenj ali z dovoljenjem admin:sessions:control."
+    },
+    "messages_unavailable": {
+      "message": "Strežnik {server} z nastavljenimi ključi API ne sprejema sporočil. Potreben je skrbnikov ključ brez izbranih dovoljenj ali z dovoljenjem admin:sessions:control."
+    },
+    "message_empty": {
+      "message": "Sporočilo je prazno. Vnesite besedilo."
+    },
+    "message_too_long": {
+      "message": "Sporočilo je predolgo. Število znakov: {length}, največ dovoljeno: {limit}."
+    },
+    "title_too_long": {
+      "message": "Naslov je predolg. Število znakov: {length}, največ dovoljeno: {limit}."
+    },
+    "no_live_control": {
+      "message": "Predvajalnik nima sprotne povezave s strežnikom, zato zdaj ne more sprejeti ukazov. Aplikacije, ki se s strežnikom Silo povezujejo kot aplikacije Jellyfin, je nimajo nikoli."
+    },
+    "command_superseded": {
+      "message": "Do seje je prej prišel drug ukaz, zato je bil ta opuščen. Poskusite znova."
+    },
+    "session_gone": {
+      "message": "Seja se je že končala."
+    },
+    "control_denied": {
+      "message": "Silo je zavrnil ukaz, ker ključ API ne sme upravljati te seje. Preverite dovoljenja ključa in ali je njegov račun skrbniški."
+    },
+    "command_failed": {
+      "message": "Silo ni izvedel ukaza: {error}"
+    },
+    "no_loaded_entry": {
+      "message": "Naložen ni noben strežnik Silo. Nastavite integracijo ali počakajte, da se zažene."
+    },
+    "multiple_entries": {
+      "message": "Naloženih je več strežnikov Silo ({servers}). Izberite strežnik, ki mu je dejanje namenjeno."
+    },
+    "scan_unavailable": {
+      "message": "Ključi API za strežnik {server} ne dovoljujejo pregledov knjižnic ali pa jih strežnik ne ponuja. Zanje je potreben skrbnikov ključ brez izbranih dovoljenj."
+    },
+    "libraries_unavailable": {
+      "message": "Ključi API za strežnik {server} ne dovoljujejo osveževanja metapodatkov. Potreben je skrbnikov ključ brez izbranih dovoljenj."
+    },
+    "catalog_unavailable": {
+      "message": "Ključi API za strežnik {server} ne omogočajo brskanja po knjižnici. Potreben je ključ brez izbranih dovoljenj ali z dovoljenjem catalog:read, katerega račun ima profil."
+    },
+    "no_libraries": {
+      "message": "Knjižnice strežnika Silo še niso znane. Poskusite pozneje ali v dejanju navedite ID knjižnice."
+    },
+    "no_matching_library": {
+      "message": "Knjižnice vrste {library_type} ni. Vrste na tem strežniku: {types}."
+    },
+    "library_type_mismatch": {
+      "message": "Knjižnica {library} je vrste {actual_type}, ne {library_type}. Izpustite vrsto ali izberite drugo knjižnico."
+    },
+    "library_not_found": {
+      "message": "Na strežniku Silo ni knjižnice {library}. Preverite ime ali ID."
+    },
+    "unknown_profile": {
+      "message": "Profil {profile} za ta ključ API ne obstaja. Razpoložljivi profili: {profiles}."
+    },
+    "profile_not_released": {
+      "message": "Profil {profile} ni odobren za nadzorne plošče, zato ga lahko v tem dejanju uporabi samo skrbnik. Skrbnik ga lahko odobri v možnostih integracije ha-silo pod »Profili za nadzorno ploščo«."
+    },
+    "scan_failed": {
+      "message": "Pregleda ni bilo mogoče začeti za: {libraries}. Odgovor strežnika: {error}"
+    },
+    "refresh_failed": {
+      "message": "Osveževanja metapodatkov ni bilo mogoče začeti za: {libraries}. Odgovor strežnika: {error}"
+    },
+    "requests_unavailable": {
+      "message": "Ključi API za strežnik {server} ne morejo brati zahtev za vsebine. Potreben je skrbnikov ključ brez izbranih dovoljenj ali z dovoljenjem admin:monitor:read."
+    },
+    "request_decisions_unavailable": {
+      "message": "Ključi API za strežnik {server} ne smejo odločati o zahtevah za vsebine. Potreben je skrbnikov ključ brez izbranih dovoljenj."
+    },
+    "media_requests_disabled": {
+      "message": "Zahteve za vsebine so na strežniku {server} izklopljene. Skrbnik jih lahko vklopi v aplikaciji Silo."
+    },
+    "media_request_not_found": {
+      "message": "Na strežniku Silo ni zahteve za vsebino z ID-jem {request_id}."
+    },
+    "media_request_already_decided": {
+      "message": "O tej zahtevi ni več mogoče odločati, na primer ker je nekdo drug odločil prej. Nič se ni spremenilo. Odgovor strežnika: {error}"
+    },
+    "backup_running": {
+      "message": "Varnostno kopiranje ali obnovitev že poteka. Poskusite znova, ko se konča."
+    },
+    "backup_refused": {
+      "message": "Silo ni začel varnostnega kopiranja: {error}"
+    },
+    "item_not_found": {
+      "message": "Na strežniku Silo ni vsebine z ID-jem {content_id} ali pa je profil ne sme videti."
+    },
+    "authentication_failed": {
+      "message": "Silo ključa API ne sprejme več. Znova nastavite integracijo z veljavnim ključem."
+    },
+    "permission_denied": {
+      "message": "Silo je zavrnil zahtevo, ker ključ API ali profil tega ne sme: {error}"
+    },
+    "rate_limited": {
+      "message": "Silo prejema preveč zahtev. Poskusite znova čez trenutek."
+    },
+    "server_error": {
+      "message": "Silo zahteve ni mogel obdelati, zato poskusite pozneje: {error}"
+    },
+    "cannot_connect": {
+      "message": "Strežnik Silo ni bil dosegljiv. Preverite, ali deluje: {error}"
+    },
+    "request_failed": {
+      "message": "Silo je zavrnil zahtevo: {error}"
+    },
+    "invalid_content_id": {
+      "message": "To ni ID vsebine v aplikaciji Silo. Uporabite ID vsebine, na primer iz dejanja za iskanje."
+    },
+    "launcher_missing": {
+      "message": "Predvajalnik {launcher}, s katerim je povezan ta televizor, ne obstaja več ali ne more zaganjati aplikacij. Televizor znova povežite v možnostih integracije ha-silo."
+    },
+    "launcher_unavailable": {
+      "message": "Televizor ni dosegljiv, ker predvajalnik {launcher} ni na voljo. Vklopite televizor in poskusite znova."
+    },
+    "launcher_without_app": {
+      "message": "Manjka ID aplikacije Silo za {launcher}. Televizor znova povežite v možnostih integracije ha-silo."
+    },
+    "title_not_playable": {
+      "message": "Vsebina {content_id} ni ne film ne serija, zato je na televizorju ni mogoče zagnati."
+    },
+    "no_episode_to_play": {
+      "message": "Silo za {content_id} ne navaja naslednje epizode. Izberite epizodo."
+    },
+    "launch_failed": {
+      "message": "Televizorju prek {launcher} ni bilo mogoče naročiti predvajanja: {error}"
+    },
+    "start_not_confirmed": {
+      "message": "Televizor je prejel naročilo za predvajanje, vendar Silo ni zaznal začetka. Čakanje v sekundah: {seconds}. Aplikacija Silo morda čaka na izbiro profila, morda ni nameščena ali pa je televizor v pripravljenosti."
+    },
+    "browse_failed": {
+      "message": "Silo ni mogel našteti vsebin knjižnice: {error}"
+    },
+    "browse_not_released": {
+      "message": "Knjižnica tu ni prikazana, ker za nadzorne plošče ni odobren niti profil, ki je na tej napravi gledal nazadnje, niti profil, v imenu katerega deluje ha-silo. Skrbnik lahko enega od njiju odobri v možnostih integracije ha-silo pod »Profili za nadzorno ploščo«."
+    },
+    "play_not_released": {
+      "message": "To vsebino je treba poiskati v knjižnici, vendar za nadzorne plošče ni odobren niti profil, ki je na tej napravi gledal nazadnje, niti profil, v imenu katerega deluje ha-silo. Navedite ID filma ali epizode, kot vrsto vsebine pa movie ali episode. Druga možnost je, da skrbnik enega od profilov odobri v možnostih integracije ha-silo pod »Profili za nadzorno ploščo«."
+    },
+    "browse_not_found": {
+      "message": "Silo tega nima ali pa profil tega ne sme videti. Vrnite se nazaj in poskusite znova."
+    }
+  },
+  "services": {
+    "send_message": {
+      "name": "Pošlji sporočilo",
+      "description": "Prikaže sporočilo na vseh zaslonih, na katerih predvajalnik trenutno predvaja. Lahko vrne, ali je prispelo.",
+      "fields": {
+        "message": {
+          "name": "Sporočilo",
+          "description": "Besedilo za prikaz, največ 2048 znakov."
+        },
+        "title": {
+          "name": "Naslov",
+          "description": "Naslov nad besedilom, največ 256 znakov. Nekatere aplikacije ga ne prikažejo."
+        }
+      }
+    },
+    "terminate_session": {
+      "name": "Končaj sejo",
+      "description": "Konča, kar predvajalnik predvaja, in mu odvzame pravico do nadaljnjega pretakanja. Deluje tudi, če se predvajalnik na ustavitev ne odzove.",
+      "fields": {
+        "reason": {
+          "name": "Razlog",
+          "description": "Pošlje se predvajalniku, ki ga lahko pokaže gledalcu. Največ 1024 znakov."
+        }
+      }
+    },
+    "scan_library": {
+      "name": "Preglej knjižnico",
+      "description": "Začne iskati nove, spremenjene in odstranjene datoteke v eni knjižnici, v vseh iste vrste ali v vseh. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Lahko vrne začete preglede.",
+      "fields": {
+        "library_id": {
+          "name": "Knjižnica",
+          "description": "Ime ali ID ene knjižnice. ID je med atributi gumba za pregled te knjižnice."
+        },
+        "library_type": {
+          "name": "Vrsta knjižnice",
+          "description": "Omeji dejanje na knjižnice te vrste. Brez knjižnice in vrste zajame vse knjižnice."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "refresh_metadata": {
+      "name": "Osveži metapodatke",
+      "description": "Začne znova nalagati opise, slike in druge metapodatke za eno knjižnico, za vse iste vrste ali za vse. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Potreben je skrbnikov ključ API brez izbranih dovoljenj. Lahko vrne začeta opravila.",
+      "fields": {
+        "library_id": {
+          "name": "Knjižnica",
+          "description": "Ime ali ID ene knjižnice. ID je med atributi gumba za pregled te knjižnice."
+        },
+        "library_type": {
+          "name": "Vrsta knjižnice",
+          "description": "Omeji dejanje na knjižnice te vrste. Brez knjižnice in vrste zajame vse knjižnice."
+        },
+        "mode": {
+          "name": "Način",
+          "description": "Hitri način osveži le vsebine, ki to potrebujejo, na primer brez opisa ali slike. Popolni način osveži vse in traja precej dlje."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "mark_watched": {
+      "name": "Označi kot ogledano",
+      "description": "Za izbrani profil označi vsebino kot ogledano ali neogledano. Pri sezoni ali seriji to velja za vse epizode.",
+      "fields": {
+        "content_id": {
+          "name": "ID vsebine",
+          "description": "ID vsebine na strežniku Silo. Dobite ga z iskanjem, iz dogodkov knjižnice ali pri predvajalniku."
+        },
+        "watched": {
+          "name": "Ogledano",
+          "description": "Izklopite, če želite vsebino označiti kot neogledano."
+        },
+        "profile": {
+          "name": "Profil",
+          "description": "Ime ali ID profila, v imenu katerega se dejanje izvede. Če ga ne navedete, se uporabi profil, izbran za integracijo."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "set_favorite": {
+      "name": "Označi kot priljubljeno",
+      "description": "Doda vsebino med priljubljene izbranega profila ali jo odstrani.",
+      "fields": {
+        "content_id": {
+          "name": "ID vsebine",
+          "description": "ID vsebine na strežniku Silo. Dobite ga z iskanjem, iz dogodkov knjižnice ali pri predvajalniku."
+        },
+        "favorite": {
+          "name": "Priljubljeno",
+          "description": "Izklopite, če želite vsebino odstraniti iz priljubljenih."
+        },
+        "profile": {
+          "name": "Profil",
+          "description": "Ime ali ID profila, v imenu katerega se dejanje izvede. Če ga ne navedete, se uporabi profil, izbran za integracijo."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "search": {
+      "name": "Išči po knjižnici",
+      "description": "Išče po knjižnici, kot jo vidi profil. Vrne najdene vsebine z njihovimi ID-ji, njihovo število in ali je to število točno.",
+      "fields": {
+        "query": {
+          "name": "Iskano besedilo",
+          "description": "Kaj iščete, na primer naslov."
+        },
+        "media_type": {
+          "name": "Vrsta vsebine",
+          "description": "Poišče le vsebine te vrste."
+        },
+        "library_id": {
+          "name": "Knjižnica",
+          "description": "Ime ali ID knjižnice, po kateri iščete. Če je ne navedete, se išče po vseh."
+        },
+        "limit": {
+          "name": "Največ zadetkov",
+          "description": "Koliko vsebin naj dejanje največ vrne."
+        },
+        "profile": {
+          "name": "Profil",
+          "description": "Ime ali ID profila, v imenu katerega se dejanje izvede. Če ga ne navedete, se uporabi profil, izbran za integracijo."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "get_requests": {
+      "name": "Pridobi zahteve za vsebine",
+      "description": "Vrne zahteve za vsebine v eni fazi, najnovejše najprej, skupaj s tem, kdo jih je oddal. To lahko storijo le skrbniki Home Assistanta in avtomatizacije.",
+      "fields": {
+        "view": {
+          "name": "Faza",
+          "description": "Katere zahteve naj vrne. Če je ne izberete, vrne tiste, ki čakajo na odobritev."
+        },
+        "limit": {
+          "name": "Omejitev",
+          "description": "Največje število vrnjenih zahtev."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "approve_request": {
+      "name": "Odobri zahtevo za vsebino",
+      "description": "Odobri zahtevo, ki čaka na odobritev. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Potreben je skrbnikov ključ API brez izbranih dovoljenj.",
+      "fields": {
+        "request_id": {
+          "name": "ID zahteve",
+          "description": "ID zahteve na strežniku Silo. Dobite ga z dejanjem, ki vrne zahteve za vsebine, ali iz dogodkov o zahtevah."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "decline_request": {
+      "name": "Zavrni zahtevo za vsebino",
+      "description": "Zavrne zahtevo, ki še ni bila poslana strežniku za prenose. To lahko storijo le skrbniki Home Assistanta in avtomatizacije. Potreben je skrbnikov ključ API brez izbranih dovoljenj.",
+      "fields": {
+        "request_id": {
+          "name": "ID zahteve",
+          "description": "ID zahteve na strežniku Silo. Dobite ga z dejanjem, ki vrne zahteve za vsebine, ali iz dogodkov o zahtevah."
+        },
+        "reason": {
+          "name": "Razlog",
+          "description": "Shrani se pri zahtevi. Ena vrstica, največ 500 znakov."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    },
+    "get_item": {
+      "name": "Pridobi podrobnosti vsebine",
+      "description": "Vrne podrobnosti ene vsebine: opis, ocene, igralce, slike ter ali jo je profil ogledal ali označil kot priljubljeno. Povezave do slik kmalu potečejo, zato jih ne shranjujte.",
+      "fields": {
+        "content_id": {
+          "name": "ID vsebine",
+          "description": "ID vsebine na strežniku Silo. Dobite ga z iskanjem, iz dogodkov knjižnice ali pri predvajalniku."
+        },
+        "profile": {
+          "name": "Profil",
+          "description": "Ime ali ID profila, v imenu katerega se dejanje izvede. Če ga ne navedete, se uporabi profil, izbran za integracijo."
+        },
+        "config_entry_id": {
+          "name": "Strežnik Silo",
+          "description": "Strežnik, ki mu je dejanje namenjeno. Če je nastavljen le eden, ga ni treba izbrati."
+        }
+      }
+    }
+  },
+  "selector": {
+    "media_browser": {
+      "options": {
+        "continue_watching": "Nadaljuj z ogledom",
+        "recently_added": "Nedavno dodano",
+        "more": "Več",
+        "season": "Sezona",
+        "specials": "Posebne epizode"
+      }
+    },
+    "library_type": {
+      "options": {
+        "movies": "Filmi",
+        "series": "Serije",
+        "mixed": "Mešano",
+        "audiobooks": "Zvočne knjige",
+        "ebooks": "E-knjige",
+        "podcasts": "Podkasti",
+        "manga": "Manga"
+      }
+    },
+    "release_words": {
+      "options": {
+        "series_premiere": "Premiera serije",
+        "season_premiere": "Premiera sezone",
+        "finale": "Zadnja epizoda sezone",
+        "digital": "Digitalna izdaja",
+        "physical": "Izdaja na disku",
+        "watched": "Ogledano"
+      }
+    },
+    "request_view": {
+      "options": {
+        "needs_approval": "Čakajo na odobritev",
+        "in_progress": "V obdelavi",
+        "failed": "Neuspele",
+        "done": "Zaključene"
+      }
+    },
+    "refresh_mode": {
+      "options": {
+        "quick": "Hitri",
+        "full": "Popolni"
+      }
+    },
+    "media_type": {
+      "options": {
+        "movie": "Film",
+        "series": "Serija",
+        "episode": "Epizoda",
+        "audiobook": "Zvočna knjiga",
+        "ebook": "E-knjiga",
+        "manga": "Manga",
+        "video": "Filmi in serije"
+      }
+    }
+  }
+}

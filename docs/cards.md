@@ -1,19 +1,19 @@
 # Dashboard cards
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
-Silomatic brings three cards for Home Assistant dashboards. They are installed with
+ha-silo brings three cards for Home Assistant dashboards. They are installed with
 the integration: there is no resource to add and nothing to download.
 
-- **Silomatic: now playing** shows what one profile or one device is playing, with
+- **ha-silo: now playing** shows what one profile or one device is playing, with
   controls and, if you want, a box for writing a message to that screen.
-- **Silomatic: who is watching** lists everyone who is watching something right now.
-- **Silomatic: library** shows a shelf of titles from the library of one profile:
+- **ha-silo: who is watching** lists everyone who is watching something right now.
+- **ha-silo: library** shows a shelf of titles from the library of one profile:
   recently added, continue watching, favorites and more, with the details of a
   title one tap away.
 
-The first two cards read the media players that Silomatic creates and nothing
-else. The library card asks Silomatic for titles, and Silomatic asks Silo. No card
+The first two cards read the media players that ha-silo creates and nothing
+else. The library card asks ha-silo for titles, and ha-silo asks Silo. No card
 talks to the Silo server itself, and no picture is loaded from it directly.
 
 > **Tried in one real Home Assistant so far**, version 2026.12.3 with a real Silo
@@ -37,18 +37,18 @@ reload the page once. Do the same if they show "Configuration error" after a
 restart: a page that was opened while Home Assistant was still starting does not
 know them yet.
 
-## Silomatic: now playing
+## ha-silo: now playing
 
 ![The now playing card in its two layouts, light and dark](images/card-now-playing.webp)
 
 ```yaml
-type: custom:silomatic-now-playing-card
-entity: media_player.silomatic_living_room_tv
+type: custom:ha-silo-now-playing-card
+entity: media_player.ha_silo_living_room_tv
 ```
 
 | Option | Default | What it does |
 |---|---|---|
-| `entity` | none, required | A media player of Silomatic: a profile or a playback device. |
+| `entity` | none, required | A media player of ha-silo: a profile or a playback device. |
 | `title` | none | A heading above the card. |
 | `layout` | `horizontal` | `horizontal` puts the poster beside the text. `cover` fills the card with the poster and writes on it. |
 | `show_poster` | `true` | The poster or episode picture. |
@@ -72,13 +72,13 @@ Things to know:
 - **Silo's players have no volume of their own.** The slider sets the volume of
   the entity you name in `volume_entity`, and the card does not check that this
   is the same room.
-- **The message box** sends the text with the action `silomatic.send_message` and
+- **The message box** sends the text with the action `ha_silo.send_message` and
   writes below the box what became of it: shown, shown on some screens, sent
   without a confirmation, or not sent and why. See
   [On-screen messages](messages.md) for what Silo needs for
   a message to arrive. When Silo cannot reach a screen, the box is closed and
   says so.
-- **The poster is a large one** if Silomatic can read the library and the profile
+- **The poster is a large one** if ha-silo can read the library and the profile
   you chose during the setup can see the title. Otherwise it is the small one
   that belongs to the stream, which looks soft in the layout `cover`.
 - **A movie shows no year**, because the media player holds none.
@@ -86,8 +86,8 @@ Things to know:
 A card with everything switched on:
 
 ```yaml
-type: custom:silomatic-now-playing-card
-entity: media_player.silomatic_living_room_tv
+type: custom:ha-silo-now-playing-card
+entity: media_player.ha_silo_living_room_tv
 title: Living room
 layout: cover
 show_technical: true
@@ -97,22 +97,22 @@ volume_entity: media_player.living_room_receiver
 idle: hide
 ```
 
-## Silomatic: who is watching
+## ha-silo: who is watching
 
 ![The who is watching card, light and dark](images/card-who-is-watching.webp)
 
 ```yaml
-type: custom:silomatic-who-is-watching-card
+type: custom:ha-silo-who-is-watching-card
 ```
 
-Without options the card finds Silomatic's players by itself and shows one row for
+Without options the card finds ha-silo's players by itself and shows one row for
 each that is playing or paused, the playing ones first.
 
 | Option | Default | What it does |
 |---|---|---|
 | `title` | none | A heading above the list, with the number of streams beside it. |
 | `entities` | none | A list of media players to follow. With it, `players` is ignored. |
-| `players` | `auto` | Which of Silomatic's players to follow when `entities` is not given: `devices`, `profiles`, or `auto`. |
+| `players` | `auto` | Which of ha-silo's players to follow when `entities` is not given: `devices`, `profiles`, or `auto`. |
 | `show_poster` | `true` | A small poster in each row. |
 | `show_progress` | `true` | A progress bar and the time that is left. |
 | `show_technical` | `false` | Direct play or converted, resolution, codecs, bitrate, local or remote. |
@@ -133,13 +133,13 @@ Things to know:
   is missing.
 - A tap on a row opens the usual dialog of that media player.
 
-## Silomatic: library
+## ha-silo: library
 
 ![The library card with a featured title and as a list](images/card-library.webp)
 
 ```yaml
-type: custom:silomatic-library-card
-entity: media_player.silomatic_anna
+type: custom:ha-silo-library-card
+entity: media_player.ha_silo_anna
 ```
 
 A shelf of titles, as one Silo profile sees them: with that profile's age limit,
@@ -153,7 +153,7 @@ favorite, opened in Silo, or its trailer opened in a new tab.
 ![The details of a movie and of a series, opened from the library card](images/card-library-details.webp)
 
 **It can start a title on a TV, as an experiment.** Pair a TV in the options of
-Silomatic first, as [Start a title on a TV](launch.md) describes. The details then
+ha-silo first, as [Start a title on a TV](launch.md) describes. The details then
 have a button "Play on ..." with the name of the TV, or a choice when you paired
 several. Without a paired TV there is no such button. "Open in Silo" opens the
 title's page in Silo's web app, in a new tab.
@@ -161,9 +161,9 @@ title's page in Silo's web app, in a new tab.
 ### Before you start
 
 - `entity` has to be the player of a **profile**, not of a device, and the
-  profile has to belong to the account whose API key Silomatic uses.
+  profile has to belong to the account whose API key ha-silo uses.
 - **An administrator decides which profiles the card may show**, in the options
-  of Silomatic under "Profiles for the dashboard". Until somebody chooses, these
+  of ha-silo under "Profiles for the dashboard". Until somebody chooses, these
   are the profiles without a PIN. For any other profile the card says that its
   library is not released.
 - **Everybody who can open the dashboard sees the library of that profile**,
@@ -178,7 +178,7 @@ title's page in Silo's web app, in a new tab.
 
 | Option | Default | What it does |
 |---|---|---|
-| `entity` | none, required | The Silomatic media player of the profile. |
+| `entity` | none, required | The ha-silo media player of the profile. |
 | `title` | none | A heading above the shelf. For a library and for search results the number of titles stands beside it, when Silo knows it exactly. |
 | `source` | `recently_added` | What to show: `recently_added`, `continue_watching`, `next_up`, `favorites` or `library`. |
 | `library` | all | The id of one library. The form lists them by name. |
@@ -210,8 +210,8 @@ Movies nobody on this profile has watched yet, the best rated first, in a grid
 with a search field:
 
 ```yaml
-type: custom:silomatic-library-card
-entity: media_player.silomatic_anna
+type: custom:ha-silo-library-card
+entity: media_player.ha_silo_anna
 title: What to watch
 source: library
 media_type: movie
@@ -224,7 +224,7 @@ show_search: true
 
 Things to know:
 
-- **The shelf keeps itself up to date.** Silomatic tells the card when the library
+- **The shelf keeps itself up to date.** ha-silo tells the card when the library
   or the profile's progress changes, and a card reads again at least every 12
   hours. While Silo does not answer, the titles already on show stay.
 - **The mark for who is watching** appears on movies, on episodes, and on a
@@ -238,7 +238,7 @@ Things to know:
 - **"Play on ..." for a series** starts the next episode of the profile that
   watched on that TV last, not of the profile the card shows. If nothing starts,
   the details say why.
-- **"Open in Silo" leads to the server address** that Silomatic uses, unless an
+- **"Open in Silo" leads to the server address** that ha-silo uses, unless an
   administrator enters another one in the options under "Address for Open in
   Silo". That address must be reachable from the device you tap on.
 - **Titles and descriptions are shown as Silo sends them.** They are not
@@ -248,9 +248,9 @@ What the card says when something is wrong:
 
 | Message | What to do |
 |---|---|
-| This profile's library is not released for you | Release the profile in the options of Silomatic, or ask an administrator. The Home Assistant user also needs the right to see the player. |
+| This profile's library is not released for you | Release the profile in the options of ha-silo, or ask an administrator. The Home Assistant user also needs the right to see the player. |
 | This profile's library can't be read | The profile belongs to another account than the API key, or the key lacks a permission. |
-| Silomatic has no profile under this player, or is still starting | Choose the player of a profile. A device has no library. Right after a restart the message goes away by itself. |
+| ha-silo has no profile under this player, or is still starting | Choose the player of a profile. A device has no library. Right after a restart the message goes away by itself. |
 
 ## Loading the cards by hand
 
@@ -260,7 +260,7 @@ this address under **Settings → Dashboards → Resources** with the type
 **JavaScript module**:
 
 ```text
-/silomatic_frontend/silomatic-cards.js
+/ha_silo_frontend/ha-silo-cards.js
 ```
 
 It always leads to the files of the installed version.

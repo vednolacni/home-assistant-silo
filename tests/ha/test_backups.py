@@ -23,9 +23,9 @@ from tests.ha.conftest import (
     state_of,
 )
 
-LAST = "sensor.silomatic_last_backup"
-PROBLEM = "binary_sensor.silomatic_backup_problem"
-BUTTON = "button.silomatic_backup_now"
+LAST = "sensor.ha_silo_last_backup"
+PROBLEM = "binary_sensor.ha_silo_backup_problem"
+BUTTON = "button.ha_silo_backup_now"
 ENTITIES = {LAST, PROBLEM, BUTTON}
 
 
@@ -207,4 +207,4 @@ async def test_backups_that_cannot_be_read(
     silo.fail("/admin/backups", 503)
     await poll(hass, entry, "backups")
     assert {state_of(hass, entity_id) for entity_id in ENTITIES} == {"unavailable"}
-    assert state_of(hass, "sensor.silomatic_cpu_usage") == "17"
+    assert state_of(hass, "sensor.ha_silo_cpu_usage") == "17"

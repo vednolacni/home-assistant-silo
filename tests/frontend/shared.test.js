@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { translator } from "../../custom_components/silomatic/frontend/i18n.js";
+import { translator } from "../../custom_components/ha_silo/frontend/i18n.js";
 import {
   activePlayers,
   canShowMessages,
@@ -12,8 +12,8 @@ import {
   formatClock,
   formatDuration,
   isOn,
-  isSilomaticPlayer,
-  isSilomaticProfile,
+  isHaSiloPlayer,
+  isHaSiloProfile,
   messageOutcome,
   nowConfig,
   oneRowPerStream,
@@ -25,13 +25,13 @@ import {
   transportControls,
   volumeControls,
   whoConfig,
-} from "../../custom_components/silomatic/frontend/shared.js";
+} from "../../custom_components/ha_silo/frontend/shared.js";
 
 const NOW = Date.parse("2026-12-26T20:00:00Z");
 const ago = (seconds) => new Date(NOW - seconds * 1000).toISOString();
 const plain = (text) => text.replace(/[\u00a0\u202f]/g, " ");
 
-function player(state, attributes = {}, entityId = "media_player.silomatic_test") {
+function player(state, attributes = {}, entityId = "media_player.ha_silo_test") {
   return { entity_id: entityId, state, attributes };
 }
 
@@ -170,7 +170,7 @@ test("title lines of an episode", () => {
     title: "Harbour",
     subtitle: "S01E02 · Low Tide",
   });
-  // Silomatic repeats the series when the episode has no title.
+  // ha-silo repeats the series when the episode has no title.
   assert.equal(titleLines({ ...episode, media_title: "Harbour" }).subtitle, "S01E02");
   assert.equal(
     titleLines({ media_series_title: "Harbour", media_title: "Low Tide" }).subtitle,
@@ -278,28 +278,28 @@ test("technical badges", () => {
 function house({ devices = true, registry = true } = {}) {
   const entity = (entityId, deviceId, more = {}) => ({
     entity_id: entityId,
-    platform: "silomatic",
+    platform: "ha_silo",
     device_id: deviceId,
     ...more,
   });
   const entities = [
-    entity("media_player.silomatic_ana", "server", { name: "Ana" }),
-    entity("media_player.silomatic_bor", "server", { name: "Bor" }),
-    entity("sensor.silomatic_streams", "server", { name: "Streams" }),
+    entity("media_player.ha_silo_ana", "server", { name: "Ana" }),
+    entity("media_player.ha_silo_bor", "server", { name: "Bor" }),
+    entity("sensor.ha_silo_streams", "server", { name: "Streams" }),
     entity("media_player.other", "other", { platform: "cast" }),
     ...(devices
       ? [
-          entity("media_player.silomatic_tv", "tv"),
-          entity("media_player.silomatic_tablet", "tablet"),
-          entity("media_player.silomatic_old", "old", { hidden: true }),
+          entity("media_player.ha_silo_tv", "tv"),
+          entity("media_player.ha_silo_tablet", "tablet"),
+          entity("media_player.ha_silo_old", "old", { hidden: true }),
         ]
       : []),
   ];
   const states = [
-    player("playing", { friendly_name: "Tablet 10" }, "media_player.silomatic_tablet"),
-    player("paused", { friendly_name: "Attic" }, "media_player.silomatic_tv"),
-    player("playing", { friendly_name: "Tablet 9" }, "media_player.silomatic_ana"),
-    player("idle", { friendly_name: "Bor" }, "media_player.silomatic_bor"),
+    player("playing", { friendly_name: "Tablet 10" }, "media_player.ha_silo_tablet"),
+    player("paused", { friendly_name: "Attic" }, "media_player.ha_silo_tv"),
+    player("playing", { friendly_name: "Tablet 9" }, "media_player.ha_silo_ana"),
+    player("idle", { friendly_name: "Bor" }, "media_player.ha_silo_bor"),
   ];
   return {
     states: Object.fromEntries(states.map((item) => [item.entity_id, item])),
@@ -310,8 +310,8 @@ function house({ devices = true, registry = true } = {}) {
   };
 }
 
-const DEVICES = ["media_player.silomatic_tv", "media_player.silomatic_tablet"];
-const PROFILES = ["media_player.silomatic_ana", "media_player.silomatic_bor"];
+const DEVICES = ["media_player.ha_silo_tv", "media_player.ha_silo_tablet"];
+const PROFILES = ["media_player.ha_silo_ana", "media_player.ha_silo_bor"];
 
 test("devices and profiles are told apart", () => {
   const hass = house();
@@ -332,22 +332,22 @@ test("auto shows every stream once, by its device where Silo names one", () => {
   const add = (id, state, session) => {
     states[id] = player(state, { session_id: session }, id);
   };
-  add("media_player.silomatic_tv", "playing", "one");
-  add("media_player.silomatic_tablet", "idle");
-  add("media_player.silomatic_ana", "playing", "one");
-  add("media_player.silomatic_bor", "paused", "two");
+  add("media_player.ha_silo_tv", "playing", "one");
+  add("media_player.ha_silo_tablet", "idle");
+  add("media_player.ha_silo_ana", "playing", "one");
+  add("media_player.ha_silo_bor", "paused", "two");
   const hass = { ...house(), states };
   const shown = () =>
     activePlayers(hass, oneRowPerStream(hass, findPlayers(hass, "auto")), "en").map(
       (item) => item.entity_id,
     );
-  assert.deepEqual(shown(), ["media_player.silomatic_tv", "media_player.silomatic_bor"]);
+  assert.deepEqual(shown(), ["media_player.ha_silo_tv", "media_player.ha_silo_bor"]);
   // The TV has gone on to a stream of its own: now there are two.
-  add("media_player.silomatic_tv", "playing", "three");
+  add("media_player.ha_silo_tv", "playing", "three");
   assert.equal(shown().length, 3);
   // Without the id of a session nothing says that two streams are one.
-  add("media_player.silomatic_tv", "playing");
-  add("media_player.silomatic_ana", "playing");
+  add("media_player.ha_silo_tv", "playing");
+  add("media_player.ha_silo_ana", "playing");
   assert.equal(shown().length, 3);
 });
 
@@ -355,21 +355,21 @@ test("rows: playing first, then by name", () => {
   const hass = house();
   const ids = (list) => activePlayers(hass, list, "en").map((item) => item.entity_id);
   assert.deepEqual(ids([...DEVICES, ...PROFILES, "media_player.gone"]), [
-    "media_player.silomatic_ana",
-    "media_player.silomatic_tablet",
-    "media_player.silomatic_tv",
+    "media_player.ha_silo_ana",
+    "media_player.ha_silo_tablet",
+    "media_player.ha_silo_tv",
   ]);
 });
 
 test("a new card starts with a player that plays", () => {
-  assert.equal(suggestPlayer(house()), "media_player.silomatic_tablet");
+  assert.equal(suggestPlayer(house()), "media_player.ha_silo_tablet");
   assert.equal(suggestPlayer({ states: {}, entities: {} }), "");
-  assert.equal(isSilomaticPlayer(house(), "media_player.silomatic_ana"), true);
-  assert.equal(isSilomaticPlayer(house(), "media_player.other"), false);
-  assert.equal(isSilomaticPlayer(house(), "media_player.unknown"), false);
-  assert.equal(isSilomaticProfile(house(), "media_player.silomatic_ana"), true);
-  assert.equal(isSilomaticProfile(house(), "media_player.silomatic_tv"), false);
-  assert.equal(isSilomaticProfile(house(), "media_player.other"), false);
+  assert.equal(isHaSiloPlayer(house(), "media_player.ha_silo_ana"), true);
+  assert.equal(isHaSiloPlayer(house(), "media_player.other"), false);
+  assert.equal(isHaSiloPlayer(house(), "media_player.unknown"), false);
+  assert.equal(isHaSiloProfile(house(), "media_player.ha_silo_ana"), true);
+  assert.equal(isHaSiloProfile(house(), "media_player.ha_silo_tv"), false);
+  assert.equal(isHaSiloProfile(house(), "media_player.other"), false);
 });
 
 /* ---------- Options ---------- */
@@ -401,7 +401,7 @@ test("options of the who is watching card", () => {
 /* ---------- Messages ---------- */
 
 test("the answer to a message in words", () => {
-  const id = "media_player.silomatic_tv";
+  const id = "media_player.ha_silo_tv";
   const outcome = (result, tag = "en") =>
     messageOutcome({ response: result && { [id]: result } }, id, translator(tag));
   const sent = (sessions, acknowledged) => ({ status: "sent", sessions, accepted: 1, acknowledged });
@@ -430,7 +430,7 @@ test("the answer to a message in words", () => {
 });
 
 test("a known reason for a failed message is worded in the user's language", () => {
-  const id = "media_player.silomatic_tv";
+  const id = "media_player.ha_silo_tv";
   const text = (result, tag) =>
     messageOutcome({ response: { [id]: { status: "failed", ...result } } }, id, translator(tag)).text;
   const codes = [
@@ -446,13 +446,13 @@ test("a known reason for a failed message is worded in the user's language", () 
     for (const each of texts) assert.doesNotMatch(each, /Raw|_/);
   }
   assert.equal(text({ error_code: "session_gone" }, "en"), "Not sent: playback has ended");
-  // A newer Silomatic may know reasons this card does not.
+  // A newer ha-silo may know reasons this card does not.
   assert.equal(text({ error_code: "holidays", error: "Closed." }, "sl"), "Ni poslano: Closed.");
   assert.equal(text({ error_code: "toString", error: "Closed." }, "en"), "Not sent: Closed.");
   assert.equal(text({ error_code: "holidays" }, "en"), "Not sent");
 });
 
-test("the message box is closed only when Silomatic says that nothing would arrive", () => {
+test("the message box is closed only when ha-silo says that nothing would arrive", () => {
   assert.equal(canShowMessages(player("playing", { can_show_messages: false })), false);
   assert.equal(canShowMessages(player("paused", { can_show_messages: true })), true);
   assert.equal(canShowMessages(player("playing")), true);

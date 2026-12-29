@@ -1,8 +1,8 @@
 # Start a title on a TV
 
-Part of the [Silomatic documentation](../README.md#documentation).
+Part of the [ha-silo documentation](../README.md#documentation).
 
-Silomatic can start a movie, an episode or a series on a TV: from an automation, from
+ha-silo can start a movie, an episode or a series on a TV: from an automation, from
 Home Assistant's media browser, and from the library card.
 
 > **This is an experiment. It has worked on one Android TV so far**, with version 1.2.0
@@ -10,7 +10,7 @@ Home Assistant's media browser, and from the library card.
 > tried an Apple TV or a Roku yet. The form of those two commands was worked out by
 > reading the source code of Home Assistant and of the Silo apps.
 
-Silo's server cannot start anything on a device by itself. So Silomatic takes a detour:
+Silo's server cannot start anything on a device by itself. So ha-silo takes a detour:
 it asks the integration that already controls the TV in Home Assistant to open the
 title in the Silo app. Then it watches the server to see whether the title plays.
 
@@ -28,7 +28,7 @@ please tell us in an issue what happened, with the integration and the model of 
 
 - The Silo app on the TV, signed in to this server.
 - One of the four integrations, set up for the same TV.
-- The TV as a device in Silomatic. It appears once it has played something from Silo,
+- The TV as a device in ha-silo. It appears once it has played something from Silo,
   as long as the entities for playback devices are turned on in the options.
 - For series and for the media browser, an API key that may read the library
   (`catalog:read`), and a profile that is released in the options, as described
@@ -37,11 +37,11 @@ please tell us in an issue what happened, with the integration and the model of 
 
 ## Pair a TV
 
-1. Open **Settings → Devices & services → Silomatic → Configure** and choose
+1. Open **Settings → Devices & services → ha-silo → Configure** and choose
    **Play on a TV (experimental)**.
 2. Under **Playback device**, choose the device as Silo knows it.
 3. Under **Media player of the same TV**, choose the player that the other
-   integration made for that TV. Silomatic suggests one if exactly one of
+   integration made for that TV. ha-silo suggests one if exactly one of
    the four integrations has the network address from which the device played last.
    Check the suggestion.
 4. For a Roku, enter the **App ID** of the Silo app. To find it, open the app on the Roku and
@@ -54,7 +54,7 @@ after you rename the entity of its media player.
 ## Before you start something
 
 - **It plays as the profile that is open on the TV**, whoever starts it and whichever
-  profile a card shows. What is watched counts for that profile. Silomatic cannot choose
+  profile a card shows. What is watched counts for that profile. ha-silo cannot choose
   another one.
 - **The profile picker stops it.** If the app asks who is watching, nothing plays
   until somebody chooses.
@@ -67,30 +67,30 @@ after you rename the entity of its media player.
 ## From an automation
 
 A paired TV takes Home Assistant's own action `media_player.play_media`. Use the media
-player that Silomatic made for the device, not the one of the other integration:
+player that ha-silo made for the device, not the one of the other integration:
 
 ```yaml
 action: media_player.play_media
 target:
-  entity_id: media_player.silomatic_living_room_tv
+  entity_id: media_player.ha_silo_living_room_tv
 data:
   media_content_type: movie
   media_content_id: "4f1c2a"
 ```
 
 - `media_content_id` is Silo's ID of the title. You get it from the action
-  `silomatic.search` or from the attribute `media_content_id` of a player that plays the
+  `ha_silo.search` or from the attribute `media_content_id` of a player that plays the
   title. A link such as `silo://play/<id>` or `silo://item/<id>` works, too.
 - `media_content_type` is `movie`, `episode` or `series`. For `movie` and `episode`
-  Silomatic reads nothing in the library. For any other word it looks the title up.
-- **For a series** Silomatic starts the episode that is next for the profile
+  ha-silo reads nothing in the library. For any other word it looks the title up.
+- **For a series** ha-silo starts the episode that is next for the profile
   [whose library is used](#whose-library-is-used). If there is none, the action fails.
   Name a movie or an episode yourself then.
 - The options `enqueue` and `announce` have no effect.
 
 The action ends when Silo sees the title play on the TV. With Silo's app open, that
 took a second or two on the TV it was tried on. The action fails after 20 seconds
-without it, and Silomatic does not try again by itself. In an automation that should go on
+without it, and ha-silo does not try again by itself. In an automation that should go on
 regardless, set `continue_on_error: true`.
 
 Turn on the TV, wait until its media player is there, and start the next episode:
@@ -110,7 +110,7 @@ actions:
   - delay: "00:00:10"
   - action: media_player.play_media
     target:
-      entity_id: media_player.silomatic_living_room_tv
+      entity_id: media_player.ha_silo_living_room_tv
     data:
       media_content_type: series
       media_content_id: "9b77e0"
@@ -130,7 +130,7 @@ actions:
 also one who may not use that player: Home Assistant does not check rights for browsing.
 So the media browser shows only the library of a profile that you released.
 
-Whoever starts a title needs the right to control both players, Silomatic's and the other
+Whoever starts a title needs the right to control both players, ha-silo's and the other
 integration's.
 
 ## Whose library is used
@@ -141,7 +141,7 @@ one profile. It has to be among the "Profiles for the dashboard" in the
 
 1. the profile that watched on this TV last, if it belongs to the account of your API key
    and is released;
-2. otherwise the profile that Silomatic works as, if that one is released.
+2. otherwise the profile that ha-silo works as, if that one is released.
 
 If neither is, the media browser shows an error instead of a library. Before you save the
 options for the first time, every profile without a PIN is released. A profile that gets its
@@ -157,10 +157,10 @@ counts only for the account whose key reads the library.
 | The media player that this TV is paired with no longer exists or cannot start apps | It was removed or renamed. Pair the TV again. |
 | The ID of the Silo app is missing | Pair the Roku again and enter the ID. |
 | The TV could not be told to play the title | The other integration refused. Its own words follow in the message. |
-| This is not the ID of a title in Silo | Check the ID. Silomatic passes on letters, digits, hyphens and similar signs only, never a whole command. |
+| This is not the ID of a title in Silo | Check the ID. ha-silo passes on letters, digits, hyphens and similar signs only, never a whole command. |
 | The item is neither a movie nor a series | Books and music do not play on a TV this way. |
 | Silo names no episode to play next | Choose an episode yourself. |
-| The library is not shown here, or the title has to be looked up, but no profile is released | Release one of the two profiles [named above](#whose-library-is-used) under "Profiles for the dashboard" in the options of Silomatic. To start a title without that, use the ID of a movie or an episode with `movie` or `episode`. |
+| The library is not shown here, or the title has to be looked up, but no profile is released | Release one of the two profiles [named above](#whose-library-is-used) under "Profiles for the dashboard" in the options of ha-silo. To start a title without that, use the ID of a movie or an episode with `movie` or `episode`. |
 | The API keys cannot browse the library | Use a key with `catalog:read` whose account has a profile. |
 
 ## Limits
@@ -172,5 +172,5 @@ counts only for the account whose key reads the library.
   playing, and is not opened again.
 - Some apps report a different ID for what they play. Then the message may say that
   nothing started although it did. Please report this as well.
-- Silomatic knows the last network address of a TV only since its last start. If it
+- ha-silo knows the last network address of a TV only since its last start. If it
   suggests nothing, play something on the TV and open the form again.

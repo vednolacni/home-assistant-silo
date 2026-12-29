@@ -16,21 +16,21 @@ from tests.ha.conftest import (
     attributes,
     connect,
     entity_ids,
+    ha_silo_timers,
     lifecycle,
     make_entry,
     poll,
     setup_entry,
-    silomatic_timers,
     state_of,
     wait_for,
 )
 
-TIME = "sensor.silomatic_watch_time_today"
-PLAYS = "sensor.silomatic_plays_today"
-MARTA_TIME = "sensor.silomatic_marta_watch_time_today"
-MARTA_PLAYS = "sensor.silomatic_marta_plays_today"
+TIME = "sensor.ha_silo_watch_time_today"
+PLAYS = "sensor.ha_silo_plays_today"
+MARTA_TIME = "sensor.ha_silo_marta_watch_time_today"
+MARTA_PLAYS = "sensor.ha_silo_marta_plays_today"
 PEOPLE = "/admin/insights/people"
-TIMER = "silomatic insights read"
+TIMER = "ha_silo insights read"
 
 
 async def test_the_totals_of_the_server(
@@ -64,7 +64,7 @@ async def test_sensors_of_a_profile_start_disabled(
     ines = silo.add_user("ines", profiles=("Ines",))
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     registry = er.async_get(hass)
-    for entity_id in (MARTA_TIME, MARTA_PLAYS, "sensor.silomatic_ines_watch_time_today"):
+    for entity_id in (MARTA_TIME, MARTA_PLAYS, "sensor.ha_silo_ines_watch_time_today"):
         registered = registry.async_get(entity_id)
         assert registered is not None, entity_id
         assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
@@ -77,7 +77,7 @@ async def test_sensors_of_a_profile_start_disabled(
     assert float(state_of(hass, MARTA_PLAYS)) == 1
     assert attributes(hass, MARTA_TIME)["friendly_name"] == "Silo Watch time today (Marta)"
     # No row in the answer means that nothing was watched.
-    assert float(state_of(hass, "sensor.silomatic_ines_watch_time_today")) == 0
+    assert float(state_of(hass, "sensor.ha_silo_ines_watch_time_today")) == 0
     assert ines["id"]
 
 
@@ -88,12 +88,12 @@ async def test_profiles_come_and_go(hass: HomeAssistant, silo: FakeSilo, admin_k
 
     await entry.runtime_data.server.async_refresh_directory()
     await hass.async_block_till_done()
-    assert "sensor.silomatic_kids_plays_today" in entity_ids(hass, entry)
+    assert "sensor.ha_silo_kids_plays_today" in entity_ids(hass, entry)
 
     silo.profiles[silo.owner["id"]].remove(kids)
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert "sensor.silomatic_kids_plays_today" not in entity_ids(hass, entry)
+    assert "sensor.ha_silo_kids_plays_today" not in entity_ids(hass, entry)
     assert MARTA_PLAYS in entity_ids(hass, entry)
 
 
@@ -105,15 +105,15 @@ async def test_a_session_that_ended_is_counted_soon(
     rows = [silo.add_session(), silo.add_session()]
     for row in rows:
         await lifecycle(silo, "started", row)
-    await wait_for(lambda: state_of(hass, "sensor.silomatic_active_streams") == "2", "the sessions")
+    await wait_for(lambda: state_of(hass, "sensor.ha_silo_active_streams") == "2", "the sessions")
     clock.move(100)
     silo.clear_requests()
 
     silo.add_viewing(dt_util.now().date(), 1200, plays=2)
     for row in rows:
         await lifecycle(silo, "stopped", row)
-    await wait_for(lambda: state_of(hass, "sensor.silomatic_active_streams") == "0", "the end")
-    assert silomatic_timers(hass).count(TIMER) == 1
+    await wait_for(lambda: state_of(hass, "sensor.ha_silo_active_streams") == "0", "the end")
+    assert ha_silo_timers(hass).count(TIMER) == 1
     assert not silo.requests_to(PEOPLE)
     await clock.advance(11)
 
@@ -129,7 +129,7 @@ async def test_never_more_than_one_read_a_minute(
     row = silo.add_session()
     await lifecycle(silo, "started", row)
     await lifecycle(silo, "stopped", row)
-    await wait_for(lambda: TIMER in silomatic_timers(hass), "the timer")
+    await wait_for(lambda: TIMER in ha_silo_timers(hass), "the timer")
     silo.clear_requests()
 
     await clock.advance(11)
@@ -141,17 +141,17 @@ async def test_never_more_than_one_read_a_minute(
     row = silo.add_session()
     await lifecycle(silo, "started", row)
     await lifecycle(silo, "stopped", row)
-    await wait_for(lambda: TIMER in silomatic_timers(hass), "the timer")
+    await wait_for(lambda: TIMER in ha_silo_timers(hass), "the timer")
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert silomatic_timers(hass) == []
+    assert ha_silo_timers(hass) == []
 
 
 async def test_midnight(
     hass: HomeAssistant, silo: FakeSilo, admin_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The next read waits for the new day and not for its quarter of an hour."""
-    from custom_components.silomatic import viewing_data
+    from custom_components.ha_silo import viewing_data
 
     today = dt_util.now().date()
     midnight = dt_util.start_of_local_day(today + timedelta(days=1))
@@ -186,7 +186,7 @@ async def test_an_outage_and_back(hass: HomeAssistant, silo: FakeSilo, admin_key
     silo.fail(PEOPLE, 503)
     entry = await setup_entry(hass, make_entry(silo, admin_key))
     assert state_of(hass, TIME) == "unavailable"
-    assert state_of(hass, "sensor.silomatic_active_streams") == "0"
+    assert state_of(hass, "sensor.ha_silo_active_streams") == "0"
 
     silo.clear_faults()
     await poll(hass, entry, "insights")

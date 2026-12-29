@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from custom_components.silomatic.markers import MAX_CARRY
-from custom_components.silomatic.models import SiloSession
-from custom_components.silomatic.playhead import COMMAND_WINDOW, TOLERANCE, Playhead
+from custom_components.ha_silo.markers import MAX_CARRY
+from custom_components.ha_silo.models import SiloSession
+from custom_components.ha_silo.playhead import COMMAND_WINDOW, TOLERANCE, Playhead
 
 START = datetime(2026, 12, 27, 15, 5, tzinfo=UTC)
 

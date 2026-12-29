@@ -12,8 +12,8 @@ import uuid
 import aiohttp
 import pytest
 
-from custom_components.silomatic import api, hub as hub_module
-from custom_components.silomatic.api import (
+from custom_components.ha_silo import api, hub as hub_module
+from custom_components.ha_silo.api import (
     SiloApiError,
     SiloAuthError,
     SiloClient,
@@ -26,7 +26,7 @@ from custom_components.silomatic.api import (
     SiloTimeoutError,
     SiloUnavailableError,
 )
-from custom_components.silomatic.hub import (
+from custom_components.ha_silo.hub import (
     MAX_PROFILE_PROBES,
     Capability,
     KeyAccess,
@@ -1536,11 +1536,11 @@ async def test_build_hub_gives_every_client_the_user_agent_and_the_preferred_pro
         silo.url,
         [key],
         preferred_profile=guest["id"],
-        user_agent="Silomatic (Home Assistant)",
+        user_agent="ha-silo (Home Assistant)",
     )
 
     assert hub.profile_id == guest["id"]
-    assert {sent.headers["User-Agent"] for sent in silo.requests} == {"Silomatic (Home Assistant)"}
+    assert {sent.headers["User-Agent"] for sent in silo.requests} == {"ha-silo (Home Assistant)"}
 
 
 async def test_a_written_state_reaches_the_server_and_the_listeners(

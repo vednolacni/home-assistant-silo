@@ -1,9 +1,27 @@
 # Changelog
 
-All notable changes to Silomatic are listed here. The format is based on
+All notable changes to ha-silo are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+In version 0.1.0 it was called Silomatic. The entry of that version keeps the names it had.
+
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-29
+
+Silomatic is now called **ha-silo**. What it does has not changed.
+
+### Changed
+
+- **Breaking:** the domain is `ha_silo` instead of `silomatic`, so Home Assistant takes ha-silo
+  for a new integration. If you installed version 0.1.0, set it up once more and then remove
+  the old one. [Coming from Silomatic](docs/setup.md#coming-from-silomatic) has the steps.
+- **Breaking:** the cards are now `custom:ha-silo-now-playing-card`,
+  `custom:ha-silo-who-is-watching-card` and `custom:ha-silo-library-card`.
+- **Breaking:** the actions start with `ha_silo.`, the event is `ha_silo_event`, and the IDs of
+  the entities start with `ha_silo_`.
+- The README describes the installation from the Marketplace and from HACS, where ha-silo can be
+  found by searching.
 
 ## [0.1.0] - 2026-12-28
 
@@ -138,5 +156,6 @@ Found when Silomatic first controlled a real TV.
 - The position of what plays stays where it was when it is paused or resumed from Home Assistant.
   It used to jump back by up to 20 seconds, to the last report of the player.
 
-[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/vednolacni/home-assistant-silo/releases/tag/v0.1.0

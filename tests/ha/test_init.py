@@ -14,7 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 import pytest
 
-from custom_components.silomatic import async_remove_config_entry_device
+from custom_components.ha_silo import async_remove_config_entry_device
 from tests.fake_silo import MONITOR_SCOPES, FakeSilo
 from tests.ha.conftest import (
     DOMAIN,
@@ -24,13 +24,13 @@ from tests.ha.conftest import (
     async_fire_time_changed,
     connect,
     entity_ids,
+    ha_silo_tasks,
+    ha_silo_timers,
     lifecycle,
     make_entry,
     reauth_flows,
     settle,
     setup_entry,
-    silomatic_tasks,
-    silomatic_timers,
     state_of,
     wait_for,
 )
@@ -38,18 +38,18 @@ from tests.ha.conftest import (
 # ------------------------------------------------------------- what a key gives
 
 SESSIONS = {
-    "media_player.silomatic_marta",
-    "notify.silomatic_all_screens",
-    "notify.silomatic_marta",
-    "event.silomatic_playback",
-    "sensor.silomatic_active_streams",
-    "sensor.silomatic_cpu_usage",
-    "sensor.silomatic_pending_requests",
-    "binary_sensor.silomatic_restart_required",
+    "media_player.ha_silo_marta",
+    "notify.ha_silo_all_screens",
+    "notify.ha_silo_marta",
+    "event.ha_silo_playback",
+    "sensor.ha_silo_active_streams",
+    "sensor.ha_silo_cpu_usage",
+    "sensor.ha_silo_pending_requests",
+    "binary_sensor.ha_silo_restart_required",
 }
-CATALOG = {"event.silomatic_library", "sensor.silomatic_movies", "sensor.silomatic_latest_movie"}
-LIVE = {"binary_sensor.silomatic_realtime"}
-SERVER_ADMIN = {"button.silomatic_scan_libraries", "sensor.silomatic_library_size"}
+CATALOG = {"event.ha_silo_library", "sensor.ha_silo_movies", "sensor.ha_silo_latest_movie"}
+LIVE = {"binary_sensor.ha_silo_realtime"}
+SERVER_ADMIN = {"button.ha_silo_scan_libraries", "sensor.ha_silo_library_size"}
 
 
 @pytest.mark.parametrize(
@@ -90,8 +90,8 @@ async def test_a_server_with_a_name_has_it_in_its_entity_ids(
     """Two servers must not fight over the same ids."""
     entry = await setup_entry(hass, make_entry(silo, admin_key, title="Holiday Home"))
 
-    assert "sensor.silomatic_holiday_home_active_streams" in entity_ids(hass, entry)
-    assert "media_player.silomatic_holiday_home_marta" in entity_ids(hass, entry)
+    assert "sensor.ha_silo_holiday_home_active_streams" in entity_ids(hass, entry)
+    assert "media_player.ha_silo_holiday_home_marta" in entity_ids(hass, entry)
 
 
 # ------------------------------------------------------------- unload and reload
@@ -99,8 +99,8 @@ async def test_a_server_with_a_name_has_it_in_its_entity_ids(
 
 async def assert_quiet(hass: HomeAssistant, silo: FakeSilo) -> None:
     """Nothing of the integration is left: no task, no timer, no socket."""
-    assert silomatic_tasks() == []
-    assert silomatic_timers(hass) == []
+    assert ha_silo_tasks() == []
+    assert ha_silo_timers(hass) == []
     await wait_for(lambda: not silo.open_sockets, "the socket to close")
 
 
@@ -110,14 +110,14 @@ async def test_unload_leaves_nothing_behind(
     """The socket, the polling and the entities end with the entry."""
     entry = await connect(hass, silo, make_entry(silo, live_key))
     # Without this the checks below could pass because they see nothing at all.
-    assert silomatic_tasks()
-    assert silomatic_timers(hass)
+    assert ha_silo_tasks()
+    assert ha_silo_timers(hass)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.NOT_LOADED
-    assert state_of(hass, "sensor.silomatic_active_streams") == "unavailable"
+    assert state_of(hass, "sensor.ha_silo_active_streams") == "unavailable"
     await assert_quiet(hass, silo)
 
 
@@ -127,7 +127,7 @@ async def test_unload_cancels_a_scheduled_flush(
     """A catalog change waits 15 seconds, and the entry may be gone by then."""
     entry = await connect(hass, silo, make_entry(silo, live_key))
     await silo.emit("catalog", "catalog.item.changed", {"content_id": "m1", "change": "added"})
-    await wait_for(lambda: "silomatic library flush" in silomatic_timers(hass), "the flush timer")
+    await wait_for(lambda: "ha_silo library flush" in ha_silo_timers(hass), "the flush timer")
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -141,7 +141,7 @@ async def test_unload_cancels_a_scheduled_read(
     """A frame that asks for a new list waits for the cooldown of the last read."""
     entry = await connect(hass, silo, make_entry(silo, live_key))
     await silo.emit("sessions", "sessions.replaced")
-    await wait_for(lambda: "silomatic sessions reread" in silomatic_timers(hass), "the read timer")
+    await wait_for(lambda: "ha_silo sessions reread" in ha_silo_timers(hass), "the read timer")
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -155,12 +155,12 @@ async def test_unload_during_a_flush(
     """A flush that is cut off must not plan the next one on its way out."""
     entry = await connect(hass, silo, make_entry(silo, live_key))
     await silo.emit("catalog", "catalog.item.changed", {"content_id": "m1", "change": "added"})
-    await wait_for(lambda: "silomatic library flush" in silomatic_timers(hass), "the flush timer")
+    await wait_for(lambda: "ha_silo library flush" in ha_silo_timers(hass), "the flush timer")
     silo.clear_requests()
     silo.stall("/user/libraries")
     clock.run_timers(15)
     await silo.wait_until(lambda: bool(silo.requests_to("/user/libraries")), what="the flush")
-    assert "silomatic library refresh" in silomatic_tasks()
+    assert "ha_silo library refresh" in ha_silo_tasks()
     # A change that comes in meanwhile would get a flush of its own.
     await silo.emit("catalog", "catalog.item.changed", {"content_id": "m2", "change": "added"})
 
@@ -179,9 +179,7 @@ async def test_reload_starts_afresh(hass: HomeAssistant, silo: FakeSilo, live_ke
     await silo.emit("catalog", "catalog.item.changed", {"content_id": "m1", "change": "added"})
     await silo.emit("sessions", "sessions.replaced")
     await wait_for(
-        lambda: (
-            {"silomatic library flush", "silomatic sessions reread"} <= set(silomatic_timers(hass))
-        ),
+        lambda: {"ha_silo library flush", "ha_silo sessions reread"} <= set(ha_silo_timers(hass)),
         "both timers",
     )
 
@@ -190,12 +188,12 @@ async def test_reload_starts_afresh(hass: HomeAssistant, silo: FakeSilo, live_ke
 
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not before
-    assert "silomatic library flush" not in silomatic_timers(hass)
+    assert "ha_silo library flush" not in ha_silo_timers(hass)
     await wait_for(lambda: entry.runtime_data.realtime_connected, "the new socket")
     await wait_for(lambda: len(silo.open_sockets) == 1, "the old socket to close")
-    assert silomatic_tasks().count("silomatic events socket") == 1
+    assert ha_silo_tasks().count("ha_silo events socket") == 1
     assert entity_ids(hass, entry) == known
-    assert state_of(hass, "sensor.silomatic_active_streams") == "0"
+    assert state_of(hass, "sensor.ha_silo_active_streams") == "0"
 
 
 # --------------------------------------------------------------- failing setups
@@ -230,8 +228,8 @@ async def test_a_setup_that_fails_late_leaves_no_timer(
     entry = await setup_entry(hass, make_entry(silo, live_key))
 
     assert entry.state is ConfigEntryState.SETUP_RETRY
-    assert silomatic_tasks() == []
-    assert silomatic_timers(hass) == []
+    assert ha_silo_tasks() == []
+    assert ha_silo_timers(hass) == []
     assert not silo.sockets
 
 
@@ -364,7 +362,7 @@ async def test_removing_the_entry_when_the_key_cannot_be_deleted(
     warnings = [
         record
         for record in caplog.records
-        if record.name == "custom_components.silomatic" and record.levelno >= logging.WARNING
+        if record.name == "custom_components.ha_silo" and record.levelno >= logging.WARNING
     ]
     assert bool(warnings) is warns
 
@@ -429,7 +427,7 @@ async def test_a_move_to_https_is_stored(
     The key is an unscoped one, which opens no socket: the wrapped session
     only stands in for plain requests.
     """
-    import custom_components.silomatic as package
+    import custom_components.ha_silo as package
 
     async with FakeSilo() as plain:
         key = silo.add_key()

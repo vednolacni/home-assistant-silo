@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError,
 from homeassistant.helpers import entity_registry as er
 import pytest
 
-from custom_components.silomatic import media_player
+from custom_components.ha_silo import media_player
 from tests.fake_silo import MONITOR, FakeSilo
 from tests.ha.conftest import (
     DOMAIN,
@@ -36,8 +36,8 @@ from tests.ha.conftest import (
     wait_for,
 )
 
-TV = "media_player.silomatic_living_room_tv"
-PROFILE = "media_player.silomatic_marta"
+TV = "media_player.ha_silo_living_room_tv"
+PROFILE = "media_player.ha_silo_marta"
 MOVIE = "movie-heat"
 STARTS = Feature.PLAY_MEDIA | Feature.BROWSE_MEDIA
 
@@ -154,7 +154,7 @@ async def test_only_a_paired_device_can_be_sent_a_title(
     controls = Feature.PAUSE | Feature.PLAY | Feature.STOP
     assert attributes(hass, TV)["supported_features"] == STARTS | controls
     assert attributes(hass, PROFILE)["supported_features"] == controls
-    assert attributes(hass, "media_player.silomatic_tablet")["supported_features"] == controls
+    assert attributes(hass, "media_player.ha_silo_tablet")["supported_features"] == controls
 
 
 async def test_a_key_without_the_catalog_starts_but_does_not_browse(
@@ -529,7 +529,7 @@ async def test_a_paused_title_that_the_app_opens_again(hass: HomeAssistant, silo
 
 
 async def test_a_pairing_stays_out_of_the_diagnostics(hass: HomeAssistant, silo: FakeSilo) -> None:
-    from custom_components.silomatic.diagnostics import async_get_config_entry_diagnostics
+    from custom_components.ha_silo.diagnostics import async_get_config_entry_diagnostics
 
     launcher = add_launcher(hass, "apple_tv")
     entry = await paired(hass, silo, launcher)

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-const FRONTEND = new URL("../../custom_components/silomatic/frontend/", import.meta.url);
-const ENTRY = new URL("silomatic-cards.js", FRONTEND);
+const FRONTEND = new URL("../../custom_components/ha_silo/frontend/", import.meta.url);
+const ENTRY = new URL("ha-silo-cards.js", FRONTEND);
 
 /** As much of a registry as the entry module uses. */
 class Registry {
@@ -42,18 +42,18 @@ test("the cards are defined once, in the registry the app leaves behind", async 
   assert.deepEqual(
     window.customCards.map((card) => [card.type, card.preview]),
     [
-      ["silomatic-now-playing-card", true],
-      ["silomatic-who-is-watching-card", true],
-      ["silomatic-library-card", true],
+      ["ha-silo-now-playing-card", true],
+      ["ha-silo-who-is-watching-card", true],
+      ["ha-silo-library-card", true],
     ],
   );
-  assert.equal(window.customCards[0].name, "Silomatic: now playing");
+  assert.equal(window.customCards[0].name, "ha-silo: now playing");
 
   // Offered for an entity of somebody's choice: a library belongs to a profile.
   const hass = {
     entities: {
-      "media_player.silomatic_ana": { platform: "silomatic", name: "Ana" },
-      "media_player.silomatic_tv": { platform: "silomatic" },
+      "media_player.ha_silo_ana": { platform: "ha_silo", name: "Ana" },
+      "media_player.ha_silo_tv": { platform: "ha_silo" },
       "media_player.other": { platform: "cast" },
     },
   };
@@ -65,11 +65,11 @@ test("the cards are defined once, in the registry the app leaves behind", async 
         assert.equal(config.entity, entityId);
         return config.type;
       });
-  assert.deepEqual(offered("media_player.silomatic_ana"), [
-    "custom:silomatic-now-playing-card",
-    "custom:silomatic-library-card",
+  assert.deepEqual(offered("media_player.ha_silo_ana"), [
+    "custom:ha-silo-now-playing-card",
+    "custom:ha-silo-library-card",
   ]);
-  assert.deepEqual(offered("media_player.silomatic_tv"), ["custom:silomatic-now-playing-card"]);
+  assert.deepEqual(offered("media_player.ha_silo_tv"), ["custom:ha-silo-now-playing-card"]);
   assert.deepEqual(offered("media_player.other"), []);
 
   // What the app does on Home Assistant 2026.6: a new registry, whose elements
@@ -83,9 +83,9 @@ test("the cards are defined once, in the registry the app leaves behind", async 
     [...final.cards.keys()],
     [
       "home-assistant",
-      "silomatic-now-playing-card",
-      "silomatic-who-is-watching-card",
-      "silomatic-library-card",
+      "ha-silo-now-playing-card",
+      "ha-silo-who-is-watching-card",
+      "ha-silo-library-card",
     ],
   );
 
