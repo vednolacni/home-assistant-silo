@@ -2,7 +2,9 @@
 
 Part of the [ha-silo documentation](../README.md#documentation).
 
-Go to **Settings > Devices & services > Add integration** and choose **ha-silo**.
+Install ha-silo first, as [Get started](../README.md#get-started) describes. After an
+installation from the Marketplace, Home Assistant opens the setup by itself. Otherwise go to
+**Settings > Devices & services > Add integration** and choose **ha-silo**.
 
 1. **Connect to Silo.** Enter:
    - **Server address**, for example `http://silo.local:8070`. Without `https://`

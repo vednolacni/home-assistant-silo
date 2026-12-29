@@ -61,3 +61,6 @@ Part of the [ha-silo documentation](../README.md#documentation).
 Delete the server in **Settings > Devices & services > ha-silo**. If ha-silo created a key, it
 deletes it in Silo. Keys you created yourself stay, so delete those in Silo when you no
 longer need them.
+
+To remove the files as well, uninstall ha-silo in the Marketplace or in HACS afterwards, and
+restart Home Assistant.

@@ -9,7 +9,9 @@
 <p>
 <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.6%2B-18BCF2.svg" alt="Home Assistant 2026.6 or newer"></a>
 <a href="https://github.com/Silo-Server/silo-server"><img src="https://img.shields.io/badge/Silo-API%20v2-F50B4F.svg" alt="Silo API version 2"></a>
-<a href="https://github.com/vednolacni/home-assistant-silo#guides"><img src="https://img.shields.io/badge/Marketplace%20%C2%B7%20HACS-available-41BDF5.svg" alt="Available in the Marketplace and in HACS"></a>
+<!-- ha-marketplace:exclude-start -->
+<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=vednolacni&amp;repository=home-assistant-silo&amp;category=integration"><img src="https://img.shields.io/badge/Marketplace%20%C2%B7%20HACS-default-41BDF5.svg" alt="In the default list of the Marketplace and of HACS"></a>
+<!-- ha-marketplace:exclude-end -->
 <a href="https://github.com/vednolacni/home-assistant-silo#good-to-know"><img src="https://img.shields.io/badge/Status-early%20preview-FA7604.svg" alt="Early preview"></a>
 <a href="https://github.com/vednolacni/home-assistant-silo/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT license"></a>
 </p>
@@ -104,23 +106,24 @@ What you get depends on your API key: **API keys** under [Guides](https://github
 
 You need Home Assistant **2026.6** or newer, and a Silo server with version 2 of its API (`/api/v2`) that Home Assistant can reach.
 
-<!-- ha-marketplace:exclude-start -->
-
-**Install ha-silo first.** Search for **ha-silo** in the Marketplace, or in HACS if your Home Assistant is older than 2026.11. This button opens it there:
-
-[![Open your Home Assistant instance and open ha-silo in the Marketplace or in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=vednolacni&repository=home-assistant-silo&category=integration)
-
-**Installing** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) has every step, also for copying the files by hand. Then:
-
-<!-- ha-marketplace:exclude-end -->
-
 1. **Create an API key in Silo.** If you administer the server and want everything, create one key **without scopes** on the API keys page of Silo's administration (`/admin/api-keys`). Silo shows the key only once. **API keys** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) lists the other choices.
-2. **Add the integration.** Go to **Settings > Devices & services > Add integration** and choose **ha-silo**, or use this button:
+
+   <!-- ha-marketplace:exclude-start -->
+
+2. **Install ha-silo.** Search for **ha-silo** in the Marketplace, or in HACS if your Home Assistant is older than 2026.11. This button opens it there:
+
+   [![Open your Home Assistant instance and open ha-silo in the Marketplace or in HACS.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=vednolacni&repository=home-assistant-silo&category=integration)
+
+   **Installing** under [Guides](https://github.com/vednolacni/home-assistant-silo#guides) has every step, also for copying the files by hand.
+
+   <!-- ha-marketplace:exclude-end -->
+
+3. **Add the integration.** After an installation from the Marketplace, Home Assistant opens the setup by itself. Otherwise go to **Settings > Devices & services > Add integration** and choose **ha-silo**, or use this button:
 
    [![Open your Home Assistant instance and start setting up ha-silo.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha_silo)
 
-3. **Enter the server's address and the key.** The address looks like `http://silo.local:8070`. After a key without scopes, ha-silo offers to create the second key it needs for live updates. Accept, then choose the profile whose library the sensors use.
-4. **Add the cards.** Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for "ha-silo".
+4. **Enter the server's address and the key.** The address looks like `http://silo.local:8070`. After a key without scopes, ha-silo offers to create the second key it needs for live updates. Accept, then choose the profile whose library the sensors use.
+5. **Add the cards.** Open a dashboard, choose **Edit dashboard**, then **Add card**, and search for "ha-silo".
 
 Every step, the options and how to renew a key are in [Setup and options](docs/setup.md).
 
@@ -185,13 +188,15 @@ Every option of the three cards is in [Dashboard cards](docs/cards.md).
 
 **Home Assistant 2026.11 or newer, from the Marketplace:**
 
-1. Go to **Settings > Marketplace** and search for **ha-silo**. The Marketplace asks you to connect GitHub if you have not done so.
-2. Open **ha-silo** in the list and select **Install**.
+1. Go to **Settings > Marketplace** and search for **ha-silo**. On your first visit, the Marketplace shows a notice to accept. It does not need a GitHub account for ha-silo.
+2. Open **ha-silo** and select **Install**. The first installation needs no restart, and Home Assistant goes straight on to the setup. Have your API key ready.
 
 **Home Assistant 2026.6 to 2026.10, with HACS:**
 
 1. Open HACS and search for **ha-silo**.
 2. Download it, and restart Home Assistant.
+
+**Updates** from the Marketplace or HACS appear among the other updates of Home Assistant. Restart it after an update.
 
 **By hand:**
 
