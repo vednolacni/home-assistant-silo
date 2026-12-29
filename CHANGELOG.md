@@ -14,8 +14,9 @@ Silomatic is now called **ha-silo**. What it does has not changed.
 ### Changed
 
 - **Breaking:** the domain is `ha_silo` instead of `silomatic`, so Home Assistant takes ha-silo
-  for a new integration. If you installed version 0.1.0, set it up once more and then remove
-  the old one. [Coming from Silomatic](docs/setup.md#coming-from-silomatic) has the steps.
+  for a new integration, and the Marketplace does not update Silomatic to it. If you installed
+  version 0.1.0, remove it and install ha-silo.
+  [Coming from Silomatic](docs/setup.md#coming-from-silomatic) has the steps.
 - **Breaking:** the cards are now `custom:ha-silo-now-playing-card`,
   `custom:ha-silo-who-is-watching-card` and `custom:ha-silo-library-card`.
 - **Breaking:** the actions start with `ha_silo.`, the event is `ha_silo_event`, and the IDs of

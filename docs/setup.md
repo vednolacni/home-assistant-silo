@@ -76,15 +76,17 @@ How the two fields for profiles work:
 ## Coming from Silomatic
 
 Version 0.1.0 was called Silomatic. ha-silo does the same, but Home Assistant takes it for
-a new integration, so an update alone does not carry your setup over. Both can run side by
-side until you have changed everything.
+a new integration. The Marketplace does not update Silomatic to it: it asks you to uninstall
+the old one and to install it again.
 
-1. **Install the new version** from the Marketplace or HACS, and restart Home Assistant. Its
-   files go to a folder of their own, `custom_components/ha_silo`.
-2. **Add the integration ha-silo** as described at the top of this page. You can enter the same
-   address and the same keys. If Silomatic created its second key itself, let ha-silo create
-   one of its own, because Silomatic deletes its key when you remove it.
-3. **Choose the options again**, also the pairing of a TV and the profiles for the dashboard.
+1. **Have your API keys ready.** Home Assistant does not show the ones you entered. If you do
+   not have them any more, create new ones in Silo, as [API keys](keys.md) describes.
+2. **Remove Silomatic.** Delete it under **Settings > Devices & services**, then uninstall it in
+   the Marketplace or in HACS, and restart Home Assistant. If the folder
+   `custom_components/silomatic` is still there, delete it. A key that Silomatic created
+   itself is deleted in Silo with it, and ha-silo offers to create its own.
+3. **Install ha-silo** from the Marketplace or HACS, and add it as described at the top of this
+   page. Choose the options again, and pair your TV again if you had one.
 4. **Change the names** in your dashboards, automations and scripts:
 
    | | Silomatic | ha-silo |
@@ -94,7 +96,4 @@ side until you have changed everything.
    | Actions | `silomatic.send_message` | `ha_silo.send_message` |
    | Event | `silomatic_event` | `ha_silo_event` |
 
-5. **Remove Silomatic**: delete it under **Settings > Devices & services**, delete the folder
-   `custom_components/silomatic`, and restart Home Assistant.
-
-The new entities start without a history. The history of the old ones stays under their old names.
+The new entities start without a history.

@@ -317,7 +317,7 @@ ha-silo talks to your Silo server, at the address you entered and with the key o
 - **A pause with the TV's own remote arrives late, too.** Silo hears of it only with the next report of its app, after up to ten seconds. A pause from Home Assistant is there at once.
 - **Links to Silo** in the library card use the server address you entered. If people open Silo at another address, enter it in the options as **Address for Open in Silo**.
 - **Scans, backups and media requests** are for administrators of Home Assistant and for automations. For anybody else these buttons and actions fail.
-- **It used to be called Silomatic**, in version 0.1.0. If you installed that version, Home Assistant takes ha-silo for a new integration: [Coming from Silomatic](docs/setup.md#coming-from-silomatic) has the steps.
+- **It used to be called Silomatic**, in version 0.1.0. If you installed that version, remove it and install ha-silo: [Coming from Silomatic](docs/setup.md#coming-from-silomatic) has the steps.
 - **There is another integration for Silo.** [Silo Media Server](https://github.com/JosephMcGrath1999/HA_SiloMediaServer) is a project of its own, with many sensors for the library, media requests and releases. ha-silo is the one with players you can control, messages on the screen, events for playback and cards for the dashboard. Home Assistant tells the two apart, so you can have both.
 
 <details>
