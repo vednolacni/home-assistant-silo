@@ -14,14 +14,13 @@ from homeassistant.components.event import DOMAIN as EVENT_DOMAIN, EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import LIBRARY_EVENTS, PLAYBACK_EVENTS, REQUEST_EVENTS
+from .const import KEY_LIBRARY, LIBRARY_EVENTS, PLAYBACK_EVENTS, REQUEST_EVENTS
 from .coordinator import HaSiloConfigEntry
-from .entity import object_prefix, server_device_info, server_identifier
+from .entity import object_prefix, server_device_info, server_unique_id
 
 PARALLEL_UPDATES = 0
 
 KEY_PLAYBACK = "playback"
-KEY_LIBRARY = "library"
 KEY_REQUESTS = "requests"
 
 #: Attribute names the event platform keeps for itself.
@@ -100,7 +99,7 @@ class SiloEvent(EventEntity):
         """Create the entity under the server device."""
         self._entry = entry
         self._attr_event_types = list(event_types)
-        self._attr_unique_id = f"{server_identifier(entry)}_{key}"
+        self._attr_unique_id = server_unique_id(entry, key)
         self._attr_translation_key = key
         self._attr_device_info = server_device_info(entry)
         self.entity_id = f"{EVENT_DOMAIN}.{object_prefix(entry)}_{key}"

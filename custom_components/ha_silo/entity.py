@@ -27,6 +27,11 @@ def server_identifier(entry: HaSiloConfigEntry) -> str:
     return entry.unique_id or entry.entry_id
 
 
+def server_unique_id(entry: HaSiloConfigEntry, key: str) -> str:
+    """Unique id of an entity of the server's own device."""
+    return f"{server_identifier(entry)}_{key}"
+
+
 def object_prefix(entry: HaSiloConfigEntry) -> str:
     """Prefix of suggested entity ids.
 
@@ -105,7 +110,7 @@ class HaSiloEntity[CoordinatorT: DataUpdateCoordinator[Any]](CoordinatorEntity[C
         """Bind the entity to its coordinator and the server device."""
         super().__init__(coordinator)
         self._entry = entry
-        self._attr_unique_id = f"{server_identifier(entry)}_{key}"
+        self._attr_unique_id = server_unique_id(entry, key)
         self._attr_translation_key = key
         self._attr_device_info = server_device_info(entry)
         self.entity_id = f"{platform}.{object_prefix(entry)}_{key}"

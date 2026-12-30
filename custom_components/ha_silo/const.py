@@ -101,6 +101,10 @@ REQUEST_EVENTS: Final = (
     EVENT_REQUEST_FAILED,
 )
 
+#: Key of the event entity of the library. For the library card that entity stands
+#: for the library itself, see ``library_api``.
+KEY_LIBRARY: Final = "library"
+
 # Services
 SERVICE_SEND_MESSAGE: Final = "send_message"
 SERVICE_TERMINATE_SESSION: Final = "terminate_session"

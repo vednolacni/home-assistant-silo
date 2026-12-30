@@ -237,6 +237,26 @@ def usable_profiles(profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [profile for profile in profiles if profile.get("id")]
 
 
+def profile_names(profiles: list[dict[str, Any]]) -> dict[str, str]:
+    """Names of the profiles an API key can act as, by id. A name may be empty."""
+    return {str(row["id"]): str(row.get("name") or "").strip() for row in usable_profiles(profiles)}
+
+
+def find_profile(profiles: list[dict[str, Any]], wanted: str) -> str | None:
+    """Id of the profile that somebody names by its id or by its name.
+
+    An id goes before a name, and a name that is spelled exactly like that goes
+    before one with other capital letters.
+    """
+    names = profile_names(profiles)
+    if wanted in names:
+        return wanted
+    folded = wanted.casefold()
+    alike = [profile_id for profile_id, name in names.items() if name.casefold() == folded]
+    alike.sort(key=lambda profile_id: names[profile_id] != wanted)
+    return alike[0] if alike else None
+
+
 def _profile_order(profiles: list[dict[str, Any]], preferred: str | None) -> list[str]:
     """Profiles to try for catalog requests, best first."""
 

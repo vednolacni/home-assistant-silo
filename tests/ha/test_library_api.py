@@ -271,7 +271,7 @@ async def test_a_key_that_cannot_browse(
     assert await refusal(client, "overview", player(hass, entry, silo)) == "not_supported"
 
 
-async def test_entities_that_are_no_profile_player(
+async def test_entities_that_give_no_access(
     hass: HomeAssistant, silo: FakeSilo, live_key: str, hass_ws_client: Any
 ) -> None:
     """Other integrations, other entities of ours, devices and unloaded servers."""
@@ -284,9 +284,11 @@ async def test_entities_that_are_no_profile_player(
         entry, (silo.owner["id"], owner_profile(silo)["id"]), Platform.MEDIA_PLAYER
     )
     double = registry.async_get_or_create("media_player", "other", unique_id).entity_id
-    mine = er.async_entries_for_config_entry(registry, entry.entry_id)
-    others = [entity.entity_id for entity in mine if entity.entity_id != player(hass, entry, silo)]
-    assert others
+    mine = {
+        entity.entity_id for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
+    others = mine - {player(hass, entry, silo), "event.ha_silo_library"}
+    assert len(others) == len(mine) - 2
     client = await hass_ws_client(hass)
     for entity_id in ("media_player.nobody", foreign, double, *others):
         assert await refusal(client, "overview", entity_id) == "not_found", entity_id

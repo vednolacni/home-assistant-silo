@@ -2,10 +2,16 @@
 
 Silo answers per profile, with that profile's limits, progress and favorites,
 and Home Assistant's users are not Silo's profiles. Any user who is signed in
-can send a command by hand. So every command names the media player of a
-profile and passes ``_admit``: the user may read (or, to change something,
-control) that player, the profile belongs to the account whose key browses, and
-the options release it to dashboards. The view checks the same again.
+can send a command by hand. So every command names an entity and passes
+``_admit``: the user may read (or, to change something, control) that entity,
+the profile belongs to the account whose key browses, and the options release
+it to dashboards. The view checks the same again.
+
+The entity is the media player of a profile. Only a key that sees what is
+played gives profiles a player, so there is a second way in: the event entity
+of the library, which every key that browses has. With it a command may name
+one of the account's profiles; without a name it is the one in the options. A
+profile that has a player still asks for the rights to that, too.
 
 Nothing sent from here holds an address of the server, a link it signed or a
 text of its errors, except the page a person opens in Silo (``open_url``).
@@ -32,6 +38,7 @@ from homeassistant.components.http import KEY_AUTHENTICATED, KEY_HASS_USER, Home
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.media_player import DOMAIN as MEDIA_PLAYER_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 import voluptuous as vol
@@ -50,9 +57,10 @@ from .browse import (
     CursorError,
     ItemsRequest,
 )
-from .const import DOMAIN
+from .const import DOMAIN, KEY_LIBRARY
 from .coordinator import HaSiloConfigEntry, HaSiloRuntime
-from .hub import Capability, SiloCapabilityError
+from .entity import server_unique_id
+from .hub import Capability, SiloCapabilityError, find_profile, profile_names
 from .library_watch import async_watch_library
 from .players import profile_unique_id
 from .shelf import (
@@ -83,6 +91,9 @@ _PREFIX: Final = f"{DOMAIN}/library/"
 
 _ID = vol.All(str, vol.Match(ID_PATTERN.pattern + r"\Z"))
 _ENTITY = {vol.Required("entity_id"): cv.entity_id}
+#: Whose library it is about. A player says that by itself, so the profile, an id
+#: or a name, only counts next to the library entity.
+_WHOSE = {**_ENTITY, vol.Optional("profile"): vol.All(str, vol.Length(min=1, max=200))}
 _IMAGE_WIDTH = {vol.Optional("image_width"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10_000))}
 
 
@@ -101,12 +112,21 @@ class _Access:
 
     entry: HaSiloConfigEntry
     profile_id: str
-    #: Account and profile, as sessions name them.
-    profile_key: tuple[str, str]
+    #: What the user needs the rights to: the entity the request names and, when
+    #: that is another one, the player of the profile.
+    entity_ids: tuple[str, ...]
 
     @property
     def runtime(self) -> HaSiloRuntime:
         return self.entry.runtime_data
+
+    @property
+    def profile_key(self) -> tuple[str, str]:
+        """Account and profile, as sessions name them."""
+        return _account(self.runtime), self.profile_id
+
+    def allows(self, user: User, policy: str) -> bool:
+        return all(_may(user, entity_id, policy) for entity_id in self.entity_ids)
 
 
 # ---------------------------------------------------------------------- access
@@ -114,7 +134,8 @@ class _Access:
 
 def _not_found() -> _Refusal:
     return _Refusal(
-        websocket_api.ERR_NOT_FOUND, "No loaded ha-silo profile player has this entity id"
+        websocket_api.ERR_NOT_FOUND,
+        "No loaded ha-silo server has a profile or a library with this entity id",
     )
 
 
@@ -123,20 +144,46 @@ def _may(user: User, entity_id: str, policy: str) -> bool:
 
 
 async def _admit(
-    hass: HomeAssistant, user: User, entity_id: str, policy: str = POLICY_READ
+    hass: HomeAssistant, user: User, msg: dict[str, Any], policy: str = POLICY_READ
 ) -> _Access:
-    """Check a request. Raises ``_Refusal``.
+    """Check a request. Raises ``_Refusal``."""
+    entry, entity = _named_entity(hass, user, msg["entity_id"], policy)
+    if entity.domain == MEDIA_PLAYER_DOMAIN:
+        profile_id = _profile_of_player(entry, entity.unique_id)
+        entity_ids = (entity.entity_id,)
+    elif _is_library(entry, entity):
+        profile_id = _chosen_profile(entry, msg.get("profile"))
+        player = _player_of(hass, entry, profile_id)
+        entity_ids = (entity.entity_id, player) if player else (entity.entity_id,)
+    else:
+        raise _not_found()
+    access = _Access(entry, profile_id, entity_ids)
+    if not access.allows(user, policy):
+        raise _Refusal(websocket_api.ERR_UNAUTHORIZED, "You may not use the player of this profile")
+    if profile_id not in await _released(entry):
+        raise _Refusal(
+            websocket_api.ERR_UNAUTHORIZED, "This profile is not released for dashboards"
+        )
+    if _loaded_entry(hass, entry.entry_id) is None:
+        # Unloaded while Silo was asked, and what it kept went with it.
+        raise _not_found()
+    return access
+
+
+def _named_entity(
+    hass: HomeAssistant, user: User, entity_id: str, policy: str
+) -> tuple[HaSiloConfigEntry, er.RegistryEntry]:
+    """Entity a request names, and the server it belongs to.
 
     The user's rights come first, so that somebody without them learns nothing
-    about which players exist.
+    about which entities exist.
     """
     if not _may(user, entity_id, policy):
-        raise _Refusal(websocket_api.ERR_UNAUTHORIZED, "You may not use this player")
+        raise _Refusal(websocket_api.ERR_UNAUTHORIZED, "You may not use this entity")
     entity = er.async_get(hass).async_get(entity_id)
     if (
         entity is None
         or entity.platform != DOMAIN
-        or entity.domain != MEDIA_PLAYER_DOMAIN
         or entity.disabled_by is not None
         or entity.config_entry_id is None
     ):
@@ -144,23 +191,7 @@ async def _admit(
     entry = _loaded_entry(hass, entity.config_entry_id)
     if entry is None:
         raise _not_found()
-    runtime: HaSiloRuntime = entry.runtime_data
-    profile_id = _own_profile(entry, entity.unique_id)
-    if profile_id is None:
-        others = (
-            profile_unique_id(entry, key, MEDIA_PLAYER_DOMAIN) for key in runtime.server.profiles
-        )
-        if entity.unique_id in others:
-            raise _Refusal(
-                websocket_api.ERR_NOT_SUPPORTED,
-                "The API key cannot read the library of this profile",
-            )
-        raise _not_found()
-    if not await _is_released(entry, profile_id):
-        raise _Refusal(
-            websocket_api.ERR_UNAUTHORIZED, "This profile is not released for dashboards"
-        )
-    return _Access(entry, profile_id, (_account(runtime), profile_id))
+    return entry, entity
 
 
 def _loaded_entry(hass: HomeAssistant, entry_id: str) -> HaSiloConfigEntry | None:
@@ -171,33 +202,72 @@ def _loaded_entry(hass: HomeAssistant, entry_id: str) -> HaSiloConfigEntry | Non
 
 
 def _account(runtime: HaSiloRuntime) -> str:
-    """Id of the account whose key browses the catalog."""
+    """Id of the account whose key browses the catalog, empty when it is not known."""
     hub = runtime.hub
     if not hub.has(Capability.CATALOG):
         return ""
-    return str(hub.access(Capability.CATALOG).account.get("id") or "")
+    return hub.access(Capability.CATALOG).account_id
 
 
-def _own_profile(entry: HaSiloConfigEntry, unique_id: str) -> str | None:
+def _profile_of_player(entry: HaSiloConfigEntry, unique_id: str) -> str:
     """Profile behind a player, when the browsing key's account has it."""
     runtime: HaSiloRuntime = entry.runtime_data
     account = _account(runtime)
-    if not account or runtime.reader is None:
-        return None
-    for row in runtime.hub.profiles:
-        profile_id = str(row.get("id") or "")
-        if profile_id and unique_id == profile_unique_id(
-            entry, (account, profile_id), MEDIA_PLAYER_DOMAIN
-        ):
-            return profile_id
-    return None
+    if account and runtime.reader is not None:
+        for profile_id in profile_names(runtime.hub.profiles):
+            key = (account, profile_id)
+            if unique_id == profile_unique_id(entry, key, MEDIA_PLAYER_DOMAIN):
+                return profile_id
+    others = (profile_unique_id(entry, key, MEDIA_PLAYER_DOMAIN) for key in runtime.server.profiles)
+    if unique_id in others:
+        raise _Refusal(
+            websocket_api.ERR_NOT_SUPPORTED, "The API key cannot read the library of this profile"
+        )
+    raise _not_found()
 
 
-async def _is_released(entry: HaSiloConfigEntry, profile_id: str) -> bool:
+def _is_library(entry: HaSiloConfigEntry, entity: er.RegistryEntry) -> bool:
+    """Whether an entity of the server is the one that stands for the library."""
+    return entity.domain == Platform.EVENT and entity.unique_id == server_unique_id(
+        entry, KEY_LIBRARY
+    )
+
+
+def _chosen_profile(entry: HaSiloConfigEntry, wanted: str | None) -> str:
+    """Profile that a request for the library entity names, or the one in the options."""
     runtime: HaSiloRuntime = entry.runtime_data
-    if runtime.reader is None:
-        return False
-    return profile_id in await runtime.reader.released(entry.options)
+    default = runtime.hub.profile_id
+    if default is None or runtime.reader is None:
+        raise _Refusal(websocket_api.ERR_NOT_SUPPORTED, "The API key cannot read the library")
+    if wanted is None:
+        return default
+    profile_id = find_profile(runtime.hub.profiles, wanted)
+    if profile_id is None:
+        raise _Refusal(
+            websocket_api.ERR_NOT_FOUND, "The account of the API key has no such profile"
+        )
+    return profile_id
+
+
+@callback
+def _player_of(hass: HomeAssistant, entry: HaSiloConfigEntry, profile_id: str) -> str | None:
+    """Entity id of a profile's player, unless it has none or it is disabled."""
+    key = (_account(entry.runtime_data), profile_id)
+    return _enabled(hass, MEDIA_PLAYER_DOMAIN, profile_unique_id(entry, key, MEDIA_PLAYER_DOMAIN))
+
+
+@callback
+def _enabled(hass: HomeAssistant, domain: str, unique_id: str) -> str | None:
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(domain, DOMAIN, unique_id)
+    entity = registry.async_get(entity_id) if entity_id else None
+    return entity.entity_id if entity is not None and entity.disabled_by is None else None
+
+
+async def _released(entry: HaSiloConfigEntry) -> set[str]:
+    """Ids of the profiles that the options release to dashboards."""
+    runtime: HaSiloRuntime = entry.runtime_data
+    return set() if runtime.reader is None else await runtime.reader.released(entry.options)
 
 
 # -------------------------------------------------------------------- pictures
@@ -276,11 +346,10 @@ class HaSiloImageView(HomeAssistantView):
         if not ref.is_valid:
             return missing
         entry = _loaded_entry(self._hass, entry_id)
-        if entry is None or not await self._may_see(user, entry, profile_id):
+        if entry is None:
             return missing
-        # The wait above may have outlived the entry.
         pictures = entry.runtime_data.pictures
-        if pictures is None:
+        if pictures is None or not await self._may_see(user, entry, profile_id):
             return missing
         try:
             picture = await pictures.fetch(ref)
@@ -305,18 +374,14 @@ class HaSiloImageView(HomeAssistantView):
         everything; it was given to somebody who had passed them. With a login
         instead of a signature, the user is the one who asks.
         """
-        account = _account(entry.runtime_data)
-        unique_id = profile_unique_id(entry, (account, profile_id), MEDIA_PLAYER_DOMAIN)
-        if _own_profile(entry, unique_id) != profile_id:
+        if profile_id not in profile_names(entry.runtime_data.hub.profiles):
             return False
-        registry = er.async_get(self._hass)
-        entity_id = registry.async_get_entity_id(MEDIA_PLAYER_DOMAIN, DOMAIN, unique_id)
-        entity = registry.async_get(entity_id) if entity_id else None
-        if entity is None or entity.disabled_by is not None:
+        entity_id = _player_of(self._hass, entry, profile_id) or _enabled(
+            self._hass, Platform.EVENT, server_unique_id(entry, KEY_LIBRARY)
+        )
+        if entity_id is None or not _may(user, entity_id, POLICY_READ):
             return False
-        if not _may(user, entity.entity_id, POLICY_READ):
-            return False
-        return await _is_released(entry, profile_id)
+        return profile_id in await _released(entry)
 
 
 # -------------------------------------------------------------------- commands
@@ -361,24 +426,48 @@ def _answered(command: _Command) -> Any:
     return handle
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{_PREFIX}overview", **_ENTITY})
+@websocket_api.websocket_command({vol.Required("type"): f"{_PREFIX}profiles", **_ENTITY})
+@websocket_api.async_response
+@_answered
+async def _profiles(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Profiles that a card on the library entity can choose from.
+
+    The one in the options may be missing: it can be a profile that is not
+    released, and a card may still show another.
+    """
+    user = connection.user
+    entry, entity = _named_entity(hass, user, msg["entity_id"], POLICY_READ)
+    if not _is_library(entry, entity):
+        raise _not_found()
+    default = _chosen_profile(entry, None)
+    profiles = []
+    for profile_id, name in profile_names(entry.runtime_data.hub.profiles).items():
+        player = _player_of(hass, entry, profile_id)
+        if player is None or _may(user, player, POLICY_READ):
+            row = {"id": profile_id, "name": name or profile_id, "default": profile_id == default}
+            profiles.append(row)
+    released = await _released(entry)
+    return {"profiles": [row for row in profiles if row["id"] in released]}
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{_PREFIX}overview", **_WHOSE})
 @websocket_api.async_response
 @_answered
 async def _overview(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """Whose library it is, what it is made of and whether it can be changed."""
-    access = await _admit(hass, connection.user, msg["entity_id"])
+    access = await _admit(hass, connection.user, msg)
     hub = access.runtime.hub
     libraries = await _reader(access).libraries(access.profile_id)
-    name = next(
-        (row.get("name") for row in hub.profiles if str(row.get("id")) == access.profile_id), None
-    )
+    name = profile_names(hub.profiles).get(access.profile_id)
     return {
-        "profile": {"name": name} if isinstance(name, str) and name else {},
+        "profile": {"name": name} if name else {},
         "libraries": libraries,
         "can_write": hub.can_write_state_for(access.profile_id)
-        and _may(connection.user, msg["entity_id"], POLICY_CONTROL),
+        and access.allows(connection.user, POLICY_CONTROL),
     }
 
 
@@ -400,7 +489,7 @@ def _needs_a_query(msg: dict[str, Any]) -> dict[str, Any]:
         vol.Schema(
             {
                 vol.Required("type"): f"{_PREFIX}items",
-                **_ENTITY,
+                **_WHOSE,
                 **_IMAGE_WIDTH,
                 vol.Required("source"): vol.In(SOURCES),
                 vol.Optional("library_id"): _ID,
@@ -424,7 +513,7 @@ async def _items(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """One page of a list of titles."""
-    access = await _admit(hass, connection.user, msg["entity_id"])
+    access = await _admit(hass, connection.user, msg)
     shelf = _shelf(hass, access, msg)
     request = ItemsRequest(
         source=msg["source"],
@@ -443,7 +532,7 @@ async def _items(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{_PREFIX}item",
-        **_ENTITY,
+        **_WHOSE,
         **_IMAGE_WIDTH,
         vol.Required("content_id"): _ID,
     }
@@ -454,7 +543,7 @@ async def _item(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """One title in detail."""
-    access = await _admit(hass, connection.user, msg["entity_id"])
+    access = await _admit(hass, connection.user, msg)
     shelf = _shelf(hass, access, msg, backdrop_size=BACKDROP_SIZE)
     return await _reader(access).item(access.profile_id, msg["content_id"], shelf)
 
@@ -462,7 +551,7 @@ async def _item(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{_PREFIX}episodes",
-        **_ENTITY,
+        **_WHOSE,
         vol.Required("series_id"): _ID,
         vol.Required("season_number"): vol.All(int, vol.Range(min=0, max=100_000)),
     }
@@ -473,7 +562,7 @@ async def _episodes(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """Episodes of one season."""
-    access = await _admit(hass, connection.user, msg["entity_id"])
+    access = await _admit(hass, connection.user, msg)
     shelf = _shelf(hass, access, msg, backdrop_size=STILL_SIZE)
     items = await _reader(access).episodes(
         access.profile_id, msg["series_id"], msg["season_number"], shelf
@@ -486,7 +575,7 @@ async def _episodes(
         vol.Schema(
             {
                 vol.Required("type"): f"{_PREFIX}set_state",
-                **_ENTITY,
+                **_WHOSE,
                 vol.Required("content_id"): _ID,
                 vol.Optional("watched"): bool,
                 vol.Optional("favorite"): bool,
@@ -501,7 +590,7 @@ async def _set_state(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """Mark a title watched or favorite, or take that back."""
-    access = await _admit(hass, connection.user, msg["entity_id"], POLICY_CONTROL)
+    access = await _admit(hass, connection.user, msg, POLICY_CONTROL)
     hub = access.runtime.hub
     if not hub.can_write_state_for(access.profile_id):
         raise _Refusal(websocket_api.ERR_NOT_SUPPORTED, "The API key may not change this")
@@ -513,14 +602,14 @@ async def _set_state(
     return {}
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{_PREFIX}subscribe", **_ENTITY})
+@websocket_api.websocket_command({vol.Required("type"): f"{_PREFIX}subscribe", **_WHOSE})
 @websocket_api.async_response
 @_answered
 async def _subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Tell the card when to read again."""
-    message_id, entity_id = msg["id"], msg["entity_id"]
+    message_id = msg["id"]
 
     @callback
     def nothing_yet() -> None:
@@ -528,7 +617,7 @@ async def _subscribe(
 
     connection.subscriptions[message_id] = nothing_yet
     try:
-        access = await _admit(hass, connection.user, entity_id)
+        access = await _admit(hass, connection.user, msg)
     except BaseException:
         connection.subscriptions.pop(message_id, None)
         raise
@@ -540,7 +629,7 @@ async def _subscribe(
     def send(reason: str) -> None:
         # Rights may be taken away while the card is open. What a message says
         # is little, but it is about somebody's profile.
-        if _may(connection.user, entity_id, POLICY_READ):
+        if access.allows(connection.user, POLICY_READ):
             connection.send_message(websocket_api.event_message(message_id, {"reason": reason}))
 
     connection.subscriptions[message_id] = async_watch_library(
@@ -564,6 +653,6 @@ def async_register_library_api(hass: HomeAssistant) -> None:
         return async_sign_path(hass, path, SIGNATURE_LIFE, use_content_user=True)
 
     data[_DATA_ADDRESSES] = AddressBook(sign, time.monotonic, reuse=ADDRESS_REUSE.total_seconds())
-    for command in (_overview, _items, _item, _episodes, _set_state, _subscribe):
+    for command in (_profiles, _overview, _items, _item, _episodes, _set_state, _subscribe):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(HaSiloImageView(hass))

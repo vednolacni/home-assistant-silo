@@ -34,7 +34,9 @@ from custom_components.ha_silo.hub import (
     SiloHub,
     SiloUnsupportedError,
     build_hub,
+    find_profile,
     probe_key,
+    profile_names,
     usable_profiles,
 )
 from tests.fake_silo import MONITOR, MONITOR_SCOPES, FakeSilo
@@ -599,6 +601,41 @@ def test_usable_profiles_leaves_out_rows_without_an_id() -> None:
 
     assert usable_profiles(profiles) == [opened, locked, unmarked]
     assert usable_profiles([]) == []
+
+
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [
+        ("p-1", "p-1"),
+        ("Kids", "p-1"),
+        ("KIDS", "p-1"),
+        ("Guest", "p-3"),
+        # Spelled exactly like that goes before the one that comes first.
+        ("guest", "p-4"),
+        # An id goes before a name.
+        ("p-2", "p-2"),
+        ("Parents", None),
+        ("", None),
+    ],
+)
+def test_a_profile_is_named_by_its_id_or_its_name(wanted: str, found: str | None) -> None:
+    """The actions and the library card take either."""
+    profiles = [
+        {"id": "p-1", "name": " Kids "},
+        {"id": "p-3", "name": "Guest"},
+        {"id": "p-4", "name": "guest"},
+        {"id": "p-5", "name": "p-2"},
+        {"id": "p-2", "name": "Anton"},
+        {"name": "Parents"},
+    ]
+    assert find_profile(profiles, wanted) == found
+
+
+def test_the_names_of_the_profiles() -> None:
+    """One without a name is a profile, too."""
+    profiles = [{"id": "p-1", "name": " Kids "}, {"id": "p-2", "name": None}, {"name": "Ghost"}]
+    assert profile_names(profiles) == {"p-1": "Kids", "p-2": ""}
+    assert find_profile(profiles, "p-2") == "p-2"
 
 
 # ------------------------------------------------------------- errors in a probe

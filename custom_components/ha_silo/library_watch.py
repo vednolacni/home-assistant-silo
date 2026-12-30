@@ -4,16 +4,19 @@ A card shows what one profile sees. That changes with the catalog, with what is
 marked watched or favorite, and with playback, which moves the place a title
 was left at. The three are heard of in different places and may come in bursts;
 the card gets one short message at a time.
+
+Only a monitoring key hears of playback. Without one an open card is told to
+look again now and then.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from .const import (
     DOMAIN,
@@ -28,6 +31,8 @@ CATALOG: Final = "catalog"
 PROGRESS: Final = "progress"
 #: Shortest time in seconds between two messages of one subscription.
 QUIET_TIME: Final = 2.0
+#: Seconds after which a card looks again when nobody reports playback.
+LOOK_AGAIN: Final = 300.0
 
 _CATALOG_EVENTS: Final = frozenset(
     {
@@ -81,6 +86,16 @@ class _Watcher:
         ]
         if runtime.library is not None:
             self._removers.append(runtime.library.async_add_listener(self._on_library))
+        if not runtime.sessions.enabled:
+            self._removers.append(
+                async_track_time_interval(
+                    hass,
+                    self._on_time,
+                    timedelta(seconds=LOOK_AGAIN),
+                    name=f"{DOMAIN} library subscription",
+                    cancel_on_shutdown=True,
+                )
+            )
 
     # ------------------------------------------------------------------- causes
 
@@ -126,6 +141,10 @@ class _Watcher:
         # changed anything yet.
         if any(self._playing.get(key, "") != content for key, content in before.items()):
             self._note(PROGRESS)
+
+    @callback
+    def _on_time(self, _now: datetime) -> None:
+        self._note(PROGRESS)
 
     # ----------------------------------------------------------------- messages
 

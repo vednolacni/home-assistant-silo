@@ -67,7 +67,7 @@ from .const import (
     SERVICE_TERMINATE_SESSION,
 )
 from .coordinator import HaSiloConfigEntry, catalog_card
-from .hub import Capability, usable_profiles
+from .hub import Capability, find_profile, profile_names
 from .models import SiloLibrary
 
 if TYPE_CHECKING:
@@ -429,21 +429,10 @@ def _profile_id(entry: HaSiloConfigEntry, requested: str | None) -> str:
         raise _capability_error(entry, Capability.CATALOG)
     if requested is None or requested == default:
         return default
-    names = {
-        str(profile["id"]): str(profile.get("name") or "").strip()
-        for profile in usable_profiles(hub.profiles)
-    }
-    if requested in names:
-        return requested
-    folded = requested.casefold()
-    match: str | None = None
-    for profile_id, name in names.items():
-        if name == requested:
-            return profile_id
-        if match is None and name.casefold() == folded:
-            match = profile_id
-    if match is not None:
-        return match
+    found = find_profile(hub.profiles, requested)
+    if found is not None:
+        return found
+    names = profile_names(hub.profiles)
     raise ServiceValidationError(
         translation_domain=DOMAIN,
         translation_key="unknown_profile",
@@ -472,10 +461,7 @@ async def _async_check_released(
     runtime = entry.runtime_data
     if runtime.reader is not None and profile_id in await runtime.reader.released(entry.options):
         return
-    names = {
-        str(profile["id"]): str(profile.get("name") or "").strip()
-        for profile in usable_profiles(runtime.hub.profiles)
-    }
+    names = profile_names(runtime.hub.profiles)
     raise ServiceValidationError(
         translation_domain=DOMAIN,
         translation_key="profile_not_released",
