@@ -46,7 +46,7 @@ A [Home Assistant](https://www.home-assistant.io/) integration for your own [Sil
 | Your library on the dashboard | Every detail of a title |
 | :---: | :---: |
 | ![The library card with one large new title above a row of posters](docs/images/feature-library.webp) | ![The details of a series: buttons to play it, mark it as watched and open it in Silo, its description, and how much of each season is watched](docs/images/feature-details.webp) |
-| What is new, what to continue, what is next, your favorites or a whole library | Seasons and episodes, cast and versions. Mark a title as watched or make it a favorite |
+| What is new, what to continue, what is trending, your favorites or a whole library | Seasons and episodes, cast and versions. Mark a title as watched or make it a favorite |
 
 | Write to the screen | Start it on the TV |
 | :---: | :---: |
@@ -91,7 +91,7 @@ All of it in more words:
 
 - **Who is watching.** A media player for every profile and every playback device, with title, artwork, position and the technical details of the stream. Sensors count the streams, how many of them are converted or remote, and their bitrate. [Entities](docs/entities.md) lists them all.
 - **Control and messages.** Pause, resume and stop from Home Assistant, end a session for good, and write a text message to one screen, one person or every screen that is playing. See [Actions](docs/actions.md) and [On-screen messages](docs/messages.md).
-- **The library on your dashboard.** Recently added, continue watching, next up, favorites or a whole library as a card, with details, cast, seasons and episodes. Mark a title as watched or make it a favorite. See [Dashboard cards](docs/cards.md).
+- **The library on your dashboard.** Recently added, continue watching, next up, trending, favorites or a whole library as a card, with details, cast, seasons and episodes. Mark a title as watched or make it a favorite. See [Dashboard cards](docs/cards.md).
 - **Automations.** Events when playback starts, pauses, resumes, stops and reaches the end credits, when movies and episodes arrive, and when somebody asks for a title. [Events](docs/events.md) has their fields, and [Examples](docs/examples.md) nine automations and scripts to copy.
 - **Media requests.** See what people asked for, and approve or decline it, for example from a notification on your phone. See [Media requests](docs/requests.md).
 - **Release calendar and watch time.** A calendar of the coming episodes and movies for each profile, and how long was watched today, on the whole server and per profile. See [Release calendar](docs/calendar.md) and [Watch time, plays and end credits](docs/viewing.md).
@@ -161,15 +161,17 @@ type: custom:ha-silo-who-is-watching-card
 <details>
 <summary><b>ha-silo: library</b>: a shelf of titles, and the details of each</summary>
 
-A shelf of titles as one profile sees them: recently added, continue watching, next up, favorites or a whole library, as a carousel, a grid, a list or with one large featured title.
+A shelf of titles as one profile sees them: recently added, continue watching, next up, trending, favorites or a whole library, as a carousel, a grid, a list or with one large featured title.
 
 ![The library card with a featured title and as a list](docs/images/card-library.webp)
 
 ```yaml
 type: custom:ha-silo-library-card
-entity: media_player.ha_silo_anna
+entity: event.ha_silo_library
 source: continue_watching
 ```
+
+`event.ha_silo_library` is the **Library** entity of ha-silo. You have it with every key that can read the library, also with that of an account that is not an administrator.
 
 A tap on a title opens its details: description, cast, versions, seasons and episodes, watched marks and favorites, a script of your own, and for a paired TV the button "Play on ...".
 
@@ -217,6 +219,8 @@ An API key is a text that starts with `sa_`. It always acts for the Silo account
 | administer the server and want everything | One key **without scopes**. ha-silo offers to create the second key it needs for live updates | Everything |
 | administer the server and do not want to hand out full access | One key with the scopes `admin:monitor:read`, `admin:sessions:control`, `catalog:read`, `watch:read` and `watch:write` | Everything except library scans, metadata refreshes, the library size, backups, deciding media requests and the release calendar |
 | are not an administrator | One key with the scopes `catalog:read` and `watch:write` | The library and its card, but not who is watching |
+
+**Not an administrator?** Silo lets you create a key once an administrator has turned on **Let users create API keys**. In the library card, choose the entity **Library**: there are no players without an administrator's key.
 
 ha-silo does not ask what kind of key it was given. It tries what the key can do and creates only the entities the key can serve. A key without scopes on an administrator account can do nearly everything that administrator can, so treat it like a password.
 
@@ -345,7 +349,8 @@ Not seen working on anything real yet:
 
 - The start of a title on an Apple TV or a Roku.
 - Metadata refreshes, and decisions about media requests.
-- Other apps than Silo's for Android TV. The cards in Firefox and in the apps of Home Assistant.
+- The key of an account that is not an administrator. The library card with such a key has run against the simulated server only.
+- Other apps than Silo's for Android TV. The cards in Firefox and in the apps of Home Assistant. That the details of a title stay clear of the clock of an iPhone was tried on a test page.
 
 If you try it, please [open an issue](https://github.com/vednolacni/home-assistant-silo/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.
 

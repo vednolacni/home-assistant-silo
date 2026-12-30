@@ -7,6 +7,40 @@ In version 0.1.0 it was called Silomatic. The entry of that version keeps the na
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+The library card is now for everybody with an account on the server, not only for administrators.
+It can show what is trending, and its details can be closed on an iPhone.
+
+### Added
+
+- **The library card works with every key that can read the library.** Choose the **Library** entity
+  of ha-silo in it, for example `event.ha_silo_library`. Until now the card needed the player of a
+  profile, and only an administrator's key brings those. The new option `profile` shows the library
+  of another profile than the one in the options of ha-silo. A key that may not see who is watching
+  does not hear of progress either, so an open card then looks for changes every five minutes.
+- **Trending**, a new source of the library card: the row "Trending This Week" of Silo's home page,
+  with what is popular right now, as far as your server has it.
+
+### Changed
+
+- A new library card starts with the **Library** entity. The cards you have stay as they are.
+- The form of the library card offers only the entities that have a library, not every media player.
+- **"Profiles for the dashboard" in the options of ha-silo alone decides whose library a dashboard
+  may show.** Until now, disabling the player of a profile hid its library as well. If you relied on
+  that, take the profile off the list there.
+- When the library card finds no library, its message says what to check.
+
+### Fixed
+
+- **The details of a title can be closed on an iPhone.** Home Assistant's app draws a dashboard
+  behind the clock of the phone too, and that is where the buttons to close and to go back were. The
+  details now keep clear of the clock and of the bar at the bottom.
+- The README said that the library card works with the key of an account that is not an
+  administrator. It did not, and now it does.
+- When a title or a library is gone from Silo, the library card says so. It used to blame the player.
+- A picture that was asked for while ha-silo reloads no longer causes an error in the log.
+
 ## [0.2.0] - 2026-12-29
 
 Silomatic is now called **ha-silo**. What it does has not changed.
@@ -157,6 +191,7 @@ Found when Silomatic first controlled a real TV.
 - The position of what plays stays where it was when it is paused or resumed from Home Assistant.
   It used to jump back by up to 20 seconds, to the last report of the player.
 
-[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/vednolacni/home-assistant-silo/releases/tag/v0.1.0

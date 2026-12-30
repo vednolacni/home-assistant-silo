@@ -24,6 +24,9 @@ Part of the [ha-silo documentation](../README.md#documentation).
   integration.
 - **No player for a device.** It appears when the device plays something for the first
   time.
+- **There is no player for the library card.** It does not need one. Choose the entity
+  **Library**, for example `event.ha_silo_library`. Players take a key that may see who is
+  watching.
 - **Pause is missing on a player.** The app has no live control connection now. See
   [On-screen messages](messages.md).
 - **"Live updates" does not exist.** No key can receive them. Reconfigure the integration

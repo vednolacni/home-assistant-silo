@@ -36,9 +36,9 @@ playback device with the media player of the same TV, as
 | Option | Default | Meaning |
 |---|---|---|
 | **Update interval** | 10 seconds | How often ha-silo asks what is playing, from 5 to 300 seconds. With live updates it asks only once a minute while nothing plays |
-| **Entities for profiles** | on | A media player and a message target for each profile. Turning it off removes them |
+| **Entities for profiles** | on | A media player and a message target for each profile. Turning it off removes them. The library card works without them if it uses the **Library** entity |
 | **Entities for playback devices** | on | The same for each device that has played something. Turning it off removes them |
-| **Profile** | chosen at setup | The profile for the library. Shown only if there is more than one |
+| **Profile** | chosen at setup | The profile for the library, also in library cards that name no other. Shown only if there is more than one |
 | **Profiles for the dashboard** | all without a PIN | The profiles whose library the dashboard cards and the [media browser of a paired TV](launch.md#whose-library-is-used) may show, and which users who are not administrators can use in the [actions for the library](actions.md). "(PIN)" marks those with a PIN in Silo. Shown only if a key can read the library |
 | **Profiles for the release calendars** | all without a PIN | The profiles that get a [release calendar](calendar.md). "(PIN)" marks those with a PIN in Silo. Shown only if the key for the calendars belongs to another account than the one for the library. Otherwise the profiles for the dashboard get them |
 | **Address for Open in Silo** | empty | The address at which people open Silo in a browser, for example `https://silo.example.org`, if it is not the server address. Used for links only; ha-silo does not check whether it can be reached |

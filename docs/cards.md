@@ -9,20 +9,23 @@ the integration: there is no resource to add and nothing to download.
   controls and, if you want, a box for writing a message to that screen.
 - **ha-silo: who is watching** lists everyone who is watching something right now.
 - **ha-silo: library** shows a shelf of titles from the library of one profile:
-  recently added, continue watching, favorites and more, with the details of a
-  title one tap away.
+  recently added, continue watching, trending, favorites and more, with the
+  details of a title one tap away.
 
 The first two cards read the media players that ha-silo creates and nothing
-else. The library card asks ha-silo for titles, and ha-silo asks Silo. No card
-talks to the Silo server itself, and no picture is loaded from it directly.
+else, so they need an API key that may see who is watching. The library card
+works with every key that can read the library. It asks ha-silo for titles, and
+ha-silo asks Silo. No card talks to the Silo server itself, and no picture is
+loaded from it directly.
 
 > **Tried in one real Home Assistant so far**, version 2026.12.3 with a real Silo
 > server, in a Chromium browser, on a wide screen and at the width of a phone.
 > The buttons for pause and resume, the message box and the volume were used with a
 > real TV there. The library card was also operated in WebKit, the engine of
-> Safari, but only on a test page. Firefox, the apps of Home Assistant and a
-> screen reader have not been tried. If a card shows "Custom element doesn't
-> exist" or looks wrong, please
+> Safari, but only on a test page, and so were the details of a title on a screen
+> with the edges of an iPhone. Firefox, the apps of Home Assistant and a screen
+> reader have not been tried. If a card shows "Custom element doesn't exist" or
+> looks wrong, please
 > [report it](https://github.com/vednolacni/home-assistant-silo/issues) with your Home
 > Assistant version and browser.
 
@@ -139,7 +142,7 @@ Things to know:
 
 ```yaml
 type: custom:ha-silo-library-card
-entity: media_player.ha_silo_anna
+entity: event.ha_silo_library
 ```
 
 A shelf of titles, as one Silo profile sees them: with that profile's age limit,
@@ -160,8 +163,14 @@ title's page in Silo's web app, in a new tab.
 
 ### Before you start
 
-- `entity` has to be the player of a **profile**, not of a device, and the
-  profile has to belong to the account whose API key ha-silo uses.
+- **`entity` is the Library entity of ha-silo**, `event.ha_silo_library`. You have
+  it with every API key that can read the library, also with that of an account
+  that is not an administrator. The card shows the profile that is chosen in the
+  options of ha-silo, or the one you name as `profile`.
+- **The player of a profile works as well**, for example
+  `media_player.ha_silo_anna`. Such players need a key that may see who is
+  watching. The player of a device has no library.
+- The profile has to belong to the account whose API key ha-silo uses.
 - **An administrator decides which profiles the card may show**, in the options
   of ha-silo under "Profiles for the dashboard". Until somebody chooses, these
   are the profiles without a PIN. For any other profile the card says that its
@@ -172,17 +181,19 @@ title's page in Silo's web app, in a new tab.
   selected in the options does not protect it here. One that gets its PIN later
   is hidden until it is selected again.
 - The buttons for watched and favorite only appear when the API key may write
-  and the Home Assistant user may control the player.
+  and the Home Assistant user may control the entity of the card. If the profile
+  has a player, the user needs the right to that, too.
 
 ### Options
 
 | Option | Default | What it does |
 |---|---|---|
-| `entity` | none, required | The ha-silo media player of the profile. |
+| `entity` | none, required | The **Library** entity of ha-silo, or the media player of a profile. |
+| `profile` | as in the options of ha-silo | Whose library to show: the name of a profile, or its id, which the form uses. Only with the Library entity. A player says by itself whose it is. |
 | `title` | none | A heading above the shelf. For a library and for search results the number of titles stands beside it, when Silo knows it exactly. |
-| `source` | `recently_added` | What to show: `recently_added`, `continue_watching`, `next_up`, `favorites` or `library`. |
-| `library` | all | The id of one library. The form lists them by name. |
-| `media_type` | all | Only `movie`, `series` or `episode`. Works for favorites, too: with `movie` the shelf holds the favorite movies only. |
+| `source` | `recently_added` | What to show: `recently_added`, `continue_watching`, `next_up`, `trending`, `favorites` or `library`. |
+| `library` | all | The id of one library. The form lists them by name. Leave it out for `trending`, see [below](#things-to-know). |
+| `media_type` | all | Only `movie`, `series` or `episode`. Works for favorites, too: with `movie` the shelf holds the favorite movies only. What is trending are movies and series, never episodes. |
 | `filter` | `all` | With `source: library`: `all`, `unwatched` or `watched`. |
 | `sort` | `added` | With `source: library`: `added`, `title`, `year`, `rating` (that of TMDB) or `release`. |
 | `order` | `default` | With `source: library`: `default`, `ascending` or `descending`. By default titles run from A to Z, everything else newest or highest first. |
@@ -211,7 +222,8 @@ with a search field:
 
 ```yaml
 type: custom:ha-silo-library-card
-entity: media_player.ha_silo_anna
+entity: event.ha_silo_library
+profile: Ines
 title: What to watch
 source: library
 media_type: movie
@@ -222,19 +234,30 @@ show_rating: true
 show_search: true
 ```
 
-Things to know:
+### Things to know
 
+- **What is trending comes from the home page of Silo.** Its row "Trending This
+  Week" holds what is popular on TMDB, as far as your server has it. The card
+  shows the same titles in the same order. If that row is empty or an
+  administrator removed it, the card takes the row with what is popular on the
+  server itself, if there is one. The pages of single libraries have no such row
+  unless an administrator adds it, so with a `library` the shelf usually stays
+  empty. To see only movies or only series, use `media_type`.
 - **The shelf keeps itself up to date.** ha-silo tells the card when the library
   or the profile's progress changes, and a card reads again at least every 12
-  hours. While Silo does not answer, the titles already on show stay.
+  hours. Without a key that may see who is watching, ha-silo does not hear of
+  progress, so an open card looks again every five minutes. While Silo does not
+  answer, the titles already on show stay.
 - **The mark for who is watching** appears on movies, on episodes, and on a
   series while one of its episodes plays. Silo names the series of a stream only
-  by its title, so another series with the same title is marked as well.
-- **A script receives the title as variables:** `player` (the entity of the
-  card), `content_id`, `media_type`, `title`, `year`, `series_id`,
-  `series_title`, `season_number`, `episode_number`, `open_url` and others.
-  What Silo does not know is not set, so give such variables a default. The
-  script runs with the rights of the user who taps.
+  by its title, so another series with the same title is marked as well. The mark
+  needs a key that may see who is watching, and so does "Play on ...".
+- **A script receives the title as variables:** `content_id`, `media_type`,
+  `title`, `year`, `series_id`, `series_title`, `season_number`,
+  `episode_number`, `open_url` and others. `player` is the entity of a card that
+  shows the player of a profile, and `profile` is the profile that a card names.
+  What the card or Silo does not know is not set, so give such variables a
+  default. The script runs with the rights of the user who taps.
 - **"Play on ..." for a series** starts the next episode of the profile that
   watched on that TV last, not of the profile the card shows. If nothing starts,
   the details say why.
@@ -248,9 +271,10 @@ What the card says when something is wrong:
 
 | Message | What to do |
 |---|---|
-| This profile's library is not released for you | Release the profile in the options of ha-silo, or ask an administrator. The Home Assistant user also needs the right to see the player. |
+| This profile's library is not released for you | Release the profile in the options of ha-silo, or ask an administrator. The Home Assistant user also needs the right to see the entity of the card, and the player of the profile if it has one. |
 | This profile's library can't be read | The profile belongs to another account than the API key, or the key lacks a permission. |
-| ha-silo has no profile under this player, or is still starting | Choose the player of a profile. A device has no library. Right after a restart the message goes away by itself. |
+| ha-silo finds no library here | Choose the Library entity or the player of a profile. A device has no library. If the card names a `profile`, check its name. A profile that is new in Silo or has a new name there is known after a reload of ha-silo. Right after a restart the message goes away by itself. |
+| Silo has nothing here for this profile | The library that the card names is gone, or the profile may not open it. Choose another one, or leave `library` out. |
 
 ## Loading the cards by hand
 

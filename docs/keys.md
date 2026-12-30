@@ -17,7 +17,9 @@ everything except library scans, metadata refreshes, the library size, backups,
 deciding media requests and the release calendar.
 
 **You are not an administrator.** A key with the scopes `catalog:read` and
-`watch:write` gives you the library, but not who is watching.
+`watch:write` gives you the library, but not who is watching. In the
+[library card](cards.md#ha-silo-library), choose the entity **Library**. The other
+two cards need the players, and those need an administrator's key.
 
 ## What each key gives
 
@@ -73,9 +75,9 @@ account.
 
 - **Administrators:** in Silo's web app, on the API keys page of the
   administration (`/admin/api-keys`).
-- **Other accounts:** on the **API Keys** page of the account settings, if the
-  administrator allows users to create keys. Such a key always has at least one
-  scope.
+- **Other accounts:** on the **API Keys** page of the account settings. The page is
+  there once an administrator has turned on **Let users create API keys**, on the
+  **Sign-in** page of the administration. Such a key always has at least one scope.
 
 Silo shows the full key only once, so copy it right away.
 

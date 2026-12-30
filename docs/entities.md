@@ -131,7 +131,7 @@ library on again. It disappears at the next reload after the library was deleted
 | Name | Shows | Needs |
 |---|---|---|
 | Playback | The last start, pause, resume or stop, or the start of the end credits | `admin:monitor:read` |
-| Library | The last addition or removal | `catalog:read` |
+| Library | The last addition or removal. The [library card](cards.md#ha-silo-library) finds the library through this entity | `catalog:read` |
 | Media requests | The last thing that happened to a media request | `admin:monitor:read` |
 
 See [Events](events.md) and [Media requests](requests.md).
