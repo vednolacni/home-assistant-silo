@@ -474,11 +474,18 @@ img.waiting {
 }
 
 /* Details */
+/* Home Assistant's app on the iPhone shows pages behind the clock and the bar at
+   the bottom too, where nothing can be tapped. The frontend knows their size. */
 .details-dialog {
-  width: min(640px, calc(100vw - 32px));
+  --inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --inset-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --inset-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+  width: min(640px, calc(100vw - 32px - var(--inset-left) - var(--inset-right)));
   max-width: none;
-  max-height: min(860px, calc(100vh - 48px));
-  max-height: min(860px, calc(100dvh - 48px));
+  max-height: min(860px, calc(100vh - 48px - var(--inset-top) - var(--inset-bottom)));
+  max-height: min(860px, calc(100dvh - 48px - var(--inset-top) - var(--inset-bottom)));
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -743,12 +750,21 @@ img.waiting {
 }
 @media (max-width: 520px) {
   .details-dialog {
+    inset: 0;
     width: 100vw;
     height: 100vh;
     height: 100dvh;
     max-height: none;
     margin: 0;
+    padding: var(--inset-top) var(--inset-right) 0 var(--inset-left);
     border-radius: 0;
+  }
+  .details-buttons {
+    inset-block-start: calc(8px + var(--inset-top));
+    inset-inline: calc(8px + max(var(--inset-left), var(--inset-right)));
+  }
+  .details-body {
+    padding-bottom: calc(var(--ha-space-5, 20px) + var(--inset-bottom));
   }
   .details-head .poster {
     width: 96px;

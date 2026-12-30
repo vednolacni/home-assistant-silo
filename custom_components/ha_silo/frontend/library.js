@@ -105,6 +105,10 @@ export function itemsRequest(config, query = "") {
   return request;
 }
 
+/** Whether a point of the page lies outside of a box. */
+export const isOutside = ({ left, top, right, bottom }, x, y) =>
+  x < left || x > right || y < top || y > bottom;
+
 /** Width to ask pictures in. In steps, so that similar cards ask the same. */
 export const imageWidth = (cssPixels, pixelRatio) =>
   between(Math.ceil((cssPixels * (pixelRatio || 1)) / 100) * 100, 100, 2000);

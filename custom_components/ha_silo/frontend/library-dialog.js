@@ -20,6 +20,7 @@ import {
   hidesOverview,
   hidesBackdrop,
   imageWidth,
+  isOutside,
   itemLines,
   playTargets,
   qualityBadges,
@@ -426,12 +427,15 @@ export class DetailsDialog {
       this._scroller,
       h("div", { class: "details-buttons" }, this._backButton.button, this._close.button),
     );
-    // A press on the dialog itself, not on what is in it, is one beside it.
+    // A press beside the dialog arrives at the dialog itself. So does one on the
+    // edge that it leaves free on a phone, and that one must not close it.
+    const isBeside = ({ target, clientX, clientY }) =>
+      target === this.element && isOutside(this.element.getBoundingClientRect(), clientX, clientY);
     this.element.addEventListener("pointerdown", (event) => {
-      this._pressedBeside = event.target === this.element;
+      this._pressedBeside = isBeside(event);
     });
     this.element.addEventListener("click", (event) => {
-      if (event.target === this.element && this._pressedBeside) this.close();
+      if (this._pressedBeside && isBeside(event)) this.close();
     });
     this.element.addEventListener("close", () => {
       this.item = null;

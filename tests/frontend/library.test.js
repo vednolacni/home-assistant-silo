@@ -13,6 +13,7 @@ import {
   hidesBackdrop,
   imageWidth,
   isNew,
+  isOutside,
   itemLines,
   itemsRequest,
   LIBRARY_CHOICES,
@@ -453,6 +454,30 @@ test("a script hears of the title, but gets no pictures", () => {
     watched: false,
     open_url: "https://silo.example/item/1",
   });
+});
+
+/* ---------- The dialog ---------- */
+
+test("a press on the edge of the dialog is not one beside it", () => {
+  const box = { left: 100, top: 50, right: 740, bottom: 900 };
+  assert.equal(isOutside(box, 400, 60), false);
+  assert.equal(isOutside(box, 100, 50), false);
+  assert.equal(isOutside(box, 740, 900), false);
+  for (const [x, y] of [[99, 400], [741, 400], [400, 49], [400, 901]]) {
+    assert.equal(isOutside(box, x, y), true, `${x}, ${y}`);
+  }
+});
+
+test("the dialog leaves room for the clock and the edges of a phone", () => {
+  const styles = new URL("../../custom_components/ha_silo/frontend/library-styles.js", import.meta.url);
+  const source = readFileSync(styles, "utf8");
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const inset = `--inset-${side}: var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px));`;
+    assert.ok(source.includes(inset), side);
+  }
+  // On a phone the dialog fills the screen, so its buttons have to move themselves.
+  const [, phone] = source.split("@media (max-width: 520px)");
+  assert.match(phone, /\.details-buttons \{\s+inset-block-start: calc\(8px \+ var\(--inset-top\)\);/);
 });
 
 /* ---------- Texts ---------- */
