@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
+import { onPressBeside } from "../../custom_components/ha_silo/frontend/dom.js";
 import { TABLES, translator } from "../../custom_components/ha_silo/frontend/i18n.js";
 import {
   appendItems,
   canRetry,
+  detailsErrorText,
   emptyText,
   errorCode,
   errorText,
@@ -14,7 +16,6 @@ import {
   hidesBackdrop,
   imageWidth,
   isNew,
-  isOutside,
   itemLines,
   itemsRequest,
   LIBRARY_CHOICES,
@@ -94,6 +95,8 @@ test("a profile is chosen next to the entity of the library only", () => {
   assert.equal(profile(7), "7");
   assert.equal(profile("Ines", ENTITY), undefined);
   assert.throws(() => profile(["Ines"]), /profile/);
+  // As long as ha-silo takes one.
+  assert.equal(profile("a".repeat(200)).length, 200);
   assert.throws(() => profile("a".repeat(201)), /profile/);
 });
 
@@ -282,13 +285,31 @@ test("failures become words of the card, never those of the server", () => {
   assert.equal(errorCode(new Error("secret")), "unknown_error");
   assert.equal(errorCode("a whole sentence"), "unknown_error");
   assert.equal(errorCode(undefined), "unknown_error");
-  const codes = ["not_found", "unauthorized", "not_supported", "invalid_format", "unknown_command", "connection_lost", "unknown_error"];
+  const codes = [
+    "not_found",
+    "not_in_silo",
+    "unauthorized",
+    "not_supported",
+    "invalid_format",
+    "unknown_command",
+    "connection_lost",
+    "unknown_error",
+  ];
   for (const t of [en, sl]) {
     assert.equal(new Set(codes.map((code) => errorText(code, t))).size, codes.length);
   }
   assert.equal(errorText("brand_new", en), errorText("unknown_error", en));
   assert.equal(canRetry("unknown_error"), true);
   assert.equal(canRetry("unauthorized"), false);
+  assert.equal(canRetry("not_in_silo"), false);
+});
+
+test("whoever does not have it, the message sends to the right option", () => {
+  assert.match(errorText("not_found", en), /entity and the profile/);
+  assert.match(errorText("not_in_silo", en), /library is chosen/);
+  // In the details it is a title that is gone, and no option helps.
+  assert.match(detailsErrorText("not_in_silo", en), /no longer has this title/);
+  assert.equal(detailsErrorText("unauthorized", en), errorText("unauthorized", en));
 });
 
 /* ---------- Texts of a title ---------- */
@@ -502,7 +523,7 @@ test("a title whose id no TV can be sent has no button", () => {
 test("a script hears of the title, but gets no pictures", () => {
   const variables = scriptVariables(
     item({ ...EPISODE, images: { poster: "/api/a" }, open_url: "https://silo.example/item/1", watched: false }),
-    ENTITY,
+    config(),
   );
   assert.deepEqual(variables, {
     player: ENTITY,
@@ -514,20 +535,39 @@ test("a script hears of the title, but gets no pictures", () => {
 });
 
 test("a script hears of a player and a profile only from a card that names them", () => {
-  assert.deepEqual(scriptVariables(item(), undefined, undefined), { content_id: "1" });
-  assert.deepEqual(scriptVariables(item(), undefined, "Ines"), { profile: "Ines", content_id: "1" });
+  const variables = (options) => scriptVariables(item(), libraryConfig(options));
+  assert.deepEqual(variables({ entity: ENTITY, profile: "Ines" }), { player: ENTITY, content_id: "1" });
+  // The entity of the library is not a player.
+  assert.deepEqual(variables({ entity: LIBRARY }), { content_id: "1" });
+  assert.deepEqual(variables({ entity: LIBRARY, profile: "Ines" }), { profile: "Ines", content_id: "1" });
 });
 
 /* ---------- The dialog ---------- */
 
-test("a press on the edge of the dialog is not one beside it", () => {
-  const box = { left: 100, top: 50, right: 740, bottom: 900 };
-  assert.equal(isOutside(box, 400, 60), false);
-  assert.equal(isOutside(box, 100, 50), false);
-  assert.equal(isOutside(box, 740, 900), false);
-  for (const [x, y] of [[99, 400], [741, 400], [400, 49], [400, 901]]) {
-    assert.equal(isOutside(box, x, y), true, `${x}, ${y}`);
+test("only a press that begins and ends beside the dialog closes it", () => {
+  const dialog = new EventTarget();
+  dialog.getBoundingClientRect = () => ({ left: 100, top: 50, right: 740, bottom: 900 });
+  let closed = 0;
+  onPressBeside(dialog, () => (closed += 1));
+  const press = (from, to = from, more = {}) => {
+    closed = 0;
+    for (const [type, [clientX, clientY]] of [["pointerdown", from], ["click", to]]) {
+      const event = Object.assign(new Event(type), { clientX, clientY });
+      for (const [name, value] of Object.entries(more)) Object.defineProperty(event, name, { value });
+      dialog.dispatchEvent(event);
+    }
+    return closed;
+  };
+  for (const beside of [[99, 400], [741, 400], [400, 49], [400, 901]]) {
+    assert.equal(press(beside), 1, String(beside));
+    // Somebody marks a text and lets go of the mouse outside, or the other way around.
+    assert.equal(press([400, 400], beside), 0, String(beside));
+    assert.equal(press(beside, [400, 400]), 0, String(beside));
+    // The keyboard presses a button at no place at all.
+    assert.equal(press(beside, beside, { target: {} }), 0, String(beside));
   }
+  // The edge that stays free below the clock of a phone belongs to the dialog.
+  for (const inside of [[100, 50], [400, 60], [740, 900]]) assert.equal(press(inside), 0, String(inside));
 });
 
 test("the dialog leaves room for the clock and the edges of a phone", () => {
@@ -537,9 +577,23 @@ test("the dialog leaves room for the clock and the edges of a phone", () => {
     const inset = `--inset-${side}: var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px));`;
     assert.ok(source.includes(inset), side);
   }
-  // On a phone the dialog fills the screen, so its buttons have to move themselves.
-  const [, phone] = source.split("@media (max-width: 520px)");
-  assert.match(phone, /\.details-buttons \{\s+inset-block-start: calc\(8px \+ var\(--inset-top\)\);/);
+  const [wide, phone] = source.split("@media (max-width: 520px)");
+  /** The value of a property in the rule of a selector. */
+  const value = (css, selector, property) => {
+    const [, rule] = css.split(`\n${selector.padStart(selector.length + (css === phone ? 2 : 0))} {`);
+    return rule.slice(0, rule.indexOf("}")).match(new RegExp(`\\s${property}: ([^;]+);`))[1];
+  };
+  const uses = (text, ...sides) => {
+    for (const side of sides) assert.ok(text.includes(`var(--inset-${side})`), `${side} in ${text}`);
+  };
+  uses(value(wide, ".details-dialog", "inset"), "top", "right", "bottom", "left");
+  uses(value(wide, ".details-dialog", "width"), "right", "left");
+  uses(value(wide, ".details-dialog", "max-height"), "top", "bottom");
+  // On a phone the dialog fills the screen, so what is in it has to move by itself.
+  uses(value(phone, ".details-dialog", "padding"), "top", "right", "left");
+  uses(value(phone, ".details-buttons", "inset-block-start"), "top");
+  uses(value(phone, ".details-buttons", "inset-inline"), "right", "left");
+  uses(value(phone, ".details-body", "padding-bottom"), "bottom");
 });
 
 /* ---------- Texts ---------- */
@@ -566,9 +620,15 @@ test("every choice and every empty shelf has a text", () => {
   for (const source of [...choices.source, "search"]) {
     for (const library of [undefined, "1"]) assert.ok(emptyText({ source, library }) in TABLES.en, source);
   }
-  // The pages of single libraries have no such row, and a card should say so.
-  assert.notEqual(emptyText({ source: "trending", library: "1" }), emptyText({ source: "trending" }));
-  assert.equal(emptyText({ source: "favorites", library: "1" }), emptyText({ source: "favorites" }));
+  // The pages of single libraries have no such row, no such row has episodes, and a card should say so.
+  const trending = [{}, { library: "1" }, { media_type: "episode" }].map((options) =>
+    emptyText({ source: "trending", ...options }),
+  );
+  assert.equal(new Set(trending).size, 3);
+  for (const key of trending) assert.ok(key in TABLES.en, key);
+  assert.equal(emptyText({ source: "trending", media_type: "movie" }), trending[0]);
+  const favorites = { source: "favorites", library: "1", media_type: "episode" };
+  assert.equal(emptyText(favorites), emptyText({ source: "favorites" }));
 });
 
 /* ---------- Answers of the real backend ---------- */

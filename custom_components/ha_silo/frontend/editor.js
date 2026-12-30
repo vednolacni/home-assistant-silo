@@ -235,8 +235,10 @@ export function libraryForm() {
   const libraries = new AskedField("library", async (library) =>
     (await library.overview()).libraries.map(({ id, name }) => ({ value: id, label: name })),
   );
+  // Whose library it is. The fields are one below the other, not side by side.
+  const first = { ...grid(entities), column_min_width: "100%" };
   const schema = [
-    entities,
+    first,
     { name: "title", selector: { text: {} } },
     grid(pick("source"), pick("layout")),
     libraries,
@@ -280,11 +282,12 @@ export function libraryForm() {
       entities.follow(entity);
       libraries.follow(library, behind(whose));
       // A player stands for its profile by itself. Only the library entity leaves a
-      // choice, so the field comes and goes in the list that the form is drawn from.
-      const wanted = isLibraryEntity(entity);
-      if (wanted) profiles.follow(profile, behind());
-      if (wanted && !schema.includes(profiles)) schema.splice(1, 0, profiles);
-      if (!wanted && schema.includes(profiles)) schema.splice(1, 1);
+      // choice, so the field comes and goes. It does so within its grid: Home
+      // Assistant tells the groups below apart by their place in the form, and with
+      // one place more another group would be open than the one somebody opened.
+      const asked = isLibraryEntity(entity);
+      if (asked) profiles.follow(profile, behind());
+      first.schema = asked ? [entities, profiles] : [entities];
     },
   };
 }

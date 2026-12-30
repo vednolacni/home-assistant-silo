@@ -256,6 +256,7 @@ const TRENDING = [
   everyone("Everything", { title: "Trending", source: "trending" }),
   everyone("Movies", { title: "Trending movies", source: "trending", media_type: "movie", layout: "grid" }),
   everyone("One library", { title: "Trending", source: "trending", library: "1" }),
+  everyone("Episodes", { title: "Trending", source: "trending", media_type: "episode" }),
   everyone("Nothing there", { title: "Trending", source: "trending" }, { titles: [] }),
 ];
 
@@ -298,7 +299,7 @@ const LIBRARY_STATES = [
     setTimeout(() => card.shadowRoot.querySelector(".foot .text-button").click(), 600),
   ),
   { ...library("No entity chosen", { entity: "" }) },
-  ...["not_found", "unauthorized", "not_supported", "invalid_format", "unknown_error", "unknown_command"].map((error) =>
+  ...["not_found", "unauthorized", "not_in_silo", "not_supported", "invalid_format", "unknown_error", "unknown_command"].map((error) =>
     library(`Error: ${error}`, { title: "Library" }, { error }),
   ),
 ];

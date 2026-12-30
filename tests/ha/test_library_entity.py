@@ -124,6 +124,30 @@ async def test_servers_without_players_by_choice(
     assert (await ask_well(client, "items", LIBRARY, source="library"))["items"]
 
 
+async def test_a_disabled_player_says_nothing_about_the_library(
+    hass: HomeAssistant, silo: FakeSilo, live_key: str, hass_ws_client: Any
+) -> None:
+    """Which profiles dashboards may show is decided in the options, and only there."""
+    ines = silo.add_profile("Ines")
+    entry = await setup_entry(hass, make_entry(silo, live_key))
+    entity_id = player(hass, entry, silo, ines)
+    disabled = er.RegistryEntryDisabler.USER
+    er.async_get(hass).async_update_entity(entity_id, disabled_by=disabled)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    assert await refusal(client, "overview", entity_id) == "not_found"
+    for command, fields in COMMANDS.items():
+        await ask_well(client, command, LIBRARY, profile="Ines", **fields)
+
+    chosen = choice(silo.owner, owner_profile(silo)["id"])
+    hass.config_entries.async_update_entry(entry, options=chosen)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    for command, fields in COMMANDS.items():
+        code = await refusal(client, command, LIBRARY, profile="Ines", **fields)
+        assert code == "unauthorized", command
+
+
 # ------------------------------------------------------------- the chosen profile
 
 

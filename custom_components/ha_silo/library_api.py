@@ -89,6 +89,10 @@ BROWSER_LIFE: Final = timedelta(hours=16)
 _DATA_ADDRESSES: Final = "library_addresses"
 _PREFIX: Final = f"{DOMAIN}/library/"
 
+#: Code for the card when it is Silo that has no such library or title. The
+#: options that a card is told to check are others than those behind "not found".
+ERR_NOT_IN_SILO: Final = "not_in_silo"
+
 _ID = vol.All(str, vol.Match(ID_PATTERN.pattern + r"\Z"))
 _ENTITY = {vol.Required("entity_id"): cv.entity_id}
 #: Whose library it is about. A player says that by itself, so the profile, an id
@@ -398,7 +402,7 @@ def _failure(err: Exception) -> tuple[str, str]:
     if isinstance(err, CursorError):
         return websocket_api.ERR_INVALID_FORMAT, "The cursor does not belong to this request"
     if isinstance(err, SiloNotFoundError):
-        return websocket_api.ERR_NOT_FOUND, "Silo does not have this for the profile"
+        return ERR_NOT_IN_SILO, "Silo does not have this for the profile"
     if isinstance(err, (SiloPermissionError, SiloCapabilityError)):
         return websocket_api.ERR_NOT_SUPPORTED, "The API key may not do this"
     if isinstance(err, SiloApiError) and err.status in (400, 422):

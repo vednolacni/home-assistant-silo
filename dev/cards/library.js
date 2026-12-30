@@ -351,7 +351,7 @@ export class LibraryBackend {
 
   _item({ content_id: id }) {
     const item = ALL.find((candidate) => candidate.content_id === id);
-    if (!item) throw { code: "not_found", message: "No such title." };
+    if (!item) throw { code: "not_in_silo", message: "raw text of the server" };
     const detail = {
       ...this._send(item),
       tagline: item.media_type === "movie" ? "Nobody leaves before spring." : undefined,

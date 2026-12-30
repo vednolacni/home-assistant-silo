@@ -48,6 +48,10 @@ function house(answers = {}) {
   };
 }
 
+/** The fields of a form, also those within its grids and groups. */
+const fields = (schema) =>
+  schema.flatMap((entry) => (entry.schema ? fields(entry.schema) : [entry]));
+
 /** Open the form as Home Assistant does, and hand over the configuration. */
 async function withForm(hass, run) {
   const before = globalThis.document;
@@ -55,14 +59,12 @@ async function withForm(hass, run) {
   try {
     const form = libraryForm();
     const { schema } = form;
+    const field = (name) => fields(schema).find((entry) => entry.name === name);
     await run({
       schema,
-      field: (name) => schema.find((entry) => entry.name === name),
+      field,
       options: (name) =>
-        schema.find((entry) => entry.name === name).selector.select.options.map((option) => [
-          option.value,
-          option.label,
-        ]),
+        field(name).selector.select.options.map((option) => [option.value, option.label]),
       set: async (config) => {
         form.assertConfig(config);
         await settle();
@@ -88,18 +90,22 @@ test("only entities that have a library can be chosen", () =>
 
 test("a profile can be chosen for the entity of the library only", () =>
   withForm(house(), async ({ schema, field, form, set }) => {
-    const names = () => schema.map((entry) => entry.name);
+    const names = () => fields(schema).map((entry) => entry.name);
+    const places = [...schema];
     assert.equal(names().includes("profile"), false);
     await set({ entity: LIBRARY });
     assert.deepEqual(names().slice(0, 3), ["entity", "profile", "title"]);
     assert.equal(form.computeLabel(field("profile")), "Profile");
     assert.match(form.computeHelper(field("profile")), /^Leave empty/);
-    const fields = names().length;
+    // Home Assistant keeps a group open by its place in the form.
+    assert.equal(schema.length, places.length);
+    for (const [place, entry] of places.entries()) assert.equal(schema[place], entry);
+    const count = names().length;
     await set({ entity: LIBRARY, title: "Movies" });
-    assert.equal(names().length, fields);
+    assert.equal(names().length, count);
     await set({ entity: ANA });
     assert.equal(names().includes("profile"), false);
-    assert.equal(names().length, fields - 1);
+    assert.equal(names().length, count - 1);
     await set({});
     assert.equal(names().includes("profile"), false);
   }));
@@ -139,6 +145,19 @@ test("the libraries are those of the chosen profile", () => {
       { entity_id: ANA },
     ]);
     assert.deepEqual(asked("profiles"), [{ entity_id: LIBRARY }]);
+  });
+});
+
+test("the libraries of one profile are not offered for another", () => {
+  const overview = ({ profile }) => {
+    if (profile) throw { code: "unauthorized" };
+    return { libraries: [{ id: "1", name: "Movies" }] };
+  };
+  return withForm(house({ overview }), async ({ options, set }) => {
+    await set({ entity: LIBRARY });
+    assert.deepEqual(options("library"), [["1", "Movies"]]);
+    await set({ entity: LIBRARY, profile: "p2" });
+    assert.deepEqual(options("library"), []);
   });
 });
 

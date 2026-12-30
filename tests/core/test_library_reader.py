@@ -12,6 +12,7 @@ from custom_components.ha_silo.api import SiloApiError, SiloNotFoundError, SiloU
 from custom_components.ha_silo.browse import (
     FEATURES_LIFE,
     FEATURES_RETRY,
+    MAX_ROWS,
     PROFILES_LIFE,
     SORTS,
     Cursor,
@@ -385,6 +386,19 @@ async def test_a_row_for_movies_and_one_for_series(silo: FakeSilo) -> None:
             assert titles(await reader.items(profile_id, request, SHELF)) == expected
 
 
+async def test_only_so_many_rows_are_read(silo: FakeSilo) -> None:
+    """A page may be full of rows with nothing in them, and each costs a request."""
+    rows = [silo.add_home_section("x", section_type="trending_discover") for _ in range(6)]
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        rows[MAX_ROWS]["items"] = [silo.add_item("Too Far Down")]
+        answer = await reader.items(profile_id, ItemsRequest("trending"), SHELF)
+        assert answer["items"] == []
+        assert len(paths(silo)) == 1 + MAX_ROWS == 5
+        rows[MAX_ROWS - 1]["items"] = [silo.add_item("Just In Time")]
+        answer = await reader.items(profile_id, ItemsRequest("trending"), SHELF)
+        assert titles(answer) == ["Just In Time"]
+
+
 async def test_only_the_first_row_of_what_was_started(silo: FakeSilo) -> None:
     """What somebody listens to has a row of the same type."""
     silo.add_home_section("Continue Watching", [])
@@ -420,6 +434,20 @@ async def test_paging_through_a_home_row(silo: FakeSilo) -> None:
             cursor = answer["next_cursor"]
         assert seen == [f"Film {number}" for number in range(5)]
         assert cursor is None
+
+        # A last page that is full has nothing behind it either.
+        request = ItemsRequest("continue_watching", limit=5)
+        answer = await reader.items(profile_id, request, SHELF)
+        assert (len(answer["items"]), answer["next_cursor"]) == (5, None)
+
+        # The place in one list says nothing about another.
+        request = ItemsRequest("continue_watching", limit=2, media_type="movie")
+        cursor = (await reader.items(profile_id, request, SHELF))["next_cursor"]
+        assert cursor is not None
+        for other in (None, "series"):
+            request = ItemsRequest("continue_watching", limit=2, media_type=other, cursor=cursor)
+            with pytest.raises(CursorError):
+                await reader.items(profile_id, request, SHELF)
 
 
 # --------------------------------------------------------------------- details

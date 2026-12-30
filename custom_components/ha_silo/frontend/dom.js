@@ -44,6 +44,27 @@ export function fire(element, type, detail = {}) {
   element.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
 }
 
+/**
+ * Call `close` for a press that begins and ends beside a dialog.
+ *
+ * Such a press arrives at the dialog itself. So does one on the edge that the
+ * dialog leaves free on a phone, and that one is inside of it.
+ */
+export function onPressBeside(dialog, close) {
+  let began = false;
+  const isBeside = ({ target, clientX: x, clientY: y }) => {
+    if (target !== dialog) return false;
+    const { left, top, right, bottom } = dialog.getBoundingClientRect();
+    return x < left || x > right || y < top || y > bottom;
+  };
+  dialog.addEventListener("pointerdown", (event) => {
+    began = isBeside(event);
+  });
+  dialog.addEventListener("click", (event) => {
+    if (began && isBeside(event)) close();
+  });
+}
+
 /** A line of somebody else's text, which may run in the other direction. */
 export function foreignLine(className) {
   const line = h("span", { class: className, dir: "auto" });

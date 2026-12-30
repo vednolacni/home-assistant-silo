@@ -2,8 +2,9 @@
 
 A reader belongs to one loaded config entry. It decides which of Silo's routes
 answers a request and keeps the number of requests small: a list costs one or
-two, however long it is, and never one per title. ``shelf`` shapes what comes
-back. Nothing here knows of Home Assistant.
+two, however long it is, and never one per title. Only what is trending may take
+some more, see ``MAX_ROWS``. ``shelf`` shapes what comes back. Nothing here
+knows of Home Assistant.
 """
 
 from __future__ import annotations

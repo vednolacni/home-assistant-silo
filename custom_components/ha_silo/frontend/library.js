@@ -128,13 +128,15 @@ export function itemsRequest(config, query = "") {
 }
 
 /** The text for a shelf without titles. */
-export const emptyText = ({ source, library }) =>
-  // Silo has the trending titles on its home page, not on the pages of its libraries.
-  source === "trending" && library ? "library_empty_trending_library" : `library_empty_${source}`;
-
-/** Whether a point of the page lies outside of a box. */
-export const isOutside = ({ left, top, right, bottom }, x, y) =>
-  x < left || x > right || y < top || y > bottom;
+export function emptyText({ source, library, media_type: kind }) {
+  if (source === "trending") {
+    // Two choices that always leave this shelf empty: a series trends as a whole,
+    // and Silo has the row on its home page, not on the pages of its libraries.
+    if (kind === "episode") return "library_empty_trending_episode";
+    if (library) return "library_empty_trending_library";
+  }
+  return `library_empty_${source}`;
+}
 
 /** Width to ask pictures in. In steps, so that similar cards ask the same. */
 export const imageWidth = (cssPixels, pixelRatio) =>
@@ -289,7 +291,10 @@ export function errorCode(error) {
 }
 
 const ERROR_TEXTS = {
+  // The first is said by ha-silo of the entity or the profile, the second by Silo
+  // of the library that is chosen.
   not_found: "library_error_not_found",
+  not_in_silo: "library_error_not_in_silo",
   unauthorized: "library_error_unauthorized",
   not_supported: "library_error_not_supported",
   invalid_format: "library_error_invalid_format",
@@ -300,8 +305,13 @@ const ERROR_TEXTS = {
 /** Why nothing is shown, in the user's language and never in the server's words. */
 export const errorText = (code, t) => t(ERROR_TEXTS[code] ?? "library_error_unknown");
 
+/** The same in the details, where it is the title that Silo does not have. */
+export const detailsErrorText = (code, t) =>
+  code === "not_in_silo" ? t("details_error_not_in_silo") : errorText(code, t);
+
 /** Trying again on the spot only helps against some failures. */
-export const canRetry = (code) => !["unauthorized", "not_supported", "invalid_format"].includes(code);
+export const canRetry = (code) =>
+  !["unauthorized", "not_supported", "invalid_format", "not_in_silo"].includes(code);
 
 /* ---------- What a title says ---------- */
 
@@ -493,9 +503,10 @@ export function playTargets(hass, item, language) {
 
 /**
  * What a script is told about a title: plain values, and no picture links. The
- * player and the profile are those that the card names, as far as it does.
+ * player and the profile are those in the options of the card, as far as it names
+ * them. The entity of the library is not a player.
  */
-export function scriptVariables(item, player, profile) {
+export function scriptVariables(item, { entity, profile }) {
   const keys = [
     "content_id",
     "media_type",
@@ -516,7 +527,7 @@ export function scriptVariables(item, player, profile) {
   ];
   const known = keys.filter((key) => item[key] !== undefined && item[key]?.length !== 0);
   return {
-    ...(player && { player }),
+    ...(isMediaPlayer(entity) && { player: entity }),
     ...(profile && { profile }),
     ...Object.fromEntries(known.map((key) => [key, item[key]])),
   };

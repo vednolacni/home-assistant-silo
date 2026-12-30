@@ -101,7 +101,7 @@ test("commands carry what the contract asks for", async () => {
   );
 });
 
-test("behind the entity of the library, every profile has a library of its own", async () => {
+test("behind the entity of the library, every profile has a library of its own", async (t) => {
   const connection = new Connection();
   const entity = "event.ha_silo_library";
   const library = libraryFor(connection, entity, "Ines");
@@ -120,10 +120,10 @@ test("behind the entity of the library, every profile has a library of its own",
   for (const { message } of connection.sent) {
     assert.deepEqual({ entity_id: message.entity_id, profile: message.profile }, whose, message.type);
   }
-  const stop = library.listen(() => {});
+  // Who listens holds a timer for hours, which a test that fails must not leave behind.
+  t.after(library.listen(() => {}));
   await settle();
   assert.deepEqual(connection.subscriptions[0].message, { type: "ha_silo/library/subscribe", ...whose });
-  stop();
 });
 
 test("the profiles to choose from do not depend on the one that is chosen", async () => {
@@ -135,11 +135,12 @@ test("the profiles to choose from do not depend on the one that is chosen", asyn
   assert.deepEqual(await reading, [{ id: "p1", name: "Marta", isDefault: true }]);
 });
 
-test("cards share one subscription, which ends with the last of them", async () => {
+test("cards share one subscription, which ends with the last of them", async (t) => {
   const connection = new Connection();
   const library = libraryFor(connection, ENTITY);
   let heard = 0;
   const stops = [1, 2].map(() => library.listen(() => (heard += 1)));
+  for (const stop of stops) t.after(stop);
   await settle();
   assert.equal(connection.subscriptions.length, 1);
   assert.deepEqual(connection.subscriptions[0].message, {
@@ -158,11 +159,12 @@ test("cards share one subscription, which ends with the last of them", async () 
   assert.equal(heard, 2);
 });
 
-test("after a lost connection the card subscribes and reads again", async () => {
+test("after a lost connection the card subscribes and reads again", async (t) => {
   const connection = new Connection();
   const library = libraryFor(connection, ENTITY);
   let heard = 0;
   const stop = library.listen(() => (heard += 1));
+  t.after(stop);
   await settle();
   connection.comeBack();
   await settle();

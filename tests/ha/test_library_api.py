@@ -354,12 +354,16 @@ async def test_what_silo_refuses(
     entry = await setup_entry(hass, make_entry(silo, live_key))
     entity_id = player(hass, entry, silo)
     client = await hass_ws_client(hass)
-    assert await refusal(client, "item", entity_id, content_id="gone") == "not_found"
+    assert await refusal(client, "item", entity_id, content_id="gone") == "not_in_silo"
     fields = {"series_id": samples.SERIES, "season_number": 9}
-    assert await refusal(client, "episodes", entity_id, **fields) == "not_found"
+    assert await refusal(client, "episodes", entity_id, **fields) == "not_in_silo"
     for status, code in ((403, "not_supported"), (422, "invalid_format"), (500, "unknown_error")):
         silo.fail("/catalog", status, times=1)
         assert await refusal(client, "items", entity_id, source="library") == code
+    # A library that the profile may not open. The card's own entity is right.
+    silo.fail("/library/9/layout", 404, times=1)
+    fields = {"source": "next_up", "library_id": "9"}
+    assert await refusal(client, "items", entity_id, **fields) == "not_in_silo"
 
 
 async def test_pages_follow_each_other(
@@ -403,7 +407,7 @@ async def test_marking_a_title(
     assert who in silo.watched
     assert who not in silo.favorites
     fields = {"content_id": "gone", "watched": True}
-    assert await refusal(client, "set_state", entity_id, **fields) == "not_found"
+    assert await refusal(client, "set_state", entity_id, **fields) == "not_in_silo"
 
 
 async def test_a_key_that_may_only_read(

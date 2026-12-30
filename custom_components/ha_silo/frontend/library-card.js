@@ -23,7 +23,7 @@ import { DetailsDialog } from "./library-dialog.js";
 import { Shelf } from "./library-shelf.js";
 import { Hero, skeleton, Tile } from "./library-tile.js";
 import { LIBRARY_STYLES } from "./library-styles.js";
-import { isMediaPlayer, isThere } from "./shared.js";
+import { isThere } from "./shared.js";
 
 /** Milliseconds without a key before a search is sent. */
 const SEARCH_DELAY = 400;
@@ -515,11 +515,10 @@ export class LibraryCard extends HaSiloCard {
 
   /** Start the script. It gets the title's fields as variables, and whose card it is. */
   async _runScript(item) {
-    const { script, entity, profile } = this._config;
     if (this._starting) return;
     this._starting = true;
-    const done = await this._call("script", "turn_on", script, {
-      variables: scriptVariables(item, isMediaPlayer(entity) ? entity : undefined, profile),
+    const done = await this._call("script", "turn_on", this._config.script, {
+      variables: scriptVariables(item, this._config),
     });
     this._starting = false;
     if (!done) return;

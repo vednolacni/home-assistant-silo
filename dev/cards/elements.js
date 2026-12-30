@@ -108,8 +108,9 @@ class DemoForm extends HTMLElement {
   _field(field) {
     if (field.type === "grid") {
       const box = document.createElement("div");
+      const width = field.column_min_width ?? "150px";
       box.style.cssText =
-        "display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));";
+        `display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(${width}, 1fr));`;
       box.append(...field.schema.map((item) => this._field(item)));
       return box;
     }

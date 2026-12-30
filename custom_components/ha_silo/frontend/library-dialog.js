@@ -6,6 +6,7 @@ import {
   h,
   icon,
   iconButton,
+  onPressBeside,
   Picture,
   setAttribute,
   setBadges,
@@ -14,13 +15,12 @@ import {
   setText,
 } from "./dom.js";
 import {
+  detailsErrorText,
   episodeLabel,
   errorCode,
-  errorText,
   hidesOverview,
   hidesBackdrop,
   imageWidth,
-  isOutside,
   itemLines,
   playTargets,
   qualityBadges,
@@ -142,7 +142,7 @@ class Season {
   _draw() {
     const { t } = this._dialog;
     let note = null;
-    if (this._error) note = errorText(this._error, t);
+    if (this._error) note = detailsErrorText(this._error, t);
     else if (!this._episodes) note = t("library_loading");
     else if (!this._episodes.length) note = t("details_no_episodes");
     setText(this._note, note);
@@ -427,16 +427,7 @@ export class DetailsDialog {
       this._scroller,
       h("div", { class: "details-buttons" }, this._backButton.button, this._close.button),
     );
-    // A press beside the dialog arrives at the dialog itself. So does one on the
-    // edge that it leaves free on a phone, and that one must not close it.
-    const isBeside = ({ target, clientX, clientY }) =>
-      target === this.element && isOutside(this.element.getBoundingClientRect(), clientX, clientY);
-    this.element.addEventListener("pointerdown", (event) => {
-      this._pressedBeside = isBeside(event);
-    });
-    this.element.addEventListener("click", (event) => {
-      if (this._pressedBeside && isBeside(event)) this.close();
-    });
+    onPressBeside(this.element, () => this.close());
     this.element.addEventListener("close", () => {
       this.item = null;
       this._start = null;
@@ -501,7 +492,7 @@ export class DetailsDialog {
     setText(this._reveal, secret ? t("details_reveal") : "");
     setText(
       this._problem,
-      this._error ? `${t("library_details_failed")}. ${errorText(this._error, t)}` : "",
+      this._error ? `${t("library_details_failed")}. ${detailsErrorText(this._error, t)}` : "",
     );
     setText(this._retry, this._error ? t("library_retry") : "");
     this._updateTerms();
