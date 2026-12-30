@@ -13,6 +13,9 @@ import {
   hasFeature,
   isActive,
   isAvailable,
+  isHaSiloLibrary,
+  isHaSiloProfile,
+  isLibraryEntity,
   isMediaPlayer,
   playerKind,
   withDefaults,
@@ -20,6 +23,8 @@ import {
 
 export const MAX_LIMIT = 100;
 export const MAX_QUERY_LENGTH = 200;
+/** Longest id or name of a profile that ha-silo takes. */
+const MAX_PROFILE_LENGTH = 200;
 
 /* ---------- Options ---------- */
 
@@ -46,7 +51,7 @@ export const LIBRARY_DEFAULTS = {
 };
 
 export const LIBRARY_CHOICES = {
-  source: ["recently_added", "continue_watching", "next_up", "favorites", "library"],
+  source: ["recently_added", "continue_watching", "next_up", "trending", "favorites", "library"],
   layout: ["carousel", "grid", "list", "featured"],
   filter: ["all", "unwatched", "watched"],
   sort: ["added", "title", "year", "rating", "release"],
@@ -59,13 +64,29 @@ export const MEDIA_TYPES = ["movie", "series", "episode"];
 
 const between = (value, low, high) => Math.min(high, Math.max(low, value));
 
+/**
+ * The profile, by its id or name, or undefined for the one in the options of ha-silo.
+ *
+ * Only the library entity leaves a choice. A player says by itself whose it is.
+ */
+export function chosenProfile({ entity, profile }) {
+  if (!isLibraryEntity(entity)) return undefined;
+  const written = profile ?? "";
+  const wanted = String(written).trim();
+  if (typeof written === "object" || wanted.length > MAX_PROFILE_LENGTH) {
+    throw new Error('Option "profile" must be the name or the id of a profile');
+  }
+  return wanted || undefined;
+}
+
 /** Check the options of the library card and fill in the defaults. */
 export function libraryConfig(config) {
   const merged = withDefaults(config, LIBRARY_DEFAULTS, LIBRARY_CHOICES);
-  // Empty while no player is chosen yet, as in the card picker.
-  if (config.entity && !isMediaPlayer(config.entity)) {
-    throw new Error('Option "entity" must be a media player');
+  // Empty while none is chosen yet, as in the card picker.
+  if (config.entity && !isMediaPlayer(config.entity) && !isLibraryEntity(config.entity)) {
+    throw new Error('Option "entity" must be the library entity of ha-silo or a media player');
   }
+  merged.profile = chosenProfile(merged);
   if (merged.script && !(typeof merged.script === "string" && merged.script.startsWith("script."))) {
     throw new Error('Option "script" must be a script');
   }
@@ -93,6 +114,7 @@ export const tapAction = ({ tap_action: action, script }) =>
 /** What to ask the server for, apart from the page. */
 export function itemsRequest(config, query = "") {
   const request = { entity_id: config.entity, source: query ? "search" : config.source };
+  if (config.profile) request.profile = config.profile;
   if (query) request.query = query.slice(0, MAX_QUERY_LENGTH);
   if (config.library) request.library_id = config.library;
   if (config.media_type) request.media_type = config.media_type;
@@ -104,6 +126,11 @@ export function itemsRequest(config, query = "") {
   }
   return request;
 }
+
+/** The text for a shelf without titles. */
+export const emptyText = ({ source, library }) =>
+  // Silo has the trending titles on its home page, not on the pages of its libraries.
+  source === "trending" && library ? "library_empty_trending_library" : `library_empty_${source}`;
 
 /** Whether a point of the page lies outside of a box. */
 export const isOutside = ({ left, top, right, bottom }, x, y) =>
@@ -123,6 +150,11 @@ const flag = (value) => (typeof value === "boolean" ? value : undefined);
 const list = (value) => (Array.isArray(value) ? value : []);
 const texts = (value) => list(value).filter((entry) => text(entry));
 const object = (value) => (value && typeof value === "object" ? value : {});
+/** Those of a list that have an id, and a name to show for each. */
+const named = (value) =>
+  list(value)
+    .filter((entry) => id(entry?.id))
+    .map((entry) => ({ ...entry, id: id(entry.id), name: text(entry.name) ?? id(entry.id) }));
 
 /** A path on Home Assistant. Anything that leads elsewhere is no picture. */
 const path = (value) => (/^\/(?![/\\])/.test(text(value) ?? "") ? value : undefined);
@@ -216,12 +248,17 @@ export function readOverview(answer) {
   return {
     profile: text(answer?.profile?.name),
     canWrite: answer?.can_write === true,
-    libraries: list(answer?.libraries)
-      .map((library) => ({ id: id(library?.id), name: text(library?.name) }))
-      .filter((library) => library.id)
-      .map((library) => ({ ...library, name: library.name ?? library.id })),
+    libraries: named(answer?.libraries).map(({ id, name }) => ({ id, name })),
   };
 }
+
+/** Answer of `ha_silo/library/profiles`. */
+export const readProfiles = (answer) =>
+  named(answer?.profiles).map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    isDefault: entry.default === true,
+  }));
 
 /** The titles of a further page behind the known ones, none of them twice. */
 export function appendItems(known, more) {
@@ -405,17 +442,23 @@ export const watchersOf = (item, watching) =>
   watching?.titles.get(item.content_id) ??
   (item.media_type === "series" ? watching?.series.get(item.title) : undefined);
 
-/** A profile's player to show in a new card. */
-export function suggestProfile(hass) {
-  return (
-    haSiloPlayers(hass).find(
-      (entityId) =>
-        !hass.entities[entityId].hidden &&
-        hass.states?.[entityId] &&
-        playerKind(hass, { ...hass.entities[entityId], entity_id: entityId }) === "profile",
-    ) ?? ""
+/**
+ * The entities that a card can show the library of: those of the libraries
+ * themselves, then the players of profiles. Hidden ones stay out.
+ */
+export function libraryEntities(hass) {
+  const shown = Object.keys(hass?.entities ?? {}).filter(
+    (entityId) => !hass.entities[entityId].hidden,
   );
+  return [
+    ...shown.filter((entityId) => isHaSiloLibrary(hass, entityId)),
+    ...shown.filter((entityId) => isHaSiloProfile(hass, entityId)),
+  ];
 }
+
+/** The one to show in a new card. */
+export const suggestLibrary = (hass) =>
+  libraryEntities(hass).find((entityId) => hass.states?.[entityId]) ?? "";
 
 /* ---------- Playing on a TV ---------- */
 
@@ -448,8 +491,11 @@ export function playTargets(hass, item, language) {
 
 /* ---------- Scripts ---------- */
 
-/** What a script is told about a title: plain values, and no picture links. */
-export function scriptVariables(item, player) {
+/**
+ * What a script is told about a title: plain values, and no picture links. The
+ * player and the profile are those that the card names, as far as it does.
+ */
+export function scriptVariables(item, player, profile) {
   const keys = [
     "content_id",
     "media_type",
@@ -469,5 +515,9 @@ export function scriptVariables(item, player) {
     "open_url",
   ];
   const known = keys.filter((key) => item[key] !== undefined && item[key]?.length !== 0);
-  return { player, ...Object.fromEntries(known.map((key) => [key, item[key]])) };
+  return {
+    ...(player && { player }),
+    ...(profile && { profile }),
+    ...Object.fromEntries(known.map((key) => [key, item[key]])),
+  };
 }

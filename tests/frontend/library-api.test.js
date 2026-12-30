@@ -101,6 +101,40 @@ test("commands carry what the contract asks for", async () => {
   );
 });
 
+test("behind the entity of the library, every profile has a library of its own", async () => {
+  const connection = new Connection();
+  const entity = "event.ha_silo_library";
+  const library = libraryFor(connection, entity, "Ines");
+  assert.equal(libraryFor(connection, entity, "Ines"), library);
+  assert.notEqual(libraryFor(connection, entity), library);
+  assert.notEqual(libraryFor(connection, entity, "Marta"), library);
+
+  const whose = { entity_id: entity, profile: "Ines" };
+  library.overview();
+  library.items({ ...whose, source: "trending", limit: 5 });
+  library.details("a");
+  library.episodes("s", 1);
+  library.setState("a", { favorite: true });
+  await settle();
+  assert.equal(connection.sent.length, 5);
+  for (const { message } of connection.sent) {
+    assert.deepEqual({ entity_id: message.entity_id, profile: message.profile }, whose, message.type);
+  }
+  const stop = library.listen(() => {});
+  await settle();
+  assert.deepEqual(connection.subscriptions[0].message, { type: "ha_silo/library/subscribe", ...whose });
+  stop();
+});
+
+test("the profiles to choose from do not depend on the one that is chosen", async () => {
+  const connection = new Connection();
+  const entity = "event.ha_silo_library";
+  const reading = libraryFor(connection, entity, "gone").profiles();
+  assert.deepEqual(connection.sent[0].message, { type: "ha_silo/library/profiles", entity_id: entity });
+  connection.sent[0].resolve({ profiles: [{ id: "p1", name: "Marta", default: true }] });
+  assert.deepEqual(await reading, [{ id: "p1", name: "Marta", isDefault: true }]);
+});
+
 test("cards share one subscription, which ends with the last of them", async () => {
   const connection = new Connection();
   const library = libraryFor(connection, ENTITY);

@@ -87,9 +87,16 @@ class DemoCard extends HTMLElement {
 /** Enough of Home Assistant's form to read the labels and to try the options. */
 class DemoForm extends HTMLElement {
   update({ schema, data, computeLabel, computeHelper, assertConfig, hass }) {
-    Object.assign(this, { schema, data, computeLabel, computeHelper, assertConfig, hass });
-    assertConfig?.(data);
+    Object.assign(this, { schema, computeLabel, computeHelper, assertConfig, hass });
+    this._show(data);
+  }
+
+  _show(data) {
+    this.data = data;
+    this.assertConfig?.(data);
     this.draw();
+    // In Home Assistant a state changes every other moment. Here, once.
+    setTimeout(() => this.draw(), 500);
   }
 
   /** Home Assistant draws the form anew with every change of a state. */
@@ -143,7 +150,7 @@ class DemoForm extends HTMLElement {
         ? options.options
         : kind === "entity"
           ? Object.values(this.hass.states)
-              .filter((item) => this._fits(item, options.filter))
+              .filter((item) => this._fits(item, options))
               .map((item) => ({ value: item.entity_id, label: item.attributes.friendly_name }))
           : null;
     const input = document.createElement(choices ? "select" : "input");
@@ -175,12 +182,12 @@ class DemoForm extends HTMLElement {
   }
 
   _change(name, value) {
-    this.data = { ...this.data, [name]: value };
-    this.assertConfig?.(this.data);
+    this._show({ ...this.data, [name]: value });
     this.dispatchEvent(new CustomEvent("value-changed", { detail: { value: this.data } }));
   }
 
-  _fits(stateObj, filter = {}) {
+  _fits(stateObj, { filter = {}, include_entities: listed }) {
+    if (listed) return listed.includes(stateObj.entity_id);
     const domain = stateObj.entity_id.split(".")[0];
     const platform = this.hass.entities[stateObj.entity_id]?.platform;
     return (

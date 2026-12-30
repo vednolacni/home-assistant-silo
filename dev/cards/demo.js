@@ -239,6 +239,26 @@ const library = (label, config, options, then) => ({
   then,
 });
 
+/** What a key without any right to watch brings: the library, and no player. */
+const everyone = (label, config, options) => ({
+  type: LIBRARY,
+  label,
+  config,
+  home: { library: options ?? {}, fill: (home) => home.addLibrary() },
+});
+
+const EVERYONE = [
+  everyone("The profile in the options of ha-silo", { title: "Recently added" }),
+  everyone("Another profile", { title: "For Ines", profile: "Ines" }),
+  everyone("A profile that does not exist", { title: "For nobody", profile: "Nobody" }),
+];
+const TRENDING = [
+  everyone("Everything", { title: "Trending", source: "trending" }),
+  everyone("Movies", { title: "Trending movies", source: "trending", media_type: "movie", layout: "grid" }),
+  everyone("One library", { title: "Trending", source: "trending", library: "1" }),
+  everyone("Nothing there", { title: "Trending", source: "trending" }, { titles: [] }),
+];
+
 const LAYOUTS = [
   library("Carousel", { title: "Recently added" }),
   library("Featured", { title: "New on Silo", layout: "featured", show_rating: true, show_runtime: true }),
@@ -277,7 +297,7 @@ const LIBRARY_STATES = [
   library("A further page failed", { layout: "grid", limit: 6 }, { failMore: true }, (card) =>
     setTimeout(() => card.shadowRoot.querySelector(".foot .text-button").click(), 600),
   ),
-  { ...library("No player chosen", { entity: "" }) },
+  { ...library("No entity chosen", { entity: "" }) },
   ...["not_found", "unauthorized", "not_supported", "invalid_format", "unknown_error", "unknown_command"].map((error) =>
     library(`Error: ${error}`, { title: "Library" }, { error }),
   ),
@@ -354,6 +374,13 @@ show(
 
 show("library", "Library: layouts", "A shelf of titles, as one profile sees them.", LAYOUTS);
 show("library-options", "Library: options", "What can be on a shelf and on a title.", SHELVES);
+show(
+  "library-everyone",
+  "Library: with any key",
+  "The entity of the library in place of a player, which only a key with more rights brings.",
+  EVERYONE,
+);
+show("library-trending", "Library: trending", "In the order of the list, without a filter.", TRENDING);
 show("library-states", "Library: states", "Waiting, nothing there, and every way to fail.", LIBRARY_STATES);
 show(
   "library-wide",
@@ -404,6 +431,11 @@ const DETAILS = {
   )),
 };
 const details = params.get("details");
+/* What a phone keeps for its clock and its edges, as Home Assistant tells it: &insets=59,0,34,0 */
+(params.get("insets") ?? "").split(",").forEach((size, index) => {
+  const side = ["top", "right", "bottom", "left"][index];
+  if (size) document.documentElement.style.setProperty(`--safe-area-inset-${side}`, `${size}px`);
+});
 if (!ONLY || details) {
   const row = section(
     details ? (ONLY ?? "details") : "library-details",
@@ -433,6 +465,7 @@ function editor(row, language, type, theme) {
   const home = new Home({ language, log, library: new LibraryBackend() });
   household(4).fill(home);
   home.addPlayer("ana", "idle", {}, {}, { device: false, name: "Ana" });
+  home.addLibrary();
   home.set("script.movie_night", "off", { friendly_name: "Movie night" });
   home.addTv();
   const app = document.createElement("home-assistant");
@@ -445,8 +478,6 @@ function editor(row, language, type, theme) {
   const card = document.createElement(type);
   const config = { type: `custom:${type}`, ...CardClass.getStubConfig(home.hass) };
   form.update({ ...CardClass.getConfigForm(), data: config, hass: home.hass });
-  // In Home Assistant a state changes every other moment. Here, once.
-  setTimeout(() => form.draw(), 500);
   card.setConfig(config);
   home.subscribe((hass) => {
     card.hass = hass;

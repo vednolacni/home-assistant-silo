@@ -74,6 +74,10 @@ export function withDefaults(config, defaults, choices = CHOICES) {
 export const isMediaPlayer = (entityId) =>
   typeof entityId === "string" && entityId.startsWith("media_player.");
 
+/** Whether an entity can be the one that stands for the library of a server. */
+export const isLibraryEntity = (entityId) =>
+  typeof entityId === "string" && entityId.startsWith("event.");
+
 /** Check the options of the now playing card and fill in the defaults. */
 export function nowConfig(config) {
   const merged = withDefaults(config, NOW_DEFAULTS);
@@ -281,6 +285,12 @@ export function volumeControls(stateObj) {
 export const isAvailable = (stateObj) =>
   Boolean(stateObj) && stateObj.state !== "unavailable" && stateObj.state !== "unknown";
 
+/**
+ * Whether the integration behind an entity runs. The state may still be unknown:
+ * that of an event entity is, until its first event.
+ */
+export const isThere = (stateObj) => Boolean(stateObj) && stateObj.state !== "unavailable";
+
 export const isOn = (stateObj) =>
   isAvailable(stateObj) && stateObj.state !== "off" && stateObj.state !== "standby";
 
@@ -416,8 +426,16 @@ const kindOf = (hass, entityId) =>
 /** Whether an entity is a player of ha-silo. */
 export const isHaSiloPlayer = (hass, entityId) => kindOf(hass, entityId) !== null;
 
-/** Whether it is the player of a profile. Only a profile has a library. */
+/** Whether it is the player of a profile. No device has a library. */
 export const isHaSiloProfile = (hass, entityId) => kindOf(hass, entityId) === "profile";
+
+/** Whether it is the entity that stands for the library of a server. */
+export function isHaSiloLibrary(hass, entityId) {
+  const entry = hass?.entities?.[entityId];
+  return (
+    isLibraryEntity(entityId) && entry?.platform === PLATFORM && entry.translation_key === "library"
+  );
+}
 
 /* ---------- Messages ---------- */
 

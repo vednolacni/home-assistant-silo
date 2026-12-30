@@ -1,10 +1,11 @@
-/** A shelf of titles from Silo, as the profile of one media player sees them. */
+/** A shelf of titles from Silo, as one profile sees them. */
 
 import { HaSiloCard } from "./base-card.js";
 import { fire, h, icon, iconButton, setAttribute, setChildren, setText } from "./dom.js";
 import { libraryForm } from "./editor.js";
 import {
   canRetry,
+  emptyText,
   errorText,
   imageWidth,
   itemsRequest,
@@ -12,7 +13,7 @@ import {
   MAX_QUERY_LENGTH,
   scriptVariables,
   haSiloPlayers,
-  suggestProfile,
+  suggestLibrary,
   tapAction,
   watchedNow,
   withMark,
@@ -22,7 +23,7 @@ import { DetailsDialog } from "./library-dialog.js";
 import { Shelf } from "./library-shelf.js";
 import { Hero, skeleton, Tile } from "./library-tile.js";
 import { LIBRARY_STYLES } from "./library-styles.js";
-import { isAvailable } from "./shared.js";
+import { isMediaPlayer, isThere } from "./shared.js";
 
 /** Milliseconds without a key before a search is sent. */
 const SEARCH_DELAY = 400;
@@ -41,7 +42,7 @@ export class LibraryCard extends HaSiloCard {
 
   static getStubConfig(hass) {
     return {
-      entity: suggestProfile(hass),
+      entity: suggestLibrary(hass),
       source: "recently_added",
       layout: "carousel",
       filter: "all",
@@ -94,11 +95,7 @@ export class LibraryCard extends HaSiloCard {
   _isAffected(previous, hass) {
     const { entity } = this._config;
     if (previous.connection !== hass.connection) return true;
-    if (previous.states[entity] !== hass.states[entity]) {
-      const before = previous.states[entity];
-      const after = hass.states[entity];
-      if (Boolean(before) !== Boolean(after) || isAvailable(before) !== isAvailable(after)) return true;
-    }
+    if (isThere(previous.states[entity]) !== isThere(hass.states[entity])) return true;
     if (this._details.isAffected(hass)) return true;
     if (!this._config.show_now_playing) return false;
     return (
@@ -210,11 +207,11 @@ export class LibraryCard extends HaSiloCard {
 
   /* ---------- Reading ---------- */
 
-  /** Follow the library of the chosen player and ask for what the options say. */
+  /** Follow the library of the chosen profile and ask for what the options say. */
   _follow() {
     const { connection } = this._hass;
-    const { entity } = this._config;
-    const library = entity && connection ? libraryFor(connection, entity) : undefined;
+    const { entity, profile } = this._config;
+    const library = entity && connection ? libraryFor(connection, entity, profile) : undefined;
     if (library !== this._library || !this._stop) {
       this._leave();
       if (library !== this._library) this._details.close();
@@ -228,9 +225,9 @@ export class LibraryCard extends HaSiloCard {
       return;
     }
 
-    const available = isAvailable(this._hass.states[entity]);
-    if (available && this._available === false) library.renew();
-    this._available = available;
+    const there = isThere(this._hass.states[entity]);
+    if (there && this._there === false) library.renew();
+    this._there = there;
 
     const request = itemsRequest(this._config, this._config.show_search ? this._query : "");
     const asked = JSON.stringify([request, this._config.limit]);
@@ -354,12 +351,12 @@ export class LibraryCard extends HaSiloCard {
     const { _config: config, _t: t, _shelf: shelf } = this;
     let text = null;
     let problem = false;
-    if (!config.entity) text = t("library_choose_player");
+    if (!config.entity) text = t("library_choose_entity");
     else if (shelf.error) {
       text = errorText(shelf.error, t);
       problem = true;
     } else if (empty && searching) text = t("library_empty_search", { query: this._query });
-    else if (empty) text = t(`library_empty_${config.source}`);
+    else if (empty) text = t(emptyText(config));
     this._note.hidden = !text;
     if (!text) return;
     setText(this._noteText, text);
@@ -516,13 +513,13 @@ export class LibraryCard extends HaSiloCard {
     else this._details.open(item);
   }
 
-  /** Start the script. It gets the title's fields and the player as variables. */
+  /** Start the script. It gets the title's fields as variables, and whose card it is. */
   async _runScript(item) {
-    const { script, entity } = this._config;
+    const { script, entity, profile } = this._config;
     if (this._starting) return;
     this._starting = true;
     const done = await this._call("script", "turn_on", script, {
-      variables: scriptVariables(item, entity),
+      variables: scriptVariables(item, isMediaPlayer(entity) ? entity : undefined, profile),
     });
     this._starting = false;
     if (!done) return;

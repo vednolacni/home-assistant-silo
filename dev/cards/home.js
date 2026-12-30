@@ -123,11 +123,17 @@ export class Home {
     for (const listener of this._listeners) listener(this.hass);
   }
 
-  _register(entityId, device, name) {
+  _register(entityId, device, name, translationKey) {
     const deviceId = device ? `device_${entityId}` : "server";
     this.hass.entities = {
       ...this.hass.entities,
-      [entityId]: { entity_id: entityId, platform: "ha_silo", device_id: deviceId, name },
+      [entityId]: {
+        entity_id: entityId,
+        platform: "ha_silo",
+        device_id: deviceId,
+        name,
+        ...(translationKey && { translation_key: translationKey }),
+      },
     };
     if (device) {
       this.hass.devices = { ...this.hass.devices, [deviceId]: { id: deviceId, entry_type: null } };
@@ -163,6 +169,14 @@ export class Home {
       ...session,
       supported_features: control | starts,
     });
+    return entityId;
+  }
+
+  /** The event entity that stands for the library. It is there with every key. */
+  addLibrary(state = "unknown") {
+    const entityId = "event.ha_silo_library";
+    this._register(entityId, false, "Library", "library");
+    this.set(entityId, state, { friendly_name: "Silo Library" });
     return entityId;
   }
 

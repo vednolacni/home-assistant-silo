@@ -9,7 +9,14 @@
  */
 
 import { hassLanguage, translator } from "./i18n.js";
-import { isHaSiloPlayer, isHaSiloProfile, LIBRARY_CARD, NOW_CARD, WHO_CARD } from "./shared.js";
+import {
+  isHaSiloLibrary,
+  isHaSiloPlayer,
+  isHaSiloProfile,
+  LIBRARY_CARD,
+  NOW_CARD,
+  WHO_CARD,
+} from "./shared.js";
 
 /** Milliseconds after which a page without the app gets the cards all the same. */
 const APP_TIMEOUT = 15000;
@@ -68,7 +75,7 @@ announce({
     return text("library_description");
   },
   getEntitySuggestion: (hass, entityId) =>
-    isHaSiloProfile(hass, entityId)
+    isHaSiloProfile(hass, entityId) || isHaSiloLibrary(hass, entityId)
       ? { config: { type: `custom:${LIBRARY_CARD}`, entity: entityId } }
       : null,
 });

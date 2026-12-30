@@ -12,8 +12,10 @@ import {
   formatClock,
   formatDuration,
   isOn,
+  isHaSiloLibrary,
   isHaSiloPlayer,
   isHaSiloProfile,
+  isThere,
   messageOutcome,
   nowConfig,
   oneRowPerStream,
@@ -370,6 +372,30 @@ test("a new card starts with a player that plays", () => {
   assert.equal(isHaSiloProfile(house(), "media_player.ha_silo_ana"), true);
   assert.equal(isHaSiloProfile(house(), "media_player.ha_silo_tv"), false);
   assert.equal(isHaSiloProfile(house(), "media_player.other"), false);
+});
+
+test("the entity of the library is known by what it is, not by its name", () => {
+  const hass = {
+    entities: {
+      "event.renamed": { platform: "ha_silo", translation_key: "library" },
+      "event.ha_silo_playback": { platform: "ha_silo", translation_key: "playback" },
+      "sensor.ha_silo_movies": { platform: "ha_silo", translation_key: "library" },
+      "event.other_library": { platform: "other", translation_key: "library" },
+    },
+  };
+  const libraries = Object.keys(hass.entities).filter((entityId) => isHaSiloLibrary(hass, entityId));
+  assert.deepEqual(libraries, ["event.renamed"]);
+  assert.equal(isHaSiloLibrary(hass, "event.unknown"), false);
+  assert.equal(isHaSiloLibrary(undefined, "event.renamed"), false);
+  assert.equal(isHaSiloLibrary(hass, undefined), false);
+});
+
+test("an entity without a value is there, one that is unavailable is not", () => {
+  // That of an event entity is unknown until its first event.
+  assert.equal(isThere({ state: "unknown" }), true);
+  assert.equal(isThere({ state: "2026-12-26T20:00:00.000+00:00" }), true);
+  assert.equal(isThere({ state: "unavailable" }), false);
+  assert.equal(isThere(undefined), false);
 });
 
 /* ---------- Options ---------- */

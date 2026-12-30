@@ -1,9 +1,16 @@
 /**
- * The library card's line to ha-silo: commands and one subscription per player,
+ * The library card's line to ha-silo: commands and one subscription per profile,
  * over the connection that Home Assistant's own pages use.
  */
 
-import { errorCode, readDetails, readEpisodes, readOverview, readPage } from "./library.js";
+import {
+  errorCode,
+  readDetails,
+  readEpisodes,
+  readOverview,
+  readPage,
+  readProfiles,
+} from "./library.js";
 
 const PREFIX = "ha_silo/library/";
 /** Milliseconds before a subscription that failed is tried again, and the most. */
@@ -16,11 +23,13 @@ const RETRY_LAST = 60000;
  */
 const LONGEST_REST = 12 * 3600 * 1000;
 
-/** The library as the profile of one player sees it. Cards share it. */
+/** The library as one profile sees it. Cards share it. */
 export class Library {
-  constructor(connection, entityId) {
+  constructor(connection, entityId, profile) {
     this._connection = connection;
     this._entityId = entityId;
+    /** What every command names. A player stands for its profile by itself. */
+    this._whose = { entity_id: entityId, ...(profile && { profile }) };
     this._running = new Map();
     this._listeners = new Set();
     /** Counts subscriptions, so that a late answer to an older one is known. */
@@ -37,8 +46,8 @@ export class Library {
   /* ---------- Commands ---------- */
 
   /** Send a command, or wait for the same one that is on its way already. */
-  _ask(command, params = {}) {
-    const message = { type: PREFIX + command, entity_id: this._entityId, ...params };
+  _ask(command, params = this._whose) {
+    const message = { type: PREFIX + command, ...params };
     const key = JSON.stringify(message);
     let running = this._running.get(key);
     if (!running) {
@@ -50,18 +59,31 @@ export class Library {
     return running;
   }
 
-  items = async (request) => readPage(await this._ask("items", request));
+  items = async (request) => readPage(await this._ask("items", { ...this._whose, ...request }));
 
   async details(contentId, width) {
     return readDetails(
-      await this._ask("item", { content_id: contentId, ...(width && { image_width: width }) }),
+      await this._ask("item", {
+        ...this._whose,
+        content_id: contentId,
+        ...(width && { image_width: width }),
+      }),
     );
   }
 
   async episodes(seriesId, seasonNumber) {
     return readEpisodes(
-      await this._ask("episodes", { series_id: seriesId, season_number: seasonNumber }),
+      await this._ask("episodes", {
+        ...this._whose,
+        series_id: seriesId,
+        season_number: seasonNumber,
+      }),
     );
+  }
+
+  /** The profiles to choose from. Only the library entity has them. */
+  async profiles() {
+    return readProfiles(await this._ask("profiles", { entity_id: this._entityId }));
   }
 
   /** Libraries and rights of the profile. Read once, until something changes. */
@@ -79,7 +101,7 @@ export class Library {
     // Never shared: two taps are two wishes.
     await this._connection.sendMessagePromise({
       type: `${PREFIX}set_state`,
-      entity_id: this._entityId,
+      ...this._whose,
       content_id: contentId,
       ...change,
     });
@@ -160,7 +182,7 @@ export class Library {
         () => {
           if (attempt === this._attempt) this._notify();
         },
-        { type: `${PREFIX}subscribe`, entity_id: this._entityId },
+        { type: `${PREFIX}subscribe`, ...this._whose },
         { resubscribe: false },
       );
       if (attempt !== this._attempt) {
@@ -182,10 +204,11 @@ export class Library {
 
 const libraries = new WeakMap();
 
-/** The library behind a player. The same one for every card on the page. */
-export function libraryFor(connection, entityId) {
+/** The library behind an entity and a profile. The same one for every card on the page. */
+export function libraryFor(connection, entityId, profile) {
   let known = libraries.get(connection);
   if (!known) libraries.set(connection, (known = new Map()));
-  if (!known.has(entityId)) known.set(entityId, new Library(connection, entityId));
-  return known.get(entityId);
+  const key = JSON.stringify([entityId, profile]);
+  if (!known.has(key)) known.set(key, new Library(connection, entityId, profile));
+  return known.get(key);
 }

@@ -49,12 +49,15 @@ test("the cards are defined once, in the registry the app leaves behind", async 
   );
   assert.equal(window.customCards[0].name, "ha-silo: now playing");
 
-  // Offered for an entity of somebody's choice: a library belongs to a profile.
+  // Offered for an entity of somebody's choice: a device has no library.
   const hass = {
     entities: {
       "media_player.ha_silo_ana": { platform: "ha_silo", name: "Ana" },
       "media_player.ha_silo_tv": { platform: "ha_silo" },
       "media_player.other": { platform: "cast" },
+      "event.ha_silo_library": { platform: "ha_silo", translation_key: "library" },
+      "event.ha_silo_playback": { platform: "ha_silo", translation_key: "playback" },
+      "event.other": { platform: "other", translation_key: "library" },
     },
   };
   const offered = (entityId) =>
@@ -71,6 +74,9 @@ test("the cards are defined once, in the registry the app leaves behind", async 
   ]);
   assert.deepEqual(offered("media_player.ha_silo_tv"), ["custom:ha-silo-now-playing-card"]);
   assert.deepEqual(offered("media_player.other"), []);
+  assert.deepEqual(offered("event.ha_silo_library"), ["custom:ha-silo-library-card"]);
+  assert.deepEqual(offered("event.ha_silo_playback"), []);
+  assert.deepEqual(offered("event.other"), []);
 
   // What the app does on Home Assistant 2026.6: a new registry, whose elements
   // also become known to the one it replaces.

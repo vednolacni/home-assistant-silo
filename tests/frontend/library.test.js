@@ -6,6 +6,7 @@ import { TABLES, translator } from "../../custom_components/ha_silo/frontend/i18
 import {
   appendItems,
   canRetry,
+  emptyText,
   errorCode,
   errorText,
   factsLine,
@@ -25,10 +26,11 @@ import {
   readItem,
   readOverview,
   readPage,
+  readProfiles,
   scriptVariables,
   haSiloPlayers,
   playTargets,
-  suggestProfile,
+  suggestLibrary,
   tapAction,
   watchedFraction,
   watchedNow,
@@ -38,6 +40,8 @@ import {
 } from "../../custom_components/ha_silo/frontend/library.js";
 
 const ENTITY = "media_player.ha_silo_ana";
+/** Stands for the library itself, with every key and for every profile. */
+const LIBRARY = "event.ha_silo_library";
 const en = translator("en");
 const sl = translator("sl");
 const plain = (text) => text.replace(/[\u00a0\u202f]/g, " ");
@@ -80,6 +84,19 @@ test("options that make no sense are refused", () => {
   assert.throws(() => libraryConfig(undefined));
 });
 
+test("a profile is chosen next to the entity of the library only", () => {
+  const profile = (value, entity = LIBRARY) => libraryConfig({ entity, profile: value }).profile;
+  assert.equal(profile(undefined), undefined);
+  assert.equal(profile(null), undefined);
+  assert.equal(profile("  "), undefined);
+  assert.equal(profile(" Ines "), "Ines");
+  // A name in YAML can look like a number.
+  assert.equal(profile(7), "7");
+  assert.equal(profile("Ines", ENTITY), undefined);
+  assert.throws(() => profile(["Ines"]), /profile/);
+  assert.throws(() => profile("a".repeat(201)), /profile/);
+});
+
 test("a tap runs a script only when there is one", () => {
   assert.equal(tapAction(config({ tap_action: "script" })), "details");
   assert.equal(tapAction(config({ tap_action: "script", script: "script.a" })), "script");
@@ -109,6 +126,24 @@ test("what is asked for which options", () => {
       descending: false,
     },
   );
+});
+
+test("a request names the profile, if the card does", () => {
+  const request = (fields, query) =>
+    itemsRequest(libraryConfig({ entity: LIBRARY, source: "trending", ...fields }), query);
+  assert.deepEqual(request(), { entity_id: LIBRARY, source: "trending" });
+  assert.deepEqual(request({ profile: "Ines", media_type: "movie", sort: "title" }), {
+    entity_id: LIBRARY,
+    profile: "Ines",
+    source: "trending",
+    media_type: "movie",
+  });
+  assert.deepEqual(request({ profile: "Ines" }, "tide"), {
+    entity_id: LIBRARY,
+    profile: "Ines",
+    source: "search",
+    query: "tide",
+  });
 });
 
 test("a direction is sent only when somebody chose one", () => {
@@ -224,6 +259,17 @@ test("details, seasons and overview", () => {
     canWrite: false,
     libraries: [{ id: "1", name: "Movies" }, { id: "2", name: "2" }],
   });
+});
+
+test("profiles to choose from", () => {
+  const answer = {
+    profiles: [{ id: "p1", name: "Marta", default: true }, { id: 2, default: "yes" }, { name: "x" }, null],
+  };
+  assert.deepEqual(readProfiles(answer), [
+    { id: "p1", name: "Marta", isDefault: true },
+    { id: "2", name: "2", isDefault: false },
+  ]);
+  assert.deepEqual(readProfiles(undefined), []);
 });
 
 /* ---------- Errors ---------- */
@@ -396,9 +442,20 @@ test("a series is watched while one of its episodes is", () => {
   assert.equal(watchers({ media_type: "episode", series_title: "The Harbour" }), undefined);
 });
 
-test("a new card starts with the player of a profile", () => {
-  assert.equal(suggestProfile(house()), "media_player.ha_silo_ana");
-  assert.equal(suggestProfile({ states: {}, entities: {} }), "");
+test("a new card starts with the library, or else with the player of a profile", () => {
+  const hass = house();
+  assert.equal(suggestLibrary(hass), "media_player.ha_silo_ana");
+  hass.entities["media_player.ha_silo_ana"].hidden = true;
+  assert.equal(suggestLibrary(hass), "media_player.ha_silo_bor");
+  hass.entities["event.ha_silo_playback"] = { platform: "ha_silo", translation_key: "playback" };
+  hass.states["event.ha_silo_playback"] = { state: "unknown" };
+  hass.entities[LIBRARY] = { platform: "ha_silo", translation_key: "library" };
+  // Known to the registry, but not running.
+  assert.equal(suggestLibrary(hass), "media_player.ha_silo_bor");
+  hass.states[LIBRARY] = { state: "unknown" };
+  assert.equal(suggestLibrary(hass), LIBRARY);
+  assert.equal(suggestLibrary({ states: {}, entities: {} }), "");
+  assert.equal(suggestLibrary(undefined), "");
 });
 
 test("a title plays on paired devices only", () => {
@@ -456,6 +513,11 @@ test("a script hears of the title, but gets no pictures", () => {
   });
 });
 
+test("a script hears of a player and a profile only from a card that names them", () => {
+  assert.deepEqual(scriptVariables(item(), undefined, undefined), { content_id: "1" });
+  assert.deepEqual(scriptVariables(item(), undefined, "Ines"), { profile: "Ines", content_id: "1" });
+});
+
 /* ---------- The dialog ---------- */
 
 test("a press on the edge of the dialog is not one beside it", () => {
@@ -502,8 +564,11 @@ test("every choice and every empty shelf has a text", () => {
     for (const value of values) assert.ok(`edit_${name}_${value}` in TABLES.en, `${name}: ${value}`);
   }
   for (const source of [...choices.source, "search"]) {
-    assert.ok(`library_empty_${source}` in TABLES.en, source);
+    for (const library of [undefined, "1"]) assert.ok(emptyText({ source, library }) in TABLES.en, source);
   }
+  // The pages of single libraries have no such row, and a card should say so.
+  assert.notEqual(emptyText({ source: "trending", library: "1" }), emptyText({ source: "trending" }));
+  assert.equal(emptyText({ source: "favorites", library: "1" }), emptyText({ source: "favorites" }));
 });
 
 /* ---------- Answers of the real backend ---------- */

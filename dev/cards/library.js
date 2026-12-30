@@ -195,8 +195,14 @@ const MORE = [
 ].map((name, index) => film(name, 1994 + index));
 
 const ARRIVALS = [FILMS[0], HARBOUR, NEXT, ...FILMS.slice(1), LAMPS, ...MORE];
+const PROFILES = [
+  { id: "profile-marta", name: "Marta", default: true },
+  { id: "profile-ines", name: "Ines", default: false },
+  { id: "profile-paolo", name: "Paolo", default: false },
+];
 const SOURCES = {
   recently_added: ARRIVALS,
+  trending: [FILMS[3], LAMPS, FILMS[0], FILMS[5], HARBOUR, FILMS[1], MORE[2], MORE[5]],
   continue_watching: [STARTED, FILMS[1], FILMS[5], NEXT],
   next_up: [NEXT],
   favorites: [HARBOUR, FILMS[2]],
@@ -286,9 +292,23 @@ export class LibraryBackend {
     };
   }
 
-  _overview() {
+  /** The profile that a message names, as ha-silo finds it. */
+  _whose({ entity_id: entity, profile }) {
+    if (!entity.startsWith("event.")) return { name: "Ana" };
+    if (!profile) return PROFILES.find((row) => row.default);
+    const same = (name) => name.toLowerCase() === profile.toLowerCase();
+    const found = PROFILES.find(({ id, name }) => id === profile || same(name));
+    if (!found) throw { code: "not_found", message: "raw text of the server" };
+    return found;
+  }
+
+  _profiles() {
+    return { profiles: PROFILES };
+  }
+
+  _overview(message) {
     return {
-      profile: { name: "Ana" },
+      profile: { name: this._whose(message).name },
       libraries: [
         { id: "1", name: "Movies", media_type: "movies" },
         { id: "2", name: "Series", media_type: "series" },
@@ -297,9 +317,15 @@ export class LibraryBackend {
     };
   }
 
-  _items({ source, query, media_type: kind, library_id: library, filter, sort, descending, limit = 20, cursor }) {
+  _items(message) {
+    const { source, query, media_type: kind, library_id: library } = message;
+    const { filter, sort, descending, limit = 20, cursor } = message;
     if (this.failMore && cursor) throw { code: "unknown_error", message: "raw text of the server" };
     let found = this.titles ?? SOURCES[source] ?? ARRIVALS;
+    // Another profile, other titles.
+    if (this._whose(message).default === false) found = found.toReversed();
+    // Silo has this row on its home page only.
+    if (source === "trending" && library) found = [];
     if (query) {
       found = ALL.filter((item) =>
         `${item.title} ${item.series_title ?? ""}`.toLowerCase().includes(query.toLowerCase()),

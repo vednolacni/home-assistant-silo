@@ -1,9 +1,15 @@
 /** The forms with which the cards are set up in the dashboard editor. */
 
 import { hassLanguage, translator } from "./i18n.js";
-import { LIBRARY_CHOICES, LIBRARY_DEFAULTS, MEDIA_TYPES } from "./library.js";
+import {
+  chosenProfile,
+  LIBRARY_CHOICES,
+  LIBRARY_DEFAULTS,
+  libraryEntities,
+  MEDIA_TYPES,
+} from "./library.js";
 import { libraryFor } from "./library-api.js";
-import { NOW_DEFAULTS, WHO_DEFAULTS } from "./shared.js";
+import { isLibraryEntity, NOW_DEFAULTS, WHO_DEFAULTS } from "./shared.js";
 
 /** Home Assistant gives these forms neither a language nor a connection. The app has both. */
 const appHass = () => document.querySelector("home-assistant")?.hass;
@@ -128,54 +134,84 @@ export function whoForm() {
   ]);
 }
 
-/**
- * The choice of a library, filled with those the chosen profile can see.
- *
- * A form is made once, but the libraries depend on the player chosen in it. So
- * the field looks them up whenever it is drawn, which Home Assistant does with
- * every change of a state.
- */
-class LibraryField {
+/** Home Assistant notices a change by the object, so there is a new one only for a change. */
+function setSelector(field, selector) {
+  if (JSON.stringify(selector) !== JSON.stringify(field.selector)) field.selector = selector;
+}
+
+/** The choice among the entities that have a library. Players of devices have none. */
+class EntityField {
   constructor() {
-    this.name = "library";
+    this.name = "entity";
+    this.required = true;
+    this.follow();
+  }
+
+  follow(chosen) {
+    const known = libraryEntities(appHass());
+    // Never lose a choice, even if the card cannot do anything with it.
+    const all = chosen && !known.includes(chosen) ? [...known, chosen] : known;
+    setSelector(this, { entity: { include_entities: all } });
+  }
+}
+
+/**
+ * A choice among what only ha-silo knows.
+ *
+ * A form is made once, but the answer depends on what is chosen in it. So the
+ * field asks when that changes. Home Assistant finds the new options the next
+ * time it draws the form, which it does with every change of a state.
+ */
+class AskedField {
+  /**
+   * `ask` reads the options from a library: a `value`, the `label` to show, and
+   * a `name` if somebody may have written that instead of the value.
+   */
+  constructor(name, ask) {
+    this.name = name;
+    this._ask = ask;
     this._found = [];
+    this.follow();
+  }
+
+  /** What is chosen right now, and the library to ask. */
+  follow(chosen, library) {
+    this._chosen = chosen ? String(chosen) : "";
+    if (library !== this._library) {
+      this._library = library;
+      this._found = [];
+      if (library) this._read(library);
+    }
     this._update();
   }
 
-  /** The configuration as it stands. */
-  follow({ entity, library }) {
-    if (library !== this._chosen) {
-      this._chosen = library;
-      this._update();
+  async _read(library) {
+    let found;
+    try {
+      found = await this._ask(library);
+    } catch {
+      // The card beside the form says what is wrong.
+      return;
     }
-    if (entity === this._entity) return;
-    this._entity = entity;
-    this._found = [];
+    if (library !== this._library) return;
+    this._found = found;
     this._update();
-    const connection = appHass()?.connection;
-    if (!entity || !connection) return;
-    libraryFor(connection, entity)
-      .overview()
-      .then(
-        ({ libraries }) => {
-          if (entity !== this._entity) return;
-          this._found = libraries;
-          this._update();
-        },
-        // The card beside the form says what is wrong.
-        () => {},
-      );
   }
 
   _update() {
-    const options = this._found.map(({ id, name }) => ({ value: id, label: name }));
-    const chosen = this._chosen ? String(this._chosen) : "";
+    const chosen = this._chosen;
+    const written = this._found.some(({ value }) => value === chosen)
+      ? undefined
+      : this._found.find(({ name }) => name?.toLowerCase() === chosen.toLowerCase());
+    const options = this._found.map((option) => ({
+      value: option === written ? chosen : option.value,
+      label: option.label,
+    }));
     // Never lose a choice only because its name is not known (yet).
-    if (chosen && !options.some((option) => option.value === chosen)) {
+    if (chosen && !options.some(({ value }) => value === chosen)) {
       options.push({ value: chosen, label: chosen });
     }
-    // A new object, or Home Assistant would not notice the change.
-    this.selector = { select: { mode: "dropdown", options } };
+    setSelector(this, { select: { mode: "dropdown", options } });
   }
 }
 
@@ -188,52 +224,67 @@ export function libraryForm() {
     default: LIBRARY_DEFAULTS[name],
     selector: { number: { min, max, mode: "box" } },
   });
-  const library = new LibraryField();
-  return {
-    ...form(
+  const entities = new EntityField();
+  const profiles = new AskedField("profile", async (library) =>
+    (await library.profiles()).map(({ id, name, isDefault }) => ({
+      value: id,
+      name,
+      label: isDefault ? t("edit_profile_default", { name }) : name,
+    })),
+  );
+  const libraries = new AskedField("library", async (library) =>
+    (await library.overview()).libraries.map(({ id, name }) => ({ value: id, label: name })),
+  );
+  const schema = [
+    entities,
+    { name: "title", selector: { text: {} } },
+    grid(pick("source"), pick("layout")),
+    libraries,
+    grid(choice(t, "media_type", ["all", ...MEDIA_TYPES]), amount("limit", 1, 100)),
+    group(t, "arrange", "mdi:sort", grid(pick("filter"), pick("sort")), pick("order")),
+    group(
       t,
-      [
-        { name: "entity", required: true, selector: { entity: { filter: haSiloPlayers } } },
-        { name: "title", selector: { text: {} } },
-        grid(pick("source"), pick("layout")),
-        library,
-        grid(choice(t, "media_type", ["all", ...MEDIA_TYPES]), amount("limit", 1, 100)),
-        group(
-          t,
-          "arrange",
-          "mdi:sort",
-          grid(pick("filter"), pick("sort")),
-          pick("order"),
-        ),
-        group(
-          t,
-          "content",
-          "mdi:text-short",
-          grid(
-            show("show_title"),
-            show("show_year"),
-            show("show_rating"),
-            show("show_runtime"),
-            show("show_genres"),
-            show("show_progress"),
-            show("show_watched"),
-            show("show_now_playing"),
-          ),
-          show("hide_spoilers"),
-          grid(amount("new_badge_days", 0, 90), amount("columns", 1, 20)),
-        ),
-        group(
-          t,
-          "behaviour",
-          "mdi:gesture-tap",
-          show("show_search"),
-          grid(pick("tap_action"), pick("empty")),
-          { name: "script", selector: { entity: { filter: { domain: "script" } } } },
-        ),
-      ],
-      "edit_library_",
+      "content",
+      "mdi:text-short",
+      grid(
+        show("show_title"),
+        show("show_year"),
+        show("show_rating"),
+        show("show_runtime"),
+        show("show_genres"),
+        show("show_progress"),
+        show("show_watched"),
+        show("show_now_playing"),
+      ),
+      show("hide_spoilers"),
+      grid(amount("new_badge_days", 0, 90), amount("columns", 1, 20)),
     ),
-    // Home Assistant calls this with every version of the configuration.
-    assertConfig: (config) => library.follow(config ?? {}),
+    group(
+      t,
+      "behaviour",
+      "mdi:gesture-tap",
+      show("show_search"),
+      grid(pick("tap_action"), pick("empty")),
+      { name: "script", selector: { entity: { filter: { domain: "script" } } } },
+    ),
+  ];
+  return {
+    ...form(t, schema, "edit_library_"),
+    /** Home Assistant calls this with every version of the configuration. */
+    assertConfig(config) {
+      const { entity, library, profile } = config ?? {};
+      const whose = chosenProfile(config ?? {});
+      const connection = appHass()?.connection;
+      const behind = (name) =>
+        entity && connection ? libraryFor(connection, entity, name) : undefined;
+      entities.follow(entity);
+      libraries.follow(library, behind(whose));
+      // A player stands for its profile by itself. Only the library entity leaves a
+      // choice, so the field comes and goes in the list that the form is drawn from.
+      const wanted = isLibraryEntity(entity);
+      if (wanted) profiles.follow(profile, behind());
+      if (wanted && !schema.includes(profiles)) schema.splice(1, 0, profiles);
+      if (!wanted && schema.includes(profiles)) schema.splice(1, 1);
+    },
   };
 }
