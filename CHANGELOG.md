@@ -39,6 +39,8 @@ It can show what is trending, and its details can be closed on an iPhone.
 - The README said that the library card works with the key of an account that is not an
   administrator. It did not, and now it does.
 - When a title or a library is gone from Silo, the library card says so. It used to blame the player.
+- The form of the library card lists the names of the libraries as soon as it has them. Until now
+  they stayed away until the next change of a state in Home Assistant.
 - A picture that was asked for while ha-silo reloads no longer causes an error in the log.
 
 ## [0.2.0] - 2026-12-29

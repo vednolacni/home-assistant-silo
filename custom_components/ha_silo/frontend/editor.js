@@ -159,17 +159,17 @@ class EntityField {
  * A choice among what only ha-silo knows.
  *
  * A form is made once, but the answer depends on what is chosen in it. So the
- * field asks when that changes. Home Assistant finds the new options the next
- * time it draws the form, which it does with every change of a state.
+ * field asks when that changes, and calls `onAnswer` as soon as it has the options.
  */
 class AskedField {
   /**
    * `ask` reads the options from a library: a `value`, the `label` to show, and
    * a `name` if somebody may have written that instead of the value.
    */
-  constructor(name, ask) {
+  constructor(name, ask, onAnswer) {
     this.name = name;
     this._ask = ask;
+    this._onAnswer = onAnswer;
     this._found = [];
     this.follow();
   }
@@ -196,6 +196,7 @@ class AskedField {
     if (library !== this._library) return;
     this._found = found;
     this._update();
+    this._onAnswer();
   }
 
   _update() {
@@ -225,20 +226,26 @@ export function libraryForm() {
     selector: { number: { min, max, mode: "box" } },
   });
   const entities = new EntityField();
-  const profiles = new AskedField("profile", async (library) =>
-    (await library.profiles()).map(({ id, name, isDefault }) => ({
-      value: id,
-      name,
-      label: isDefault ? t("edit_profile_default", { name }) : name,
-    })),
+  const profiles = new AskedField(
+    "profile",
+    async (library) =>
+      (await library.profiles()).map(({ id, name, isDefault }) => ({
+        value: id,
+        name,
+        label: isDefault ? t("edit_profile_default", { name }) : name,
+      })),
+    () => redraw(),
   );
-  const libraries = new AskedField("library", async (library) =>
-    (await library.overview()).libraries.map(({ id, name }) => ({ value: id, label: name })),
+  const libraries = new AskedField(
+    "library",
+    async (library) =>
+      (await library.overview()).libraries.map(({ id, name }) => ({ value: id, label: name })),
+    () => redraw(),
   );
   // Whose library it is. The fields are one below the other, not side by side.
-  const first = { ...grid(entities), column_min_width: "100%" };
+  const owner = (...shown) => ({ ...grid(...shown), column_min_width: "100%" });
   const schema = [
-    first,
+    owner(entities),
     { name: "title", selector: { text: {} } },
     grid(pick("source"), pick("layout")),
     libraries,
@@ -270,10 +277,22 @@ export function libraryForm() {
       { name: "script", selector: { entity: { filter: { domain: "script" } } } },
     ),
   ];
+  /** The element of Home Assistant that shows the form. */
+  let editor;
+  /**
+   * Home Assistant shows a choice before it calls `assertConfig`, and an answer comes
+   * later still. By then it looks only at what is another object than before, and at
+   * the rest when some state changes, which can take a while in a quiet home.
+   */
+  function redraw(first = { ...schema[0] }) {
+    schema[0] = first;
+    if (editor) editor.schema = [...schema];
+  }
   return {
     ...form(t, schema, "edit_library_"),
-    /** Home Assistant calls this with every version of the configuration. */
+    /** Home Assistant calls this on that element, with every version of the configuration. */
     assertConfig(config) {
+      editor = this;
       const { entity, library, profile } = config ?? {};
       const whose = chosenProfile(config ?? {});
       const connection = appHass()?.connection;
@@ -287,7 +306,7 @@ export function libraryForm() {
       // one place more another group would be open than the one somebody opened.
       const asked = isLibraryEntity(entity);
       if (asked) profiles.follow(profile, behind());
-      first.schema = asked ? [entities, profiles] : [entities];
+      redraw(asked ? owner(entities, profiles) : owner(entities));
     },
   };
 }

@@ -84,24 +84,43 @@ class DemoCard extends HTMLElement {
   }
 }
 
-/** Enough of Home Assistant's form to read the labels and to try the options. */
+/**
+ * Enough of Home Assistant's form to read the labels and to try the options.
+ *
+ * As there, a choice shows before `assertConfig` hears of it, and a new `schema`
+ * draws only the grids and groups that are other objects than before. A change of a
+ * state would draw everything. That never happens here, so nothing can rely on it.
+ */
 class DemoForm extends HTMLElement {
-  update({ schema, data, computeLabel, computeHelper, assertConfig, hass }) {
-    Object.assign(this, { schema, computeLabel, computeHelper, assertConfig, hass });
+  update({ data, schema, ...form }) {
+    Object.assign(this, form, { _schema: schema });
     this._show(data);
+  }
+
+  get schema() {
+    return this._schema;
+  }
+
+  set schema(schema) {
+    if (schema === this._schema) return;
+    this._schema = schema;
+    this._draw(this._drawn);
   }
 
   _show(data) {
     this.data = data;
+    this._draw();
     this.assertConfig?.(data);
-    this.draw();
-    // In Home Assistant a state changes every other moment. Here, once.
-    setTimeout(() => this.draw(), 500);
   }
 
-  /** Home Assistant draws the form anew with every change of a state. */
-  draw() {
-    this.replaceChildren(...this.schema.map((field) => this._field(field)));
+  _draw(before = new Map()) {
+    this._drawn = new Map(
+      this._schema.map((field) => [
+        field,
+        (field.schema && before.get(field)) || this._field(field),
+      ]),
+    );
+    this.replaceChildren(...this._drawn.values());
     this.style.cssText = "display: grid; gap: 14px;";
   }
 

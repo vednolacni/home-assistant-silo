@@ -52,6 +52,42 @@ function house(answers = {}) {
 const fields = (schema) =>
   schema.flatMap((entry) => (entry.schema ? fields(entry.schema) : [entry]));
 
+/**
+ * What somebody sees of a form. Home Assistant draws a choice before it tells the
+ * form about it. After that it draws only what is another object than before, and
+ * the rest with the next change of a state. In this home no state ever changes.
+ */
+function screen({ schema, assertConfig }) {
+  let seen = [];
+  const draw = (entry) => ({ entry, shown: fields([entry]).map((field) => ({ ...field })) });
+  const editor = {
+    assertConfig,
+    get schema() {
+      return schema;
+    },
+    set schema(other) {
+      if (other === schema) return;
+      schema = other;
+      seen = schema.map((entry, place) =>
+        entry.schema && seen[place]?.entry === entry ? seen[place] : draw(entry),
+      );
+    },
+  };
+  const shown = () => seen.flatMap((part) => part.shown);
+  return {
+    choose: async (config) => {
+      seen = schema.map(draw);
+      editor.assertConfig(config);
+      await settle();
+    },
+    names: () => shown().map(({ name }) => name),
+    options: (name) =>
+      shown()
+        .find((field) => field.name === name)
+        .selector.select.options.map((option) => [option.value, option.label]),
+  };
+}
+
 /** Open the form as Home Assistant does, and hand over the configuration. */
 async function withForm(hass, run) {
   const before = globalThis.document;
@@ -99,7 +135,10 @@ test("a profile can be chosen for the entity of the library only", () =>
     assert.match(form.computeHelper(field("profile")), /^Leave empty/);
     // Home Assistant keeps a group open by its place in the form.
     assert.equal(schema.length, places.length);
-    for (const [place, entry] of places.entries()) assert.equal(schema[place], entry);
+    assert.equal(schema[0].type, places[0].type);
+    for (const [place, entry] of places.entries()) {
+      if (place) assert.equal(schema[place], entry);
+    }
     const count = names().length;
     await set({ entity: LIBRARY, title: "Movies" });
     assert.equal(names().length, count);
@@ -108,6 +147,33 @@ test("a profile can be chosen for the entity of the library only", () =>
     assert.equal(names().length, count - 1);
     await set({});
     assert.equal(names().includes("profile"), false);
+  }));
+
+test("a choice shows at once, and so does an answer, also if no state changes", () =>
+  withForm(house(), async ({ form }) => {
+    const { choose, names, options } = screen(form);
+    await choose({ entity: ANA });
+    assert.deepEqual(names().slice(0, 2), ["entity", "title"]);
+    const answer = choose({ entity: LIBRARY });
+    // The field does not wait for the answer. Perhaps there never is one.
+    assert.deepEqual(names().slice(0, 3), ["entity", "profile", "title"]);
+    assert.deepEqual(options("profile"), []);
+    await answer;
+    assert.deepEqual(options("profile"), [["p1", "Marta (default)"], ["p2", "Ines"]]);
+    assert.deepEqual(options("library"), [["1", "Movies of the default"]]);
+    await choose({ entity: LIBRARY, profile: "p2" });
+    assert.deepEqual(options("library"), [["1", "Movies of p2"]]);
+    await choose({ entity: ANA, profile: "p2" });
+    assert.deepEqual(names().slice(0, 2), ["entity", "title"]);
+    assert.deepEqual(options("library"), [["1", "Movies of the default"]]);
+  }));
+
+test("the form does not depend on who asks it", () =>
+  withForm(house(), async ({ schema, form: { assertConfig } }) => {
+    assertConfig({ entity: LIBRARY });
+    await settle();
+    assert.equal(fields(schema)[1].name, "profile");
+    assert.equal(fields(schema)[1].selector.select.options.length, 2);
   }));
 
 test("the profiles are named, and the one that applies without a choice is marked", () =>
