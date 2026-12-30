@@ -337,6 +337,77 @@ async def test_the_rows_of_one_library(silo: FakeSilo) -> None:
         assert paths(silo) == ["/library/2/layout", "/library/2/sections/cw/items"]
 
 
+async def test_trending_is_a_row_of_the_home_page(silo: FakeSilo) -> None:
+    """In the order of the ranking, and with nothing about episodes that follow."""
+    home(silo)
+    cards = [silo.add_item("Second"), silo.add_item("First", kind="series"), silo.add_item("Third")]
+    silo.add_home_section("Angesagt", cards, section_type="trending_discover")
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        answer = await reader.items(profile_id, ItemsRequest("trending"), SHELF)
+        assert titles(answer) == ["Second", "First", "Third"]
+        assert (answer["total"], answer["total_exact"]) == (3, True)
+        assert all("next_up" not in item for item in answer["items"])
+        assert len(paths(silo)) == 2
+
+        page = await reader.items(profile_id, ItemsRequest("trending", limit=2), SHELF)
+        request = ItemsRequest("trending", limit=2, cursor=page["next_cursor"])
+        assert titles(await reader.items(profile_id, request, SHELF)) == ["Third"]
+        for kind, expected in (("series", ["First"]), ("movie", ["Second", "Third"])):
+            request = ItemsRequest("trending", media_type=kind)
+            assert titles(await reader.items(profile_id, request, SHELF)) == expected
+
+
+async def test_what_the_world_watches_goes_before_the_server(silo: FakeSilo) -> None:
+    """Whichever is higher on the page. What is popular on the server may be a book."""
+    book = silo.add_item("Read Aloud", kind="audiobook")
+    own = [book, silo.add_item("Watched Here")]
+    silo.add_home_section("x", own, section_type="trending_on_server")
+    world = silo.add_home_section("y", [silo.add_item("Hit")], section_type="trending_discover")
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        assert titles(await reader.items(profile_id, ItemsRequest("trending"), SHELF)) == ["Hit"]
+        # Nothing the world watches is on the server, or the row was removed.
+        world["items"] = []
+        answer = await reader.items(profile_id, ItemsRequest("trending"), SHELF)
+        assert (titles(answer), answer["total"]) == (["Watched Here"], 1)
+        silo.home.remove(world)
+        answer = await reader.items(profile_id, ItemsRequest("trending"), SHELF)
+        assert titles(answer) == ["Watched Here"]
+
+
+async def test_a_row_for_movies_and_one_for_series(silo: FakeSilo) -> None:
+    """An administrator can split the trending titles. A card finds its half."""
+    movies, series = [silo.add_item("Film")], [silo.add_item("Show", kind="series")]
+    silo.add_home_section("Films", movies, section_type="trending_discover")
+    silo.add_home_section("Shows", series, section_type="trending_discover")
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        for kind, expected in (("movie", ["Film"]), ("series", ["Show"]), (None, ["Film"])):
+            request = ItemsRequest("trending", media_type=kind)
+            assert titles(await reader.items(profile_id, request, SHELF)) == expected
+
+
+async def test_only_the_first_row_of_what_was_started(silo: FakeSilo) -> None:
+    """What somebody listens to has a row of the same type."""
+    silo.add_home_section("Continue Watching", [])
+    silo.add_home_section("Continue Listening", [silo.add_item("Read Aloud", kind="audiobook")])
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        answer = await reader.items(profile_id, ItemsRequest("continue_watching"), SHELF)
+        assert answer["items"] == []
+
+
+async def test_a_library_without_a_trending_row(silo: FakeSilo) -> None:
+    """Silo has the row on the home page only, until an administrator adds it."""
+    silo.add_home_section("x", [silo.add_item("Hit")], section_type="trending_discover")
+    async with reader_for(silo, Clock()) as (reader, profile_id):
+        request = ItemsRequest("trending", library_id="2")
+        answer = await reader.items(profile_id, request, SHELF)
+        assert answer == {"items": [], "next_cursor": None, "total": 0, "total_exact": True}
+        assert paths(silo) == ["/library/2/layout"]
+
+        row = {"id": "tr", "section_type": "trending_discover", "title": "x"}
+        silo.library_pages["2"] = [{**row, "items": [silo.add_item("Hit of the library")]}]
+        assert titles(await reader.items(profile_id, request, SHELF)) == ["Hit of the library"]
+
+
 async def test_paging_through_a_home_row(silo: FakeSilo) -> None:
     """Silo gives the row as a whole, so the pages are cut here."""
     silo.add_home_section("x", [silo.add_item(f"Film {number}") for number in range(5)])

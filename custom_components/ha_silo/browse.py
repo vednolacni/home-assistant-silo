@@ -34,10 +34,30 @@ from .shelf import (
 RECENTLY_ADDED: Final = "recently_added"
 CONTINUE_WATCHING: Final = "continue_watching"
 NEXT_UP: Final = "next_up"
+TRENDING: Final = "trending"
 FAVORITES: Final = "favorites"
 LIBRARY: Final = "library"
 SEARCH: Final = "search"
-SOURCES: Final = (RECENTLY_ADDED, CONTINUE_WATCHING, NEXT_UP, FAVORITES, LIBRARY, SEARCH)
+SOURCES: Final = (
+    RECENTLY_ADDED,
+    CONTINUE_WATCHING,
+    NEXT_UP,
+    TRENDING,
+    FAVORITES,
+    LIBRARY,
+    SEARCH,
+)
+#: Sources that a row of a page in Silo answers, with the types of the row, the
+#: one to prefer first.
+ROW_TYPES: Final[dict[str, tuple[str, ...]]] = {
+    CONTINUE_WATCHING: ("continue_watching",),
+    # Unless a server keeps them apart, Continue Watching holds both kinds.
+    NEXT_UP: ("next_up", "continue_watching"),
+    # What the world watches, before what is watched on the server itself.
+    TRENDING: ("trending_discover", "trending_on_server"),
+}
+#: Rows that are read at most for one list.
+MAX_ROWS: Final = 4
 MEDIA_TYPES: Final = ("movie", "series", "episode")
 FILTERS: Final = ("all", "unwatched", "watched")
 #: Sort words of the card, and Silo's. Silo sorts by the rating of one source
@@ -83,7 +103,7 @@ class ItemsRequest:
     @property
     def is_home(self) -> bool:
         """Whether a Home row answers it."""
-        return self.source in (CONTINUE_WATCHING, NEXT_UP)
+        return self.source in ROW_TYPES
 
     def fingerprint(self, profile_id: str) -> str:
         """Tell apart what a cursor may not be moved between."""
@@ -133,6 +153,16 @@ class Cursor:
         ):
             raise CursorError("the cursor cannot be read")
         return cls(limit, poster_size, position)
+
+
+def _belongs(row: Mapping[str, Any], request: ItemsRequest, section_type: str) -> bool:
+    """Whether a card of a Home row is one of those a request asks for."""
+    if request.source == NEXT_UP and section_type != "next_up" and not is_next_up(row):
+        return False
+    if request.media_type:
+        return row.get("type") == request.media_type
+    # What is popular on the server can be a book, too.
+    return request.source != TRENDING or row.get("type") in MEDIA_TYPES
 
 
 def catalog_params(request: ItemsRequest, *, episodes_in_search: bool = False) -> dict[str, Any]:
@@ -358,15 +388,16 @@ class LibraryReader:
     ) -> tuple[list[dict[str, Any]], int | None, int | None, bool]:
         """Cut a page out of a Home row, which Silo only gives as a whole."""
         rows = await self._home_cards(profile_id, request, widths)
-        if request.media_type:
-            rows = [row for row in rows if row.get("type") == request.media_type]
         offset = int(start.position)
         end = offset + start.limit
         items = []
         for row in rows[offset:end]:
             item = shape_item(row, shelf)
-            if item:
-                items.append(item | {"next_up": request.source == NEXT_UP or is_next_up(row)})
+            if not item:
+                continue
+            if request.source != TRENDING:
+                item["next_up"] = request.source == NEXT_UP or is_next_up(row)
+            items.append(item)
         return items, end if end < len(rows) else None, len(rows), True
 
     async def _home_cards(
@@ -380,20 +411,29 @@ class LibraryReader:
             else await client.home_layout(profile_id)
         )
         # Never by id or title: both are the administrator's to change.
-        sections: dict[Any, str] = {}
-        for section in layout:
-            if isinstance(section.get("id"), str) and section["id"]:
-                sections.setdefault(section.get("section_type"), section["id"])
-        own_row = request.source in sections
-        section_id = sections.get(request.source if own_row else CONTINUE_WATCHING)
-        if section_id is None:
-            return []
-        section = (
-            await client.library_section_items(profile_id, library_id, section_id, **widths)
-            if library_id
-            else await client.home_section_items(profile_id, section_id, **widths)
-        )
-        cards = section.get("items")
-        rows = [row for row in cards if isinstance(row, dict)] if isinstance(cards, list) else []
-        # Unless a server keeps them apart, Continue Watching holds both kinds.
-        return rows if own_row else [row for row in rows if is_next_up(row)]
+        sections = [
+            (kind, section["id"])
+            for kind in ROW_TYPES[request.source]
+            for section in layout
+            if section.get("section_type") == kind
+            and isinstance(section.get("id"), str)
+            and section["id"]
+        ]
+        # A page may have one trending row for movies and another for series, so
+        # the first with something to show is taken. Everywhere else it is the
+        # first: what is listened to or read has a row of the same type.
+        for kind, section_id in sections[: MAX_ROWS if request.source == TRENDING else 1]:
+            section = (
+                await client.library_section_items(profile_id, library_id, section_id, **widths)
+                if library_id
+                else await client.home_section_items(profile_id, section_id, **widths)
+            )
+            cards = section.get("items")
+            rows = [
+                row
+                for row in (cards if isinstance(cards, list) else ())
+                if isinstance(row, dict) and _belongs(row, request, kind)
+            ]
+            if rows:
+                return rows
+        return []
