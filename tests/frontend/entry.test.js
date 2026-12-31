@@ -92,13 +92,25 @@ test("the cards are defined once, in the registry the app leaves behind", async 
       "ha-silo-now-playing-card",
       "ha-silo-who-is-watching-card",
       "ha-silo-library-card",
+      // No card, and not offered as one. It goes into a dialog of Home Assistant.
+      "ha-silo-stream-details",
     ],
   );
 
   // The same file under a second address, as a resource added by hand.
   await import(`${ENTRY.href}?second`);
-  assert.equal(final.cards.size, 4);
+  assert.equal(final.cards.size, 5);
   assert.equal(window.customCards.length, 3);
+
+  // Home Assistant loads its dialog for an entity when it needs it.
+  const initializers = [];
+  final.define("more-info-content", class {
+    static addInitializer(initializer) {
+      initializers.push(initializer);
+    }
+  });
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(initializers.length, 1);
 });
 
 test("no module writes markup, asks the network or loads foreign code", () => {

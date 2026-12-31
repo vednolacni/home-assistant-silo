@@ -150,6 +150,89 @@ async def test_an_episode_is_described(hass: HomeAssistant, silo: FakeSilo) -> N
     assert shown["media_duration"] == 2700
 
 
+async def test_a_converted_stream_tells_what_it_becomes_and_why(
+    hass: HomeAssistant, silo: FakeSilo
+) -> None:
+    """With the reasons ha-silo has a text for, and in Silo's order."""
+    silo.add_session(
+        play_method="transcode",
+        effective_play_method="transcode",
+        adaptation_reasons=["resolution_limit", "moon_phase", "audio_channels_unsupported"],
+        video_decision="transcode",
+        audio_decision="transcode",
+        transcode_audio=True,
+        source_video_codec="hevc",
+        source_video_resolution="2160p",
+        source_video_height=1606,
+        source_audio_codec="eac3",
+        source_audio_channels=6,
+        target_video_codec="h264",
+        target_resolution="804p",
+        target_audio_codec="aac",
+        target_audio_channels=2,
+    )
+    await loaded(hass, silo)
+
+    shown = attributes(hass, PROFILE)
+    assert shown["play_method"] == "transcode"
+    assert shown["play_method_reasons"] == ["resolution_limit", "audio_channels_unsupported"]
+    assert (shown["resolution"], shown["video_height"]) == ("2160p", 1606)
+    assert shown["transcode_video_codec"] == "h264"
+    assert shown["transcode_resolution"] == "804p"
+    assert shown["transcode_audio_codec"] == "aac"
+    assert shown["transcode_audio_channels"] == 2
+    # It explains the moment. A list in every state would only fill the database.
+    info = hass.states.get(PROFILE).state_info
+    assert "play_method_reasons" in info["unrecorded_attributes"]
+
+
+@pytest.mark.parametrize(
+    ("method", "audio", "becomes"),
+    [
+        ("remux", "copy", {}),
+        ("direct_stream", "aac", {"transcode_audio_codec": "aac"}),
+    ],
+)
+async def test_what_silo_only_copies_becomes_nothing_else(
+    hass: HomeAssistant, silo: FakeSilo, method: str, audio: str, becomes: dict[str, str]
+) -> None:
+    """Silo names a target for a copied picture too, even one of another class."""
+    silo.add_session(
+        play_method="remux",
+        effective_play_method=method,
+        adaptation_reasons=["container_unsupported"],
+        video_decision="remux",
+        audio_decision="transcode" if becomes else "remux",
+        transcode_audio=bool(becomes),
+        source_video_codec="hevc",
+        source_video_resolution="2160p",
+        source_audio_codec="eac3",
+        target_video_codec="copy",
+        target_resolution="1080p",
+        target_audio_codec=audio,
+    )
+    await loaded(hass, silo)
+
+    shown = attributes(hass, PROFILE)
+    assert shown["play_method"] == method
+    assert shown["play_method_reasons"] == ["container_unsupported"]
+    assert {name: shown[name] for name in shown if name.startswith("transcode_")} == becomes
+
+
+async def test_the_dialog_stays_the_one_of_home_assistant(
+    hass: HomeAssistant, silo: FakeSilo
+) -> None:
+    """The cards add the stream details to it, and the state must not ask for them.
+
+    A page that was opened before an update does not know the element that
+    ``custom_ui_more_info`` names, and shows an empty dialog in its place.
+    """
+    silo.add_session()
+    await loaded(hass, silo)
+
+    assert "custom_ui_more_info" not in attributes(hass, PROFILE)
+
+
 async def test_the_playing_session_wins(hass: HomeAssistant, silo: FakeSilo) -> None:
     """One profile on two screens shows the one that is running."""
     silo.add_session(media_title="Running")

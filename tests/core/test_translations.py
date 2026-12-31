@@ -499,6 +499,16 @@ def test_every_event_type_has_a_text() -> None:
     assert not _missing(used), f"event types without an English text: {_missing(used)}"
 
 
+def test_every_reason_for_a_conversion_has_a_text() -> None:
+    """Exactly those that the player tells, or Home Assistant shows the bare word."""
+    reasons = _strings("models", _constants("models")["ADAPTATION_REASONS"])
+    assert len(reasons) > 10, "the reasons were not read"
+    attributes = _load("translations/en.json")["entity"]["media_player"]["session"][
+        "state_attributes"
+    ]
+    assert list(attributes["play_method_reasons"]["state"]) == reasons
+
+
 # ------------------------------------------------------------------ the actions
 
 

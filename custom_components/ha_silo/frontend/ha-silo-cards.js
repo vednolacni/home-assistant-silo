@@ -1,5 +1,6 @@
 /**
- * Entry module of the ha-silo dashboard cards.
+ * Entry module of the ha-silo dashboard cards. It also adds the stream details to
+ * the dialog that Home Assistant opens for a player of ha-silo.
  *
  * Home Assistant 2026.6 to 2026.10 starts this module alongside its own app,
  * which replaces the registry of custom elements while it loads. A card defined
@@ -9,22 +10,25 @@
  */
 
 import { hassLanguage, translator } from "./i18n.js";
+import { followMoreInfo } from "./more-info.js";
 import {
   isHaSiloLibrary,
   isHaSiloPlayer,
   isHaSiloProfile,
   LIBRARY_CARD,
   NOW_CARD,
+  STREAM_DETAILS,
   WHO_CARD,
 } from "./shared.js";
 
 /** Milliseconds after which a page without the app gets the cards all the same. */
 const APP_TIMEOUT = 15000;
 
-const CARDS = {
+const ELEMENTS = {
   [NOW_CARD]: async () => (await import("./now-playing-card.js")).NowPlayingCard,
   [WHO_CARD]: async () => (await import("./who-is-watching-card.js")).WhoIsWatchingCard,
   [LIBRARY_CARD]: async () => (await import("./library-card.js")).LibraryCard,
+  [STREAM_DETAILS]: async () => (await import("./stream-details.js")).StreamDetails,
 };
 
 /** The card picker reads these texts when it opens, so they follow the language. */
@@ -80,12 +84,14 @@ announce({
       : null,
 });
 
-async function defineCards() {
-  for (const [name, load] of Object.entries(CARDS)) {
+async function start() {
+  // Before anything is loaded, as a page can open with such a dialog.
+  followMoreInfo(window.customElements);
+  for (const [name, load] of Object.entries(ELEMENTS)) {
     if (window.customElements.get(name)) continue;
-    const card = await load();
+    const element = await load();
     // Looked up again: this file can run twice, under two addresses.
-    if (!window.customElements.get(name)) window.customElements.define(name, card);
+    if (!window.customElements.get(name)) window.customElements.define(name, element);
   }
 }
 
@@ -97,6 +103,6 @@ const timeout = new Promise((resolve) => {
 
 await Promise.race([app, timeout]);
 clearTimeout(timer);
-await defineCards();
+await start();
 // An app that needed longer than the timeout has a new registry by now.
-app.then(defineCards);
+app.then(start);

@@ -11,6 +11,7 @@ import {
 } from "../../custom_components/ha_silo/frontend/i18n.js";
 
 const FRONTEND = new URL("../../custom_components/ha_silo/frontend/", import.meta.url);
+const TRANSLATIONS = new URL("../../custom_components/ha_silo/translations/", import.meta.url);
 
 test("the language falls back to English", () => {
   assert.equal(textLanguage("sl"), "sl");
@@ -61,6 +62,18 @@ test("every text that a card names exists", () => {
     for (const [, key] of source.matchAll(/\b(?:t|_t|text)\("(\w+)"/g)) {
       assert.ok(key in TABLES.en, `${file}: ${key}`);
     }
+  }
+});
+
+test("a reason for a conversion reads the same in the dialog and among the attributes", () => {
+  for (const [language, table] of Object.entries(TABLES)) {
+    const file = JSON.parse(readFileSync(new URL(`${language}.json`, TRANSLATIONS), "utf8"));
+    const attributes = file.entity.media_player.session.state_attributes;
+    const own = Object.entries(table)
+      .filter(([key]) => key.startsWith("reason_"))
+      .map(([key, text]) => [key.replace("reason_", ""), text]);
+    assert.ok(own.length > 10);
+    assert.deepEqual(own, Object.entries(attributes.play_method_reasons.state), language);
   }
 });
 

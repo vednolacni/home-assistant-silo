@@ -26,6 +26,7 @@ async def test_the_download_names_nobody(
         media_item_id="m-granite-tide",
         client_ip="192.0.2.77",
         client_name="Silo TV",
+        adaptation_reasons=["moon_phase", "192.0.2.79 is too slow"],
     )
     silo.server_status.update(
         restart_required=True, restart_required_reason="The address 192.0.2.78 changed."
@@ -98,6 +99,8 @@ async def test_the_download_names_nobody(
     (session,) = data["sessions"]
     assert session["client_name"] == "Silo TV"
     assert session["play_method"] == "direct"
+    # Also a reason that ha-silo has no text for yet.
+    assert session["adaptation_reasons"] == ["moon_phase"]
 
 
 async def test_a_failing_coordinator_is_described(

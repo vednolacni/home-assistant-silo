@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from custom_components.ha_silo.models import (
+    ADAPTATION_REASONS,
     SiloLibrary,
     SiloProfile,
     SiloSession,
@@ -49,19 +50,22 @@ FULL_ROW: dict[str, Any] = {
     "has_playback_control": True,
     "play_method": "direct",
     "effective_play_method": "transcode",
+    "adaptation_reasons": ["resolution_limit", "audio_channels_unsupported"],
     "video_decision": "transcode",
-    "audio_decision": "copy",
+    "audio_decision": "transcode",
     "transcode_audio": True,
     "stream_location": "remote",
     "stream_bitrate_kbps": 8200,
     "source_video_codec": "hevc",
     "source_video_resolution": "2160p",
+    "source_video_height": 1606,
     "source_audio_codec": "eac3",
     "source_audio_channels": 6,
     "source_container": "mkv",
     "target_video_codec": "h264",
     "target_resolution": "1080p",
     "target_audio_codec": "aac",
+    "target_audio_channels": 2,
     "subtitle": {"language": "sl", "codec": "srt", "forced": False},
     "tone_map_mode": "hable",
     "transcode_hw_accel": "vaapi",
@@ -101,6 +105,7 @@ EMPTY_SESSION = SiloSession(
     is_jellyfin_client=False,
     has_playback_control=False,
     play_method=None,
+    adaptation_reasons=(),
     video_decision=None,
     audio_decision=None,
     transcode_audio=False,
@@ -108,12 +113,14 @@ EMPTY_SESSION = SiloSession(
     stream_bitrate_kbps=None,
     source_video_codec=None,
     source_video_resolution=None,
+    source_video_height=None,
     source_audio_codec=None,
     source_audio_channels=None,
     source_container=None,
     target_video_codec=None,
     target_resolution=None,
     target_audio_codec=None,
+    target_audio_channels=None,
     subtitle_language=None,
     tone_map_mode=None,
     transcode_hw_accel=None,
@@ -207,19 +214,22 @@ def test_session_from_a_full_row_reads_every_member() -> None:
         is_jellyfin_client=True,
         has_playback_control=True,
         play_method="transcode",
+        adaptation_reasons=("resolution_limit", "audio_channels_unsupported"),
         video_decision="transcode",
-        audio_decision="copy",
+        audio_decision="transcode",
         transcode_audio=True,
         stream_location="remote",
         stream_bitrate_kbps=8200,
         source_video_codec="hevc",
         source_video_resolution="2160p",
+        source_video_height=1606,
         source_audio_codec="eac3",
         source_audio_channels=6,
         source_container="mkv",
         target_video_codec="h264",
         target_resolution="1080p",
         target_audio_codec="aac",
+        target_audio_channels=2,
         subtitle_language="sl",
         tone_map_mode="hable",
         transcode_hw_accel="vaapi",
@@ -354,6 +364,115 @@ def test_session_prefers_the_effective_play_method() -> None:
     assert session(play_method="direct", effective_play_method="remux").play_method == "remux"
     assert session(play_method="direct", effective_play_method=None).play_method == "direct"
     assert session(play_method="direct").play_method == "direct"
+
+
+def test_session_keeps_the_reasons_in_their_order_and_each_once() -> None:
+    """Silo puts what weighs most first, so the order says something."""
+    sent = ["subtitle_burn_in", "audio_codec_unsupported", "subtitle_burn_in", "resolution_limit"]
+
+    built = session(adaptation_reasons=sent)
+
+    assert built.adaptation_reasons == (
+        "subtitle_burn_in",
+        "audio_codec_unsupported",
+        "resolution_limit",
+    )
+    assert built.play_method_reasons == list(built.adaptation_reasons)
+
+
+def test_a_reason_of_a_newer_server_is_kept_but_not_told() -> None:
+    """There is no text for it. The diagnostics have it, so that one can be written."""
+    built = session(adaptation_reasons=["moon_phase", "bandwidth_limit"])
+
+    assert "moon_phase" not in ADAPTATION_REASONS
+    assert built.adaptation_reasons == ("moon_phase", "bandwidth_limit")
+    assert built.play_method_reasons == ["bandwidth_limit"]
+
+
+@pytest.mark.parametrize(
+    "junk",
+    [
+        None,
+        "bandwidth_limit",
+        {"bandwidth_limit": True},
+        7,
+        [],
+        [None, 7, True, ["bandwidth_limit"], {"reason": "bandwidth_limit"}],
+        ["", "Bandwidth_Limit", "bandwidth limit", "http://192.0.2.7/", "b" * 65],
+    ],
+)
+def test_session_drops_reasons_that_are_no_words(junk: Any) -> None:
+    """Diagnostics show these, so free text does not get in."""
+    built = session(adaptation_reasons=junk)
+
+    assert built.adaptation_reasons == ()
+    assert built.play_method_reasons == []
+
+
+@pytest.mark.parametrize("unknown", [None, 0, "", "tall", False])
+def test_a_height_or_a_layout_of_nothing_is_unknown(unknown: Any) -> None:
+    """No picture is 0 lines high, and no sound has 0 channels."""
+    built = session(source_video_height=unknown, target_audio_channels=unknown)
+
+    assert built.source_video_height is None
+    assert built.target_audio_channels is None
+
+
+@pytest.mark.parametrize(
+    ("row", "video", "audio"),
+    [
+        pytest.param(
+            {"video_decision": "transcode", "audio_decision": "transcode"}, True, True, id="both"
+        ),
+        pytest.param(
+            {
+                "effective_play_method": "remux",
+                "video_decision": "remux",
+                "audio_decision": "remux",
+                "target_video_codec": "copy",
+                "target_audio_codec": "copy",
+            },
+            False,
+            False,
+            id="repackaged",
+        ),
+        pytest.param(
+            {
+                "effective_play_method": "direct_stream",
+                "video_decision": "remux",
+                "audio_decision": "transcode",
+                "target_video_codec": "copy",
+                "target_audio_codec": "aac",
+            },
+            False,
+            True,
+            id="only the sound",
+        ),
+        pytest.param(
+            {"video_decision": "direct", "audio_decision": "direct"}, False, False, id="direct"
+        ),
+        # Without the decisions, what else the row says has to do.
+        pytest.param(
+            {"play_method": "transcode", "transcode_audio": True}, True, True, id="no decisions"
+        ),
+        pytest.param(
+            {"play_method": "transcode", "target_video_codec": "Copy"},
+            False,
+            False,
+            id="no decisions, copied",
+        ),
+        pytest.param({"play_method": "direct"}, False, False, id="no decisions, direct"),
+        pytest.param({}, False, False, id="nothing"),
+    ],
+)
+def test_what_is_only_copied_is_not_converted(
+    row: dict[str, Any], video: bool, audio: bool
+) -> None:
+    """A copied picture has a target as well, and that must not pass for a conversion."""
+    built = SiloSession.from_api(row)
+
+    assert built.converts_video is video
+    assert built.converts_audio is audio
 
 
 def test_session_flags_are_read_as_booleans() -> None:

@@ -7,6 +7,35 @@ In version 0.1.0 it was called Silomatic. The entry of that version keeps the na
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+The dialog of a player now shows how the stream gets there: played directly or converted, and why.
+
+### Added
+
+- **Stream details in the dialog of a player.** Tap a row of the who is watching card, or a player
+  anywhere else in Home Assistant. Below the buttons you see whether it is played directly or
+  converted, resolution, codecs, bitrate, device, app and user. If your version of Silo gives the
+  reason for a conversion, that is there as well. There is nothing to switch on. A page that was
+  open during the update shows it after a reload, and Home Assistant's app after a restart.
+- Three attributes of the media players: `play_method_reasons`, `video_height` and
+  `transcode_audio_channels`.
+
+### Changed
+
+- In the forms of the cards, "Technical details" is now called **Stream details** and says what it
+  shows. The option is still `show_technical`, and still off until you switch it on.
+
+### Fixed
+
+- **A stream that Silo only repackages no longer looks converted.** The cards could show
+  "2160p → 1080p" and "HEVC → COPY" for a picture that nobody touched. The attributes that start
+  with `transcode_` are now only there for what is really converted.
+- A wide movie that keeps its size when it is converted no longer looks smaller, as in
+  "2160p → 1606p".
+- When the sound is converted, the channels of the file stand beside its own codec and not beside
+  the new one.
+
 ## [0.3.0] - 2026-12-30
 
 The library card is now for everybody with an account on the server, not only for administrators.
@@ -193,7 +222,8 @@ Found when Silomatic first controlled a real TV.
 - The position of what plays stays where it was when it is paused or resumed from Home Assistant.
   It used to jump back by up to 20 seconds, to the last report of the player.
 
-[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/vednolacni/home-assistant-silo/releases/tag/v0.1.0

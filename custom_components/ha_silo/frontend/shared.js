@@ -6,6 +6,7 @@
 export const NOW_CARD = "ha-silo-now-playing-card";
 export const WHO_CARD = "ha-silo-who-is-watching-card";
 export const LIBRARY_CARD = "ha-silo-library-card";
+export const STREAM_DETAILS = "ha-silo-stream-details";
 
 /** Bits of `supported_features` of a media player. */
 export const FEATURE = {
@@ -309,7 +310,7 @@ const CODECS = {
   vorbis: "Vorbis",
 };
 
-const codecName = (codec) => CODECS[codec.toLowerCase()] ?? codec.toUpperCase();
+const codecName = (codec) => (codec ? CODECS[codec.toLowerCase()] ?? codec.toUpperCase() : "");
 
 export function channelName(channels, t) {
   if (!channels) return "";
@@ -319,22 +320,55 @@ export function channelName(channels, t) {
   return channels >= 6 ? `${channels - 1}.1` : `${channels}.0`;
 }
 
+const change = (from, to) => (from && to && from !== to ? `${from} → ${to}` : from || to);
+
+/** The classes that name a resolution, by the lines of a picture that fills the screen. */
+const CLASSES = [4320, 2160, 1440, 1080, 720, 576, 480, 360, 240];
+
+/**
+ * The resolution of the file and, where Silo makes the picture smaller, of the stream.
+ *
+ * A file is named by its class, a stream by its lines. A wide movie in 4K is "2160p"
+ * and has 1606 lines. Converted at that size it is "1606p", and in Full HD "804p".
+ * Both read like a loss that nobody has, so the class of the stream is shown.
+ */
+export function resolutionBadge(attributes) {
+  const { resolution, transcode_resolution: target, video_height: height } = attributes;
+  const [size, lines] = [resolution, target].map((name) => Number(/^(\d+)p$/i.exec(name)?.[1]));
+  if (!size || !lines || !height) return change(resolution, target);
+  // Silo sends an even number of lines, so one can be missing.
+  if (lines >= height - 1) return resolution;
+  if (CLASSES.includes(lines)) return change(resolution, target);
+  const scaled = (size * lines) / height;
+  const near = CLASSES.find((known) => Math.abs(known - scaled) < known / 50);
+  return change(resolution, near ? `${near}p` : target);
+}
+
+/** The sound of the file and of the stream. A layout that both have is named once. */
+function audioBadge(attributes, t) {
+  const from = codecName(attributes.audio_codec);
+  const to = codecName(attributes.transcode_audio_codec);
+  if (!from && !to) return "";
+  const source = channelName(attributes.audio_channels, t);
+  const target = channelName(attributes.transcode_audio_channels, t);
+  const words = (...parts) => parts.filter(Boolean).join(" ");
+  if (!to || source === target || (from === to && !target)) return words(change(from, to), source);
+  return change(words(from, source), words(to, target));
+}
+
 /** Short facts about the stream, the most telling first. */
 export function technicalBadges(attributes, t, locale) {
-  const change = (from, to) => (from && to && from !== to ? `${from} → ${to}` : from || to);
   const known = (prefix, value) => {
     const key = `${prefix}_${value}`;
     const text = t(key);
     return text === key ? value : text;
   };
-  const codec = (value) => (value ? codecName(value) : "");
-  const audio = change(codec(attributes.audio_codec), codec(attributes.transcode_audio_codec));
   const bitrate = finite(attributes.bitrate_kbps ?? null);
   return [
     attributes.play_method && known("method", attributes.play_method),
-    change(attributes.resolution, attributes.transcode_resolution),
-    change(codec(attributes.video_codec), codec(attributes.transcode_video_codec)),
-    audio && [audio, channelName(attributes.audio_channels, t)].filter(Boolean).join(" "),
+    resolutionBadge(attributes),
+    change(codecName(attributes.video_codec), codecName(attributes.transcode_video_codec)),
+    audioBadge(attributes, t),
     bitrate &&
       formatNumber(bitrate / 1000, locale, {
         style: "unit",
@@ -343,6 +377,25 @@ export function technicalBadges(attributes, t, locale) {
       }),
     attributes.stream_location && known("location", attributes.stream_location),
   ].filter(Boolean);
+}
+
+/** What else is worth knowing about a stream, as a label with one or more values. */
+export function streamRows(attributes, t) {
+  const reasons = Array.isArray(attributes.play_method_reasons)
+    ? attributes.play_method_reasons.map((reason) => {
+        const text = t(`reason_${reason}`);
+        // A newer ha-silo can know more reasons than a page that is still open.
+        return text === `reason_${reason}` ? null : text;
+      })
+    : [];
+  return [
+    [t("stream_reason"), reasons],
+    [t("stream_device"), [attributes.device]],
+    [t("stream_app"), [attributes.client || attributes.app_name]],
+    [t("stream_user"), [personLabel(attributes)]],
+  ]
+    .map(([label, values]) => [label, values.filter(Boolean)])
+    .filter(([, values]) => values.length);
 }
 
 /* ---------- Finding players ---------- */

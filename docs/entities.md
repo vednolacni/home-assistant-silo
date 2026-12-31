@@ -53,21 +53,53 @@ left out:
 | `device`, `device_platform` | Name and platform of the device |
 | `client`, `client_version` | App and its version |
 | `play_method` | `direct`, `remux` (repackaged), `direct_stream` (audio converted) or `transcode` (converted) |
+| `play_method_reasons` | Why it is not `direct`, as a list. See [Why a stream is converted](#why-a-stream-is-converted) |
 | `video_decision`, `audio_decision` | The same for video and audio alone: `direct`, `remux`, `transcode` |
 | `stream_location` | `local` or `remote` |
 | `bitrate_kbps` | Bitrate of the stream in kbit/s |
 | `video_codec`, `resolution`, `audio_codec`, `audio_channels` | The source file |
-| `transcode_video_codec`, `transcode_resolution`, `transcode_audio_codec` | What it is converted to |
+| `video_height` | The lines of its picture. A wide movie has fewer than its `resolution` says, for example 1606 in `2160p` |
+| `transcode_video_codec`, `transcode_resolution` | What the picture is converted to. Only there if it is converted |
+| `transcode_audio_codec`, `transcode_audio_channels` | What the sound is converted to. Only there if it is converted |
 | `subtitle_language` | Language of the subtitles |
 | `session_count` | Number of sessions of this player |
 | `can_show_messages` | `true` if a message sent now is expected to reach the app: it has a live control connection, and a key may send messages. Otherwise `false` |
 
 `media_content_id` is Silo's ID of the item. Use it as `content_id` in the actions.
-Home Assistant's history does not keep `session_id` and `user`.
+Home Assistant's history does not keep `session_id`, `user` and `play_method_reasons`.
+
+The dialog that Home Assistant opens for a player shows most of this at a glance. See
+[Stream details in the dialog of a player](cards.md#stream-details-in-the-dialog-of-a-player).
 
 The player of a playback device that you paired with a TV also takes
 `media_player.play_media` and shows the library in Home Assistant's media browser.
 See [Start a title on a TV](launch.md).
+
+### Why a stream is converted
+
+`play_method_reasons` holds one or more of the words below, those about the picture
+first. It is missing for direct play, for apps that connect to Silo as Jellyfin apps, and
+if your version of Silo does not give reasons yet.
+
+| Word | The dialog of the player says |
+|---|---|
+| `video_codec_unsupported` | The device does not support this video format |
+| `video_capability_unconfirmed` | Unclear whether the device supports this video format |
+| `dynamic_range_unsupported` | The device does not support this type of HDR |
+| `resolution_limit` | The resolution is too high for the device |
+| `bandwidth_limit` | The connection is too slow for the original |
+| `buffering` | The quality was lowered after buffering |
+| `bandwidth_cap` | Bitrate limit in the viewer's settings |
+| `server_bitrate_limit` | Bitrate limit on the server |
+| `quality_selected` | A lower quality was chosen in the app |
+| `subtitle_burn_in` | The subtitles are drawn into the picture |
+| `direct_play_failed` | The original did not play on the device |
+| `audio_codec_unsupported` | The device does not support this audio format |
+| `audio_channels_unsupported` | The audio has too many channels for the device |
+| `device_workaround` | The device has a known problem with this audio |
+| `audio_track_selection` | Another audio track was chosen |
+| `container_unsupported` | The device does not support this type of file |
+| `subtitle_unsupported` | The subtitles cannot be sent with the original |
 
 ## Sensors
 

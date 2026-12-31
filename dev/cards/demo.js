@@ -15,13 +15,14 @@ import "../../custom_components/ha_silo/frontend/ha-silo-cards.js";
 const NOW = "ha-silo-now-playing-card";
 const WHO = "ha-silo-who-is-watching-card";
 const LIBRARY = "ha-silo-library-card";
+const STREAM = "ha-silo-stream-details";
 const ONLY = new URLSearchParams(location.search).get("only");
 
 const stages = document.querySelector("#stages");
 const contents = document.querySelector("#contents");
 const logList = document.querySelector("#log ol");
 
-await Promise.all([NOW, WHO, LIBRARY].map((name) => customElements.whenDefined(name)));
+await Promise.all([NOW, WHO, LIBRARY, STREAM].map((name) => customElements.whenDefined(name)));
 
 function log(action, data) {
   const line = document.createElement("li");
@@ -73,9 +74,11 @@ function place({ label, type = NOW, config, home, then }, language) {
   const house = new Home({ language, log, answer: home.answer, library });
   const entity = home.fill(house);
   const card = document.createElement(type);
-  card.setConfig({ type: `custom:${type}`, ...(entity && { entity }), ...config });
+  card.setConfig?.({ type: `custom:${type}`, ...(entity && { entity }), ...config });
   house.subscribe((hass) => {
     card.hass = hass;
+    // No card. A dialog of Home Assistant holds it, and hands it the state.
+    if (type === STREAM) card.stateObj = hass.states[entity];
   });
   card.addEventListener("hass-more-info", (event) => log("more-info", event.detail));
   box.append(card);
@@ -219,6 +222,61 @@ const twoPlayers = {
 };
 WATCHERS.push({ type: WHO, label: "auto: the TV once, and a stream without a device", config: { title: "Who is watching" }, home: twoPlayers });
 
+/** What stands below the controls in the dialog of a player. */
+const stream = (label, session, state = "playing") => ({
+  type: STREAM,
+  label,
+  home: shows(state, MOVIE, session),
+});
+const ORIGINAL = {
+  play_method: "direct",
+  resolution: "2160p",
+  video_height: 1606,
+  video_codec: "hevc",
+  audio_codec: "truehd",
+  audio_channels: 8,
+  bitrate_kbps: 62000,
+  stream_location: "local",
+};
+const STREAMS = [
+  stream("Direct play", ORIGINAL),
+  stream("Converted, for three reasons", {
+    ...TECHNICAL,
+    video_height: 1606,
+    transcode_resolution: "804p",
+    transcode_audio_codec: "aac",
+    transcode_audio_channels: 2,
+    play_method_reasons: ["resolution_limit", "subtitle_burn_in", "audio_codec_unsupported"],
+  }),
+  stream("Only the sound is converted", {
+    ...ORIGINAL,
+    play_method: "direct_stream",
+    transcode_audio_codec: "eac3",
+    transcode_audio_channels: 6,
+    play_method_reasons: ["audio_codec_unsupported"],
+  }),
+  stream("Repackaged", {
+    ...ORIGINAL,
+    play_method: "remux",
+    play_method_reasons: ["container_unsupported"],
+  }),
+  stream("An older server, paused", TECHNICAL, "paused"),
+  stream("One of two streams, long names", {
+    ...ORIGINAL,
+    device: "Upstairs guest bedroom television",
+    client: "Silo for Extraordinarily Large Televisions 12.104.0-beta.3+20261226.f00dcafe",
+    profile: "Maximiliana Konstantina",
+    user: "grandparents",
+    session_count: 2,
+  }),
+  stream("A reason that only a newer server knows", {
+    play_method: "remux",
+    play_method_reasons: ["moon_phase"],
+    client: undefined,
+    profile: undefined,
+  }),
+];
+
 /* The library card */
 const shelf = ({ tvs = 1, ...options } = {}) => ({
   library: options,
@@ -329,6 +387,13 @@ show("options", "Now playing: options", "Every row at once, and hardly any.", FU
 show("cover", "Now playing: cover", "The poster fills the card.", COVER);
 show("messages", "Now playing: answers to a message", "The page sends a message on every card.", ANSWERS);
 show("watching", "Who is watching", "One row per screen.", WATCHERS);
+show(
+  "stream-details",
+  "Stream details",
+  "What the dialog of a player shows below its controls. The dialog is Home Assistant's own.",
+  STREAMS,
+  [...BOTH.map((look) => ({ ...look, width: 392 })), { width: 532 }, { width: 280, dir: "rtl" }],
+);
 show(
   "wide",
   "On a wall tablet",

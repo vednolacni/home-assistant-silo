@@ -669,6 +669,28 @@
               "transcode": "Converted"
             }
           },
+          "play_method_reasons": {
+            "name": "Reasons for the play method",
+            "state": {
+              "video_codec_unsupported": "The device does not support this video format",
+              "video_capability_unconfirmed": "Unclear whether the device supports this video format",
+              "dynamic_range_unsupported": "The device does not support this type of HDR",
+              "resolution_limit": "The resolution is too high for the device",
+              "bandwidth_limit": "The connection is too slow for the original",
+              "buffering": "The quality was lowered after buffering",
+              "bandwidth_cap": "Bitrate limit in the viewer's settings",
+              "server_bitrate_limit": "Bitrate limit on the server",
+              "quality_selected": "A lower quality was chosen in the app",
+              "subtitle_burn_in": "The subtitles are drawn into the picture",
+              "direct_play_failed": "The original did not play on the device",
+              "audio_codec_unsupported": "The device does not support this audio format",
+              "audio_channels_unsupported": "The audio has too many channels for the device",
+              "device_workaround": "The device has a known problem with this audio",
+              "audio_track_selection": "Another audio track was chosen",
+              "container_unsupported": "The device does not support this type of file",
+              "subtitle_unsupported": "The subtitles cannot be sent with the original"
+            }
+          },
           "video_decision": {
             "name": "Video delivery",
             "state": {
@@ -701,6 +723,9 @@
           "resolution": {
             "name": "Resolution"
           },
+          "video_height": {
+            "name": "Video height (px)"
+          },
           "audio_codec": {
             "name": "Audio codec"
           },
@@ -715,6 +740,9 @@
           },
           "transcode_audio_codec": {
             "name": "Converted audio codec"
+          },
+          "transcode_audio_channels": {
+            "name": "Converted audio channels"
           },
           "subtitle_language": {
             "name": "Subtitle language"

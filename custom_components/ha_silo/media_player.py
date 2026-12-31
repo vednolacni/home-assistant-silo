@@ -120,6 +120,18 @@ async def async_setup_entry(
     ).async_start()
 
 
+def _conversion(session: SiloSession) -> dict[str, Any]:
+    """Tell what the picture and the sound become, each only if it is converted."""
+    target: dict[str, Any] = {}
+    if session.converts_video:
+        target["transcode_video_codec"] = session.target_video_codec
+        target["transcode_resolution"] = session.target_resolution
+    if session.converts_audio:
+        target["transcode_audio_codec"] = session.target_audio_codec
+        target["transcode_audio_channels"] = session.target_audio_channels
+    return target
+
+
 class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
     """A view of the live session of one profile or one device."""
 
@@ -127,7 +139,7 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
     _attr_device_class = MediaPlayerDeviceClass.TV
     _attr_translation_key = "session"
     # Good for the moment, but nothing to keep in the database.
-    _unrecorded_attributes = frozenset({"session_id", "user"})
+    _unrecorded_attributes = frozenset({"session_id", "user", "play_method_reasons"})
 
     def __init__(self, entry: HaSiloConfigEntry) -> None:
         """Bind the player to the sessions of its server."""
@@ -217,6 +229,9 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             if session.poster_url
             else None
         )
+        # The stream details in the player's dialog are not asked for here. The
+        # attribute custom_ui_more_info could do that, but it would empty the dialog
+        # on every page that was opened before an update of ha-silo.
         attributes = {
             "session_id": session.session_id,
             "user": session.username,
@@ -226,17 +241,17 @@ class SiloPlayer(CoordinatorEntity[SiloSessionsCoordinator], MediaPlayerEntity):
             "client": session.client_label,
             "client_version": session.client_version,
             "play_method": session.play_method,
+            "play_method_reasons": session.play_method_reasons or None,
             "video_decision": session.video_decision,
             "audio_decision": session.audio_decision,
             "stream_location": session.stream_location,
             "bitrate_kbps": session.stream_bitrate_kbps,
             "video_codec": session.source_video_codec,
             "resolution": session.source_video_resolution,
+            "video_height": session.source_video_height,
             "audio_codec": session.source_audio_codec,
             "audio_channels": session.source_audio_channels,
-            "transcode_video_codec": session.target_video_codec,
-            "transcode_resolution": session.target_resolution,
-            "transcode_audio_codec": session.target_audio_codec,
+            **_conversion(session),
             "subtitle_language": session.subtitle_language,
             "session_count": len(sessions),
             # A message needs the live connection a pause needs, and Silo tells

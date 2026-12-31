@@ -17,18 +17,8 @@ from custom_components.ha_silo import dashboard
 from tests.ha.conftest import DOMAIN
 
 ANNOUNCE = "homeassistant.components.frontend.add_extra_js_url"
-#: Every module the two cards are made of. A missing one is a card that never loads.
-MODULES = (
-    "ha-silo-cards.js",
-    "now-playing-card.js",
-    "who-is-watching-card.js",
-    "base-card.js",
-    "shared.js",
-    "i18n.js",
-    "dom.js",
-    "editor.js",
-    "styles.js",
-)
+#: Every module there is. One that is not served is a card that never loads.
+MODULES = sorted(path.name for path in dashboard.FRONTEND_DIR.glob("*.js"))
 
 
 async def with_a_frontend(hass: HomeAssistant) -> None:
@@ -55,6 +45,7 @@ async def test_the_cards_are_served_and_announced(
     announce.assert_called_once_with(hass, url)
 
     # A browser loads the modules before anybody has logged in.
+    assert dashboard.ENTRY_MODULE in MODULES
     client = await hass_client_no_auth()
     folder = url.rsplit("/", 1)[0]
     for name in MODULES:

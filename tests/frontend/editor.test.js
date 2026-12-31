@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { libraryForm } from "../../custom_components/ha_silo/frontend/editor.js";
+import {
+  libraryForm,
+  nowForm,
+  whoForm,
+} from "../../custom_components/ha_silo/frontend/editor.js";
 
 const LIBRARY = "event.ha_silo_library";
 const ANA = "media_player.ha_silo_ana";
@@ -111,6 +115,23 @@ async function withForm(hass, run) {
     globalThis.document = before;
   }
 }
+
+test("the switch for the stream details says what it shows", () => {
+  const before = globalThis.document;
+  globalThis.document = { querySelector: () => ({ hass: { language: "en" } }) };
+  try {
+    for (const form of [nowForm(), whoForm()]) {
+      const content = form.schema.find((entry) => entry.name === "content");
+      // Beside another switch there is no room for the line below it.
+      const field = content.schema.find((entry) => entry.name === "show_technical");
+      assert.equal(form.computeLabel(field), "Stream details");
+      assert.match(form.computeHelper(field), /^Direct play or transcoding, resolution/);
+      assert.equal(field.default, false);
+    }
+  } finally {
+    globalThis.document = before;
+  }
+});
 
 test("only entities that have a library can be chosen", () =>
   withForm(house(), async ({ field, set }) => {

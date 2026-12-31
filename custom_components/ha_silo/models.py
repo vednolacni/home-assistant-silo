@@ -10,7 +10,32 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+import re
+from typing import Any, Final
+
+#: Why Silo converts or repackages a file, in its own words and in its order:
+#: what is wrong with the picture comes first. ha-silo has a text for each.
+ADAPTATION_REASONS: Final = (
+    "video_codec_unsupported",
+    "video_capability_unconfirmed",
+    "dynamic_range_unsupported",
+    "resolution_limit",
+    "bandwidth_limit",
+    "buffering",
+    "bandwidth_cap",
+    "server_bitrate_limit",
+    "quality_selected",
+    "subtitle_burn_in",
+    "direct_play_failed",
+    "audio_codec_unsupported",
+    "audio_channels_unsupported",
+    "device_workaround",
+    "audio_track_selection",
+    "container_unsupported",
+    "subtitle_unsupported",
+)
+#: The form of such a word, also of one that only a newer server knows.
+_WORD: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
 def parse_datetime(value: Any) -> datetime | None:
@@ -41,6 +66,15 @@ def _int(data: Mapping[str, Any], key: str) -> int | None:
         return int(value)
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _words(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    """Read a list of words, each once. Anything else in it is left out."""
+    value = data.get(key)
+    if not isinstance(value, list):
+        return ()
+    words = (item for item in value if isinstance(item, str) and _WORD.fullmatch(item))
+    return tuple(dict.fromkeys(words))
 
 
 def _float(data: Mapping[str, Any], key: str) -> float | None:
@@ -86,6 +120,7 @@ class SiloSession:
     is_jellyfin_client: bool
     has_playback_control: bool
     play_method: str | None
+    adaptation_reasons: tuple[str, ...]
     video_decision: str | None
     audio_decision: str | None
     transcode_audio: bool
@@ -93,12 +128,14 @@ class SiloSession:
     stream_bitrate_kbps: int | None
     source_video_codec: str | None
     source_video_resolution: str | None
+    source_video_height: int | None
     source_audio_codec: str | None
     source_audio_channels: int | None
     source_container: str | None
     target_video_codec: str | None
     target_resolution: str | None
     target_audio_codec: str | None
+    target_audio_channels: int | None
     subtitle_language: str | None
     tone_map_mode: str | None
     transcode_hw_accel: str | None
@@ -141,6 +178,7 @@ class SiloSession:
             is_jellyfin_client=bool(data.get("is_jellyfin_client")),
             has_playback_control=bool(data.get("has_playback_control")),
             play_method=_text(data, "effective_play_method") or _text(data, "play_method"),
+            adaptation_reasons=_words(data, "adaptation_reasons"),
             video_decision=_text(data, "video_decision"),
             audio_decision=_text(data, "audio_decision"),
             transcode_audio=bool(data.get("transcode_audio")),
@@ -148,12 +186,14 @@ class SiloSession:
             stream_bitrate_kbps=_int(data, "stream_bitrate_kbps"),
             source_video_codec=_text(data, "source_video_codec"),
             source_video_resolution=_text(data, "source_video_resolution"),
+            source_video_height=_int(data, "source_video_height") or None,
             source_audio_codec=_text(data, "source_audio_codec"),
             source_audio_channels=_int(data, "source_audio_channels"),
             source_container=_text(data, "source_container"),
             target_video_codec=_text(data, "target_video_codec"),
             target_resolution=_text(data, "target_resolution"),
             target_audio_codec=_text(data, "target_audio_codec"),
+            target_audio_channels=_int(data, "target_audio_channels") or None,
             subtitle_language=subtitle_language,
             tone_map_mode=_text(data, "tone_map_mode"),
             transcode_hw_accel=_text(data, "transcode_hw_accel"),
@@ -171,6 +211,29 @@ class SiloSession:
         method = (self.play_method or "").lower()
         # A direct stream copies the video but converts the audio.
         return method in ("transcode", "direct_stream") or self.transcode_audio
+
+    @property
+    def converts_video(self) -> bool:
+        """Whether the server encodes the picture anew.
+
+        One that is only repackaged has a target too: the codec "copy", and a
+        resolution that can be another class than that of the file.
+        """
+        if (self.target_video_codec or "").lower() == "copy":
+            return False
+        return (self.video_decision or self.play_method or "").lower() == "transcode"
+
+    @property
+    def converts_audio(self) -> bool:
+        """Whether the server encodes the sound anew."""
+        if self.audio_decision:
+            return self.audio_decision.lower() == "transcode"
+        return self.transcode_audio
+
+    @property
+    def play_method_reasons(self) -> list[str]:
+        """Why the file is not played as it is, as far as ha-silo knows the words."""
+        return [reason for reason in self.adaptation_reasons if reason in ADAPTATION_REASONS]
 
     @property
     def is_remote(self) -> bool:

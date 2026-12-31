@@ -91,6 +91,7 @@ SERVER_DOCUMENTS = ("status", "resources", "requests", "stats", "issues")
 SESSION_FIELDS = (
     "media_type",
     "play_method",
+    "adaptation_reasons",
     "video_decision",
     "audio_decision",
     "stream_location",

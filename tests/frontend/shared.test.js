@@ -21,6 +21,8 @@ import {
   oneRowPerStream,
   personLabel,
   playback,
+  resolutionBadge,
+  streamRows,
   suggestPlayer,
   technicalBadges,
   titleLines,
@@ -273,6 +275,90 @@ test("technical badges", () => {
   // A value this card does not know is still a fact.
   assert.equal(badges("en", { play_method: "teleport" })[0], "teleport");
   assert.deepEqual(technicalBadges({}, translator("en"), "en"), []);
+});
+
+test("a resolution that Silo keeps is no change", () => {
+  const badge = (resolution, target, height) =>
+    resolutionBadge({ resolution, transcode_resolution: target, video_height: height });
+  assert.equal(badge("2160p"), "2160p");
+  assert.equal(badge("2160p", undefined, 1606), "2160p");
+  assert.equal(badge("1080p", "1080p", 1080), "1080p");
+  assert.equal(badge("1080p", "720p", 1080), "1080p → 720p");
+  // A wide movie has fewer lines than its class says, and so has its stream.
+  assert.equal(badge("2160p", "1606p", 1606), "2160p");
+  assert.equal(badge("2160p", "804p", 1606), "2160p → 1080p");
+  assert.equal(badge("2160p", "536p", 1606), "2160p → 720p");
+  assert.equal(badge("2160p", "358p", 1606), "2160p → 480p");
+  assert.equal(badge("1080p", "536p", 804), "1080p → 720p");
+  // An odd number of lines becomes an even one.
+  assert.equal(badge("1080p", "802p", 803), "1080p");
+  assert.equal(badge("1080p", "804p", 803), "1080p");
+  // The name of a class is one already, also where the lines would say another.
+  assert.equal(badge("2160p", "1080p", 1606), "2160p → 1080p");
+  // Nothing is made up: what cannot be told is shown as Silo has it.
+  assert.equal(badge("2160p", "1606p"), "2160p → 1606p");
+  assert.equal(badge("2160p", "1000p", 2160), "2160p → 1000p");
+  assert.equal(badge("4K", "804p", 1606), "4K → 804p");
+  assert.equal(badge("2160p", "original", 1606), "2160p → original");
+  assert.equal(badge(undefined, "720p", 1080), "720p");
+  assert.equal(badge(), undefined);
+});
+
+test("a layout of the sound stands with the codec it belongs to", () => {
+  const badge = (from, channels, to, target) =>
+    technicalBadges(
+      {
+        audio_codec: from,
+        audio_channels: channels,
+        transcode_audio_codec: to,
+        transcode_audio_channels: target,
+      },
+      translator("en"),
+      "en",
+    )[0];
+  assert.equal(badge("eac3", 6), "E-AC-3 5.1");
+  assert.equal(badge("eac3", 6, "aac", 2), "E-AC-3 5.1 → AAC stereo");
+  assert.equal(badge("eac3", 6, "aac", 6), "E-AC-3 → AAC 5.1");
+  assert.equal(badge("aac", 6, "aac", 2), "AAC 5.1 → AAC stereo");
+  assert.equal(badge("aac", 2, "aac", 2), "AAC stereo");
+  // An older server does not say what the stream has.
+  assert.equal(badge("truehd", 8, "aac"), "TrueHD 7.1 → AAC");
+  assert.equal(badge("aac", 6, "aac"), "AAC 5.1");
+  assert.equal(badge("eac3", undefined, "aac", 2), "E-AC-3 → AAC stereo");
+  assert.equal(badge(undefined, undefined, "aac", 2), "AAC stereo");
+  assert.equal(badge(undefined, 6), undefined);
+});
+
+test("what the dialog says about a stream besides the badges", () => {
+  const attributes = {
+    play_method_reasons: ["resolution_limit", "moon_phase", "audio_codec_unsupported"],
+    device: "Bedroom TV",
+    client: "Silo for TV 3.4",
+    app_name: "Silo for TV",
+    profile: "Marta",
+    user: "ines",
+  };
+  assert.deepEqual(streamRows(attributes, translator("en")), [
+    [
+      "Reason",
+      [
+        "The resolution is too high for the device",
+        "The device does not support this audio format",
+      ],
+    ],
+    ["Device", ["Bedroom TV"]],
+    ["App", ["Silo for TV 3.4"]],
+    ["User", ["Marta (ines)"]],
+  ]);
+  // A row without a value is left out.
+  const rows = (more) => streamRows(more, translator("sl"));
+  assert.deepEqual(rows({ app_name: "Silo for TV", user: "ines" }), [
+    ["Aplikacija", ["Silo for TV"]],
+    ["Uporabnik", ["ines"]],
+  ]);
+  assert.deepEqual(rows({ play_method_reasons: ["moon_phase"] }), []);
+  assert.deepEqual(rows({ play_method_reasons: "resolution_limit" }), []);
+  assert.deepEqual(rows({}), []);
 });
 
 /* ---------- Finding players ---------- */

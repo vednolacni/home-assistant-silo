@@ -95,8 +95,8 @@ export function nowForm() {
         show("show_user"),
         show("show_device"),
         show("show_controls"),
-        show("show_technical"),
       ),
+      show("show_technical"),
       show("show_message"),
     ),
     group(
@@ -128,8 +128,8 @@ export function whoForm() {
         show("show_poster"),
         show("show_progress"),
         show("show_controls"),
-        show("show_technical"),
       ),
+      show("show_technical"),
     ),
   ]);
 }

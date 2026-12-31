@@ -669,6 +669,28 @@
               "transcode": "Pretvorjeno"
             }
           },
+          "play_method_reasons": {
+            "name": "Razlogi za način predvajanja",
+            "state": {
+              "video_codec_unsupported": "Naprava ne podpira tega zapisa slike",
+              "video_capability_unconfirmed": "Ni jasno, ali naprava podpira ta zapis slike",
+              "dynamic_range_unsupported": "Naprava ne podpira te vrste HDR",
+              "resolution_limit": "Ločljivost je za napravo previsoka",
+              "bandwidth_limit": "Povezava je za izvirnik prepočasna",
+              "buffering": "Kakovost je znižana zaradi zatikanja",
+              "bandwidth_cap": "Omejitev bitne hitrosti v nastavitvah gledalca",
+              "server_bitrate_limit": "Omejitev bitne hitrosti na strežniku",
+              "quality_selected": "V aplikaciji je izbrana nižja kakovost",
+              "subtitle_burn_in": "Podnapisi so vrisani v sliko",
+              "direct_play_failed": "Izvirnika na napravi ni bilo mogoče predvajati",
+              "audio_codec_unsupported": "Naprava ne podpira tega zapisa zvoka",
+              "audio_channels_unsupported": "Zvok ima za napravo preveč kanalov",
+              "device_workaround": "Naprava ima s tem zvokom znano težavo",
+              "audio_track_selection": "Izbrana je druga zvočna sled",
+              "container_unsupported": "Naprava ne podpira te vrste datoteke",
+              "subtitle_unsupported": "Podnapisov ni mogoče poslati z izvirnikom"
+            }
+          },
           "video_decision": {
             "name": "Prenos slike",
             "state": {
@@ -701,6 +723,9 @@
           "resolution": {
             "name": "Ločljivost"
           },
+          "video_height": {
+            "name": "Višina slike (px)"
+          },
           "audio_codec": {
             "name": "Kodek zvoka"
           },
@@ -715,6 +740,9 @@
           },
           "transcode_audio_codec": {
             "name": "Kodek pretvorjenega zvoka"
+          },
+          "transcode_audio_channels": {
+            "name": "Kanali pretvorjenega zvoka"
           },
           "subtitle_language": {
             "name": "Jezik podnapisov"

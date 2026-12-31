@@ -37,6 +37,10 @@ Part of the [ha-silo documentation](../README.md#documentation).
   `watch:write` on the key that reads the library, or on a second key of the same account.
 - **A scan or a backup fails with "Unauthorized".** Only administrators of Home Assistant can
   start one, and automations can.
+- **The dialog of a player shows no stream details.** Reload the page, or close Home
+  Assistant's app and open it again. They are only there while something plays, and only for
+  the players of ha-silo. If they are still missing,
+  [report it](#reporting-a-problem): Home Assistant may have changed its dialog.
 - **The cards show "Configuration error" after a restart.** The page was opened while Home
   Assistant was still starting. Reload it once.
 

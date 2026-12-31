@@ -18,14 +18,16 @@ works with every key that can read the library. It asks ha-silo for titles, and
 ha-silo asks Silo. No card talks to the Silo server itself, and no picture is
 loaded from it directly.
 
-> **Tried in one real Home Assistant so far**, version 2026.12.3 with a real Silo
+ha-silo also adds [stream details](#stream-details-in-the-dialog-of-a-player) to the
+dialog that Home Assistant opens for a player.
+
+> **Tried in one real Home Assistant so far**, version 2026.12.4 with a real Silo
 > server, in a Chromium browser, on a wide screen and at the width of a phone.
 > The buttons for pause and resume, the message box and the volume were used with a
 > real TV there. The library card was also operated in WebKit, the engine of
-> Safari, but only on a test page, and so were the details of a title on a screen
-> with the edges of an iPhone. Firefox, the apps of Home Assistant and a screen
-> reader have not been tried. If a card shows "Custom element doesn't exist" or
-> looks wrong, please
+> Safari, but only on a test page. Somebody else opened and closed the details of a
+> title in Home Assistant's app on an iPhone. Firefox and a screen reader have not
+> been tried. If a card shows "Custom element doesn't exist" or looks wrong, please
 > [report it](https://github.com/vednolacni/home-assistant-silo/issues) with your Home
 > Assistant version and browser.
 
@@ -59,7 +61,7 @@ entity: media_player.ha_silo_living_room_tv
 | `show_controls` | `true` | Pause, resume and stop, as far as the player allows them. |
 | `show_user` | `true` | The profile that is watching. |
 | `show_device` | `true` | The device and the Silo app. |
-| `show_technical` | `false` | Whether the stream is played directly or converted, with resolution, codecs and bitrate. |
+| `show_technical` | `false` | Whether the stream is played directly or converted, with resolution, codecs and bitrate. The form calls it **Stream details**. |
 | `show_message` | `false` | A box for writing a message to this screen. |
 | `power_entity` | none | Any entity that can be switched on and off, such as the television itself. Adds a power button. |
 | `volume_entity` | none | A media player whose volume the card sets, such as the television or a receiver. Adds a volume slider. |
@@ -118,7 +120,7 @@ each that is playing or paused, the playing ones first.
 | `players` | `auto` | Which of ha-silo's players to follow when `entities` is not given: `devices`, `profiles`, or `auto`. |
 | `show_poster` | `true` | A small poster in each row. |
 | `show_progress` | `true` | A progress bar and the time that is left. |
-| `show_technical` | `false` | Direct play or converted, resolution, codecs, bitrate, local or remote. |
+| `show_technical` | `false` | Direct play or converted, resolution, codecs, bitrate, local or remote. The form calls it **Stream details**. |
 | `show_controls` | `false` | Pause, resume and stop in each row. Stop asks twice here as well. |
 | `max_rows` | no limit | The largest number of rows. The rest is summed up as "+3 more". |
 | `empty` | `message` | What the card does when nobody is watching: `message` says so, `hide` removes the card from the dashboard. |
@@ -134,7 +136,8 @@ Things to know:
 - **A profile that plays on several devices at once** has one player, which
   shows one of the streams. If Silo does not name the other device, that stream
   is missing.
-- A tap on a row opens the usual dialog of that media player.
+- **A tap on a row opens the dialog of that media player**, with the
+  [stream details](#stream-details-in-the-dialog-of-a-player).
 
 ## ha-silo: library
 
@@ -275,6 +278,36 @@ What the card says when something is wrong:
 | This profile's library can't be read | The profile belongs to another account than the API key, or the key lacks a permission. |
 | ha-silo finds no library here | Choose the Library entity or the player of a profile. A device has no library. If the card names a `profile`, check its name. A profile that is new in Silo or has a new name there is known after a reload of ha-silo. Right after a restart the message goes away by itself. |
 | Silo has nothing here for this profile | The library that the card names is gone, or the profile may not open it. Choose another one, or leave `library` out. |
+
+## Stream details in the dialog of a player
+
+A tap on a player anywhere in Home Assistant opens a dialog with its picture and
+buttons. While a player of ha-silo plays something, ha-silo adds below the buttons
+how the stream gets there:
+
+- played directly or converted, resolution, codecs, bitrate, and whether the stream
+  stays in the local network. Of what is converted, you see both ends, for example
+  "2160p → 1080p"
+- why Silo converts or repackages the file
+- the device, the app and who is watching
+
+There is nothing to switch on, and it works on every dashboard, also without the
+cards. What Silo does not say is left out.
+
+Things to know:
+
+- **After an update, reload the pages that are open**, and close Home Assistant's
+  app and open it again. Until then they have the old version of ha-silo.
+- **The reason takes a version of Silo that gives it.** All reasons are listed in
+  [Why a stream is converted](entities.md#why-a-stream-is-converted).
+- **A player with several streams** shows one of them, and the dialog says so.
+- **The dialog belongs to Home Assistant**, which can change it with any version.
+  Then the details may be missing, and the rest of the dialog works as before.
+
+> Tried in Home Assistant 2026.12.4, and with real streams only for direct play. What
+> a converted stream shows has only been seen with made-up data. If something is
+> missing or wrong, please
+> [report it](https://github.com/vednolacni/home-assistant-silo/issues).
 
 ## Loading the cards by hand
 

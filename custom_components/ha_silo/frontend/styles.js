@@ -1,3 +1,31 @@
+/** A text in its own direction still lines up with everything around it. */
+export const FOREIGN_TEXT = `
+[dir="auto"] {
+  text-align: left;
+}
+:host(:dir(rtl)) [dir="auto"] {
+  text-align: right;
+}
+`;
+
+/** The look of short facts about a stream, on a card and in the dialog of a player. */
+export const BADGES = `
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: var(--ha-space-2, 8px);
+}
+.badge {
+  padding: 1px 6px;
+  border-radius: var(--ha-border-radius-sm, 4px);
+  background: var(--tint);
+  color: var(--text-2);
+  font-size: var(--ha-font-size-s, 12px);
+  white-space: nowrap;
+}
+`;
+
 /**
  * The look of the cards.
  *
@@ -73,15 +101,7 @@ ha-card {
   color: var(--text-2);
   font-size: var(--ha-font-size-m, 14px);
 }
-
-/* A text in its own direction still lines up with the card. */
-[dir="auto"] {
-  text-align: left;
-}
-:host(:dir(rtl)) [dir="auto"] {
-  text-align: right;
-}
-
+${FOREIGN_TEXT}
 /* Buttons */
 button {
   margin: 0;
@@ -298,20 +318,7 @@ button:disabled {
 .device {
   color: var(--text-2);
 }
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: var(--ha-space-2, 8px);
-}
-.badge {
-  padding: 1px 6px;
-  border-radius: var(--ha-border-radius-sm, 4px);
-  background: var(--tint);
-  color: var(--text-2);
-  font-size: var(--ha-font-size-s, 12px);
-  white-space: nowrap;
-}
+${BADGES}
 .rest {
   display: flex;
   flex-direction: column;

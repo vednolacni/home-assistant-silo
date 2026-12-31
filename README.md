@@ -89,7 +89,7 @@ Also built in:
 
 All of it in more words:
 
-- **Who is watching.** A media player for every profile and every playback device, with title, artwork, position and the technical details of the stream. Sensors count the streams, how many of them are converted or remote, and their bitrate. [Entities](docs/entities.md) lists them all.
+- **Who is watching.** A media player for every profile and every playback device, with title, artwork, position and the details of the stream. Tap one, and the dialog of Home Assistant shows how the stream gets there: played directly or converted and why, resolution, codecs and bitrate. Sensors count the streams, how many of them are converted or remote, and their bitrate. [Entities](docs/entities.md) lists them all.
 - **Control and messages.** Pause, resume and stop from Home Assistant, end a session for good, and write a text message to one screen, one person or every screen that is playing. See [Actions](docs/actions.md) and [On-screen messages](docs/messages.md).
 - **The library on your dashboard.** Recently added, continue watching, next up, trending, favorites or a whole library as a card, with details, cast, seasons and episodes. Mark a title as watched or make it a favorite. See [Dashboard cards](docs/cards.md).
 - **Automations.** Events when playback starts, pauses, resumes, stops and reaches the end credits, when movies and episodes arrive, and when somebody asks for a title. [Events](docs/events.md) has their fields, and [Examples](docs/examples.md) nine automations and scripts to copy.
@@ -148,7 +148,7 @@ entity: media_player.ha_silo_living_room_tv
 <details>
 <summary><b>ha-silo: who is watching</b>: everybody at once</summary>
 
-Everyone who is watching something right now, one row per screen.
+Everyone who is watching something right now, one row per screen. A tap on a row opens the player, with the quality of the stream and why Silo converts it.
 
 ![The who is watching card, light and dark](docs/images/card-who-is-watching.webp)
 
