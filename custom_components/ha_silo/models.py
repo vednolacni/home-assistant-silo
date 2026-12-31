@@ -228,7 +228,12 @@ class SiloSession:
         """Whether the server encodes the sound anew."""
         if self.audio_decision:
             return self.audio_decision.lower() == "transcode"
-        return self.transcode_audio
+        if self.transcode_audio:
+            return True
+        # A direct stream copies the picture and converts the sound.
+        return (self.play_method or "").lower() == "direct_stream" and (
+            self.target_audio_codec or ""
+        ).lower() != "copy"
 
     @property
     def play_method_reasons(self) -> list[str]:

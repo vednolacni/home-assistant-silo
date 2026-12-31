@@ -462,6 +462,24 @@ def test_a_height_or_a_layout_of_nothing_is_unknown(unknown: Any) -> None:
             id="no decisions, copied",
         ),
         pytest.param({"play_method": "direct"}, False, False, id="no decisions, direct"),
+        pytest.param(
+            {"effective_play_method": "direct_stream"},
+            False,
+            True,
+            id="no decisions, direct stream",
+        ),
+        pytest.param(
+            {"effective_play_method": "direct_stream", "target_audio_codec": "Copy"},
+            False,
+            False,
+            id="no decisions, sound copied",
+        ),
+        pytest.param(
+            {"effective_play_method": "direct_stream", "audio_decision": "remux"},
+            False,
+            False,
+            id="the decision outweighs the method",
+        ),
         pytest.param({}, False, False, id="nothing"),
     ],
 )

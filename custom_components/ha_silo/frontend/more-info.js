@@ -49,17 +49,31 @@ function follow(content) {
   content.requestUpdate?.();
 }
 
-/** Add the details to every dialog that opens from now on. */
+/** The controls in the dialog that is open, where Home Assistant has them. */
+function openContent() {
+  return document
+    .querySelector("home-assistant")
+    ?.shadowRoot?.querySelector("ha-more-info-dialog")
+    ?.shadowRoot?.querySelector("ha-more-info-info")
+    ?.shadowRoot?.querySelector(CONTENT);
+}
+
+/** Add the details to the dialog that is open, and to every one that opens later. */
 export async function followMoreInfo(registry) {
   await registry.whenDefined(CONTENT);
   const Content = registry.get(CONTENT);
   if (typeof Content?.addInitializer !== "function" || Object.hasOwn(Content, FOLLOWED)) return;
   Content[FOLLOWED] = true;
-  // An initializer and a controller are what Lit offers for this, and Home
-  // Assistant builds its elements with Lit.
-  Content.addInitializer(async (content) => {
+  const add = async (content) => {
     // The dialog can be faster than the module with the details.
     await registry.whenDefined(STREAM_DETAILS);
     follow(content);
-  });
+  };
+  // An initializer and a controller are what Lit offers for this, and Home
+  // Assistant builds its elements with Lit.
+  Content.addInitializer(add);
+  // The initializer only sees what is built from now on. But a page can open with
+  // a dialog, and on a slow connection that is there before this module.
+  const open = openContent();
+  if (open instanceof Content) add(open);
 }

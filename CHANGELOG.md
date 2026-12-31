@@ -7,6 +7,14 @@ In version 0.1.0 it was called Silomatic. The entry of that version keeps the na
 
 ## [Unreleased]
 
+### Fixed
+
+- A dialog that was already open when ha-silo arrived on the page now gets its stream details, too.
+  That could happen on a slow connection, with a link that opens the dialog of a player. Until now
+  you had to close it and open it again.
+- Text that you select in the stream details stays selected when only the bitrate or the number of
+  streams changes.
+
 ## [0.4.0] - 2026-12-31
 
 The dialog of a player now shows how the stream gets there: played directly or converted, and why.

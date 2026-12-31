@@ -85,6 +85,17 @@ const HASS = {
   devices: { tv: {} },
 };
 
+/** An element that has `element` under `name` in its shadow root. */
+const holding = (name, element) => ({
+  shadowRoot: { querySelector: (asked) => (asked === name ? element : null) },
+});
+
+/** The app with a dialog that is open, as far as the module looks into it. */
+const appWith = (content) => {
+  const info = holding("ha-more-info-info", holding("more-info-content", content));
+  return { hass: HASS, ...holding("ha-more-info-dialog", info) };
+};
+
 /** Run with a page in which elements are plain objects, and collect the warnings. */
 async function onPage(run, { app } = {}) {
   const before = [globalThis.document, console.warn];
@@ -211,6 +222,78 @@ test("a dialog that is faster than the details gets them later", () =>
     await settled();
     assert.deepEqual(content.renderRoot.names, ["controls", DETAILS]);
   }));
+
+test("a dialog that was open before the module came gets its details, once", () => {
+  const Content = contentClass();
+  const early = new Content();
+  early.update({ hass: HASS, stateObj: player("playing") });
+  return onPage(
+    async (warnings) => {
+      const { followMoreInfo } = await import(MODULE);
+      const copy = await import(`${MODULE}?copy`);
+      await followMoreInfo(registryWith(Content));
+      await copy.followMoreInfo(registryWith(Content));
+      await followMoreInfo(registryWith(Content));
+      await settled();
+      assert.deepEqual(early.renderRoot.names, ["controls", DETAILS]);
+      assert.equal(early.controllers.size, 1);
+      early.update({ stateObj: player("idle") });
+      assert.deepEqual(early.renderRoot.names, ["controls"]);
+      // One that opens later has the initializer, and that alone.
+      assert.equal((await open(Content)).controllers.size, 1);
+      assert.deepEqual(warnings, []);
+    },
+    { app: appWith(early) },
+  );
+});
+
+test("a dialog that was open before the module came waits for the details, too", () => {
+  const Content = contentClass();
+  const early = new Content();
+  early.update({ hass: HASS, stateObj: player("playing") });
+  return onPage(
+    async () => {
+      const { followMoreInfo } = await import(MODULE);
+      const loading = Promise.withResolvers();
+      await followMoreInfo(registryWith(Content, loading.promise));
+      await settled();
+      assert.deepEqual(early.renderRoot.names, ["controls"]);
+      loading.resolve();
+      await settled();
+      assert.deepEqual(early.renderRoot.names, ["controls", DETAILS]);
+    },
+    { app: appWith(early) },
+  );
+});
+
+test("a page without such a dialog is left alone", async () => {
+  // This one is built by another class than the one that is followed.
+  const other = new (contentClass())();
+  other.update({ hass: HASS, stateObj: player("playing") });
+  for (const app of [
+    undefined,
+    { hass: HASS },
+    holding("ha-more-info-dialog", null),
+    holding("ha-more-info-dialog", {}),
+    holding("ha-more-info-dialog", holding("ha-more-info-info", null)),
+    holding("ha-more-info-dialog", holding("ha-more-info-info", {})),
+    appWith(null),
+    appWith({}),
+    appWith(other),
+  ]) {
+    await onPage(
+      async (warnings) => {
+        const { followMoreInfo } = await import(MODULE);
+        await followMoreInfo(registryWith(contentClass()));
+        await settled();
+        assert.deepEqual(warnings, []);
+      },
+      { app },
+    );
+  }
+  assert.equal(other.controllers.size, 0);
+  assert.deepEqual(other.renderRoot.names, ["controls"]);
+});
 
 test("two copies of the module add the details once", () =>
   onPage(async () => {

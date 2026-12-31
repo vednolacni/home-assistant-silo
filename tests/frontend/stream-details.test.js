@@ -197,6 +197,22 @@ test("what stays the same is left alone", () =>
     after.forEach((node, index) => assert.ok(node === before[index]));
   }));
 
+test("the rows stay when only something beside them changes", () =>
+  onPage((element) => {
+    element.hass = HASS;
+    element.stateObj = playing(CONVERTED);
+    const before = [...parts(element).rows.children];
+    element.stateObj = playing({ ...CONVERTED, bitrate_kbps: 7900, session_count: 2 });
+    assert.equal(shown(element).badges[4], "7.9 Mb/s");
+    assert.equal(shown(element).note, "Showing one of 2 streams");
+    const after = parts(element).rows.children;
+    assert.equal(after.length, before.length);
+    after.forEach((node, index) => assert.ok(node === before[index]));
+
+    element.stateObj = playing({ ...CONVERTED, device: "Bedroom TV" });
+    assert.deepEqual(shown(element).lines.Device, ["Bedroom TV"]);
+  }));
+
 test("a stream of which nothing is known shows nothing", () =>
   onPage((element) => {
     element.hass = HASS;

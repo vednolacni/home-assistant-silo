@@ -83,15 +83,17 @@ export class StreamDetails extends HTMLElement {
     const count = attributes.session_count;
     const badges = technicalBadges(attributes, t, numberLocale(this._hass));
     const rows = streamRows(attributes, t);
-    // The position changes far more often than anything that is shown here. What
-    // stays the same is left alone, as somebody may be selecting it.
-    const shown = JSON.stringify([t.language, badges, rows, count]);
-    if (shown === this._shown) return;
-    this._shown = shown;
 
     this.hidden = !badges.length && !rows.length;
     setAttribute(this._details, "aria-label", t("stream_details"));
     setBadges(this._badges, badges);
+    setText(this._note, count > 1 ? t("stream_one_of", { count }) : "");
+    // The position changes far more often than anything that is shown here. What
+    // stays the same is left alone, as somebody may be selecting it. The helpers
+    // above see to that themselves, and the rows are compared here.
+    const shown = JSON.stringify(rows);
+    if (shown === this._shown) return;
+    this._shown = shown;
     this._rows.replaceChildren(
       ...rows.flatMap(([label, values]) => [
         h("dt", { textContent: label }),
@@ -99,6 +101,5 @@ export class StreamDetails extends HTMLElement {
       ]),
     );
     this._rows.hidden = !rows.length;
-    setText(this._note, count > 1 ? t("stream_one_of", { count }) : "");
   }
 }
