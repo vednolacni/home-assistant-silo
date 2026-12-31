@@ -323,7 +323,7 @@ export function channelName(channels, t) {
 const change = (from, to) => (from && to && from !== to ? `${from} → ${to}` : from || to);
 
 /** The classes that name a resolution, by the lines of a picture that fills the screen. */
-const CLASSES = [4320, 2160, 1440, 1080, 720, 576, 480, 360, 240];
+const CLASSES = [4320, 2160, 1440, 1080, 720, 576, 540, 480, 360, 240];
 
 /**
  * The resolution of the file and, where Silo makes the picture smaller, of the stream.
@@ -338,6 +338,8 @@ export function resolutionBadge(attributes) {
   if (!size || !lines || !height) return change(resolution, target);
   // Silo sends an even number of lines, so one can be missing.
   if (lines >= height - 1) return resolution;
+  // Silo calls a file "1080p" up to 1440 lines. "1080p → 1080p" would hide the loss.
+  if (height > size * 1.02) return change(`${height}p`, target);
   if (CLASSES.includes(lines)) return change(resolution, target);
   const scaled = (size * lines) / height;
   const near = CLASSES.find((known) => Math.abs(known - scaled) < known / 50);

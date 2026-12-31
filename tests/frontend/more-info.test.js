@@ -79,7 +79,6 @@ function registryWith(Content, details = Promise.resolve()) {
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 const player = (state, more = {}) => ({ entity_id: PLAYER, state, attributes: {}, ...more });
-const ENTRY = { entity_id: PLAYER, platform: "ha_silo" };
 const HASS = {
   states: {},
   entities: { [PLAYER]: { platform: "ha_silo", device_id: "tv" } },
@@ -121,7 +120,7 @@ test("a player of ha-silo that plays gets its details below the controls", () =>
     const content = await dialog();
     for (const state of ["playing", "paused"]) {
       const stateObj = player(state);
-      content.update({ hass: HASS, stateObj, entry: ENTRY });
+      content.update({ hass: HASS, stateObj });
       assert.deepEqual(content.renderRoot.names, ["controls", DETAILS]);
       const details = content.renderRoot.lastElementChild;
       assert.equal(details.hass, HASS);
@@ -132,7 +131,7 @@ test("a player of ha-silo that plays gets its details below the controls", () =>
 test("the details go when nothing plays, and come back", () =>
   onPage(async () => {
     const content = await dialog();
-    content.update({ hass: HASS, stateObj: player("playing"), entry: ENTRY });
+    content.update({ hass: HASS, stateObj: player("playing") });
     const details = content.renderRoot.lastElementChild;
     for (const state of ["idle", "unavailable", "unknown"]) {
       content.update({ stateObj: player(state) });
@@ -147,7 +146,7 @@ test("the details go when nothing plays, and come back", () =>
 test("the details stay last when Home Assistant draws again", () =>
   onPage(async () => {
     const content = await dialog();
-    content.update({ hass: HASS, stateObj: player("playing"), entry: ENTRY });
+    content.update({ hass: HASS, stateObj: player("playing") });
     content.update({ redraw: true });
     assert.deepEqual(content.renderRoot.names, ["controls", DETAILS]);
     content.renderRoot.append({ name: "members" });
@@ -158,25 +157,34 @@ test("the details stay last when Home Assistant draws again", () =>
 test("other entities keep their dialog", () =>
   onPage(async () => {
     const content = await dialog();
-    const entity = (id, platform) => ({
-      stateObj: { entity_id: id, state: "playing", attributes: {} },
-      entry: { entity_id: id, platform },
-    });
-    for (const other of [
-      entity("media_player.living_room", "cast"),
-      entity("sensor.ha_silo_active_streams", "ha_silo"),
-      { stateObj: player("playing", { entity_id: "light.hall" }), entry: null },
-      { stateObj: player("playing", { entity_id: "media_player.gone" }), entry: undefined },
+    const hass = {
+      ...HASS,
+      entities: {
+        ...HASS.entities,
+        "media_player.living_room": { platform: "cast" },
+        "sensor.ha_silo_active_streams": { platform: "ha_silo" },
+      },
+    };
+    for (const id of [
+      "media_player.living_room",
+      "sensor.ha_silo_active_streams",
+      "media_player.not_in_the_registry",
     ]) {
-      content.update({ hass: HASS, ...other });
-      assert.deepEqual(content.renderRoot.names, ["controls"], other.stateObj.entity_id);
+      const entry = { entity_id: PLAYER, platform: "ha_silo" };
+      content.update({ hass, stateObj: player("playing"), entry });
+      assert.deepEqual(content.renderRoot.names, ["controls", DETAILS]);
+      // Moving on to another entity, the dialog has the entry of the one before.
+      content.update({ stateObj: player("playing", { entity_id: id }) });
+      assert.deepEqual(content.renderRoot.names, ["controls"], id);
     }
   }));
 
-test("the list of all entities does without the entry", () =>
+test("there are no details before the list of all entities is there", () =>
   onPage(async () => {
     const content = await dialog();
-    content.update({ hass: HASS, stateObj: player("playing"), entry: null });
+    content.update({ hass: { ...HASS, entities: null }, stateObj: player("playing") });
+    assert.deepEqual(content.renderRoot.names, ["controls"]);
+    content.update({ hass: HASS });
     assert.deepEqual(content.renderRoot.names, ["controls", DETAILS]);
   }));
 
@@ -184,7 +192,7 @@ test("the app has the house when the dialog does not hand it over", () =>
   onPage(
     async () => {
       const content = await dialog();
-      content.update({ stateObj: player("playing"), entry: ENTRY });
+      content.update({ stateObj: player("playing") });
       assert.equal(content.renderRoot.lastElementChild.hass, HASS);
     },
     { app: { hass: HASS } },
@@ -197,7 +205,7 @@ test("a dialog that is faster than the details gets them later", () =>
     const loading = Promise.withResolvers();
     await followMoreInfo(registryWith(Content, loading.promise));
     const content = await open(Content);
-    content.update({ hass: HASS, stateObj: player("playing"), entry: ENTRY });
+    content.update({ hass: HASS, stateObj: player("playing") });
     assert.deepEqual(content.renderRoot.names, ["controls"]);
     loading.resolve();
     await settled();
@@ -211,7 +219,7 @@ test("two copies of the module add the details once", () =>
     const content = await dialog(Content);
     await copy.followMoreInfo(registryWith(Content));
     assert.equal(Content.initializers.length, 1);
-    content.update({ hass: HASS, stateObj: player("playing"), entry: ENTRY });
+    content.update({ hass: HASS, stateObj: player("playing") });
     assert.deepEqual(content.renderRoot.names, ["controls", DETAILS]);
   }));
 
@@ -236,7 +244,7 @@ test("an error costs the details of that dialog and nothing else", () =>
   onPage(async (warnings) => {
     const Content = contentClass();
     const content = await dialog(Content);
-    content.update({ hass: HASS, stateObj: player("playing"), entry: ENTRY });
+    content.update({ hass: HASS, stateObj: player("playing") });
     Object.defineProperty(content.renderRoot.lastElementChild, "stateObj", {
       set() {
         throw new Error("no such thing");
@@ -249,6 +257,6 @@ test("an error costs the details of that dialog and nothing else", () =>
     assert.match(warnings[0], /^ha-silo: .*no such thing/);
 
     const next = await open(Content);
-    next.update({ hass: HASS, stateObj: player("playing"), entry: ENTRY });
+    next.update({ hass: HASS, stateObj: player("playing") });
     assert.deepEqual(next.renderRoot.names, ["controls", DETAILS]);
   }));

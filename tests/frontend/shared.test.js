@@ -288,16 +288,25 @@ test("a resolution that Silo keeps is no change", () => {
   assert.equal(badge("2160p", "1606p", 1606), "2160p");
   assert.equal(badge("2160p", "804p", 1606), "2160p → 1080p");
   assert.equal(badge("2160p", "536p", 1606), "2160p → 720p");
+  assert.equal(badge("2160p", "400p", 1600), "2160p → 540p");
   assert.equal(badge("2160p", "358p", 1606), "2160p → 480p");
   assert.equal(badge("1080p", "536p", 804), "1080p → 720p");
   // An odd number of lines becomes an even one.
   assert.equal(badge("1080p", "802p", 803), "1080p");
   assert.equal(badge("1080p", "804p", 803), "1080p");
+  assert.equal(badge("1080p", "1200p", 1201), "1080p");
+  // A class also holds files with more lines than its name says.
+  assert.equal(badge("1080p", undefined, 1440), "1080p");
+  assert.equal(badge("1080p", "1080p", 1440), "1440p → 1080p");
+  assert.equal(badge("1080p", "720p", 1440), "1440p → 720p");
+  assert.equal(badge("1080p", "600p", 1200), "1200p → 600p");
+  // Some files count 8 lines more than anybody sees.
+  assert.equal(badge("1080p", "720p", 1088), "1080p → 720p");
   // The name of a class is one already, also where the lines would say another.
   assert.equal(badge("2160p", "1080p", 1606), "2160p → 1080p");
   // Nothing is made up: what cannot be told is shown as Silo has it.
   assert.equal(badge("2160p", "1606p"), "2160p → 1606p");
-  assert.equal(badge("2160p", "1000p", 2160), "2160p → 1000p");
+  assert.equal(badge("2160p", "1040p", 2160), "2160p → 1040p");
   assert.equal(badge("4K", "804p", 1606), "4K → 804p");
   assert.equal(badge("2160p", "original", 1606), "2160p → original");
   assert.equal(badge(undefined, "720p", 1080), "720p");

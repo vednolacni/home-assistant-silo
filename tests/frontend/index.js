@@ -7,3 +7,4 @@ import "./library-api.test.js";
 import "./library-card.test.js";
 import "./more-info.test.js";
 import "./shared.test.js";
+import "./stream-details.test.js";

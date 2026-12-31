@@ -59,7 +59,7 @@ left out:
 | `bitrate_kbps` | Bitrate of the stream in kbit/s |
 | `video_codec`, `resolution`, `audio_codec`, `audio_channels` | The source file |
 | `video_height` | The lines of its picture. A wide movie has fewer than its `resolution` says, for example 1606 in `2160p` |
-| `transcode_video_codec`, `transcode_resolution` | What the picture is converted to. Only there if it is converted |
+| `transcode_video_codec`, `transcode_resolution` | What the picture is converted to. Only there if it is converted. The resolution counts the lines, so a wide movie in Full HD has for example `804p` |
 | `transcode_audio_codec`, `transcode_audio_channels` | What the sound is converted to. Only there if it is converted |
 | `subtitle_language` | Language of the subtitles |
 | `session_count` | Number of sessions of this player |

@@ -31,8 +31,9 @@ The dialog of a player now shows how the stream gets there: played directly or c
 - **A stream that Silo only repackages no longer looks converted.** The cards could show
   "2160p → 1080p" and "HEVC → COPY" for a picture that nobody touched. The attributes that start
   with `transcode_` are now only there for what is really converted.
-- A wide movie that keeps its size when it is converted no longer looks smaller, as in
-  "2160p → 1606p".
+- The resolution of a converted wide movie no longer misleads. One that keeps its size looked
+  smaller, as in "2160p → 1606p", and Full HD was called "804p". This takes a version of Silo that
+  gives the height of the file.
 - When the sound is converted, the channels of the file stand beside its own codec and not beside
   the new one.
 

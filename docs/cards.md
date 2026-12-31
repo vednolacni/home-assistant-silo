@@ -286,8 +286,8 @@ buttons. While a player of ha-silo plays something, ha-silo adds below the butto
 how the stream gets there:
 
 - played directly or converted, resolution, codecs, bitrate, and whether the stream
-  stays in the local network. Of what is converted, you see both ends, for example
-  "2160p → 1080p"
+  stays in the local network. Of what changes on the way, you see both ends, for
+  example "2160p → 1080p"
 - why Silo converts or repackages the file
 - the device, the app and who is watching
 

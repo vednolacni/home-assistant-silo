@@ -10,22 +10,12 @@
  * ha-silo does not know that element, and would show an empty dialog.
  */
 
-import { isActive, isHaSiloPlayer, isMediaPlayer, STREAM_DETAILS } from "./shared.js";
+import { isActive, isHaSiloPlayer, STREAM_DETAILS } from "./shared.js";
 
 /** Home Assistant's element with the controls of an entity. */
 const CONTENT = "more-info-content";
 /** The same in every copy of this module, so that only one of them adds the details. */
 const FOLLOWED = Symbol.for("ha-silo.more-info");
-
-/** Whether the dialog shows a player of ha-silo that plays something. */
-function hasDetails({ stateObj, entry }, hass) {
-  if (!hass || !isActive(stateObj)) return false;
-  // Home Assistant hands over the entry of the registry. If it does not, its list
-  // of all entities has to do.
-  return entry
-    ? entry.platform === "ha_silo" && isMediaPlayer(stateObj.entity_id)
-    : isHaSiloPlayer(hass, stateObj.entity_id);
-}
 
 /** Keep the details of one dialog up to date for as long as it is open. */
 function follow(content) {
@@ -33,14 +23,17 @@ function follow(content) {
   const controller = {
     hostUpdated() {
       try {
+        const { stateObj } = content;
         const hass = content.hass ?? document.querySelector("home-assistant")?.hass;
-        if (!hasDetails(content, hass)) {
+        // The dialog also has the entry of the registry. But when it moves on to
+        // another entity, it keeps that of the one before for a moment.
+        if (!isActive(stateObj) || !isHaSiloPlayer(hass, stateObj.entity_id)) {
           details?.remove();
           return;
         }
         details ??= document.createElement(STREAM_DETAILS);
         details.hass = hass;
-        details.stateObj = content.stateObj;
+        details.stateObj = stateObj;
         // Whatever Home Assistant drew again took the place of the details or
         // came to stand behind them.
         const root = content.renderRoot;

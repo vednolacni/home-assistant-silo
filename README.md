@@ -89,7 +89,7 @@ Also built in:
 
 All of it in more words:
 
-- **Who is watching.** A media player for every profile and every playback device, with title, artwork, position and the details of the stream. Tap one, and the dialog of Home Assistant shows how the stream gets there: played directly or converted and why, resolution, codecs and bitrate. Sensors count the streams, how many of them are converted or remote, and their bitrate. [Entities](docs/entities.md) lists them all.
+- **Who is watching.** A media player for every profile and every playback device, with title, artwork, position and the details of the stream. Tap one, and the dialog of Home Assistant shows how the stream gets there: played directly or converted, resolution, codecs, bitrate and, if your version of Silo tells, why it is converted. Sensors count the streams, how many of them are converted or remote, and their bitrate. [Entities](docs/entities.md) lists them all.
 - **Control and messages.** Pause, resume and stop from Home Assistant, end a session for good, and write a text message to one screen, one person or every screen that is playing. See [Actions](docs/actions.md) and [On-screen messages](docs/messages.md).
 - **The library on your dashboard.** Recently added, continue watching, next up, trending, favorites or a whole library as a card, with details, cast, seasons and episodes. Mark a title as watched or make it a favorite. See [Dashboard cards](docs/cards.md).
 - **Automations.** Events when playback starts, pauses, resumes, stops and reaches the end credits, when movies and episodes arrive, and when somebody asks for a title. [Events](docs/events.md) has their fields, and [Examples](docs/examples.md) nine automations and scripts to copy.
@@ -148,7 +148,7 @@ entity: media_player.ha_silo_living_room_tv
 <details>
 <summary><b>ha-silo: who is watching</b>: everybody at once</summary>
 
-Everyone who is watching something right now, one row per screen. A tap on a row opens the player, with the quality of the stream and why Silo converts it.
+Everyone who is watching something right now, one row per screen. A tap on a row opens the player and shows how the stream gets there: played directly or converted, resolution, codecs and bitrate.
 
 ![The who is watching card, light and dark](docs/images/card-who-is-watching.webp)
 
@@ -332,7 +332,7 @@ ha-silo talks to your Silo server, at the address you entered and with the key o
 <details>
 <summary><b>What has been tested, and what has not</b></summary>
 
-Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing, so ha-silo has also run in one real home: Home Assistant 2026.12.3 and a Silo server, with an administrator's key and a monitoring key. What that showed is fixed and listed in the [changelog](CHANGELOG.md).
+Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing, so ha-silo has also run in one real home: Home Assistant 2026.12.3, later 2026.12.4, and a Silo server, with an administrator's key and a monitoring key. What that showed is fixed and listed in the [changelog](CHANGELOG.md).
 
 Seen working there:
 
@@ -342,6 +342,7 @@ Seen working there:
 - The events for a start, a pause, a resume, a stop and the end credits.
 - The start of an episode and of a series on an Android TV, through Android TV Remote and through Android Debug Bridge, and the media browser of a paired TV.
 - The three cards and their forms in a Chromium browser, on a wide screen and at the width of a phone, with their buttons, the message box, the search, the details and the seasons.
+- The stream details in the dialog of a player, for direct play.
 - Searching, reading the details of a title, marking it as watched and making it a favorite.
 - The buttons that scan a library and start a backup.
 
@@ -350,7 +351,9 @@ Not seen working on anything real yet:
 - The start of a title on an Apple TV or a Roku.
 - Metadata refreshes, and decisions about media requests.
 - The key of an account that is not an administrator. The library card with such a key has run against the simulated server only.
-- Other apps than Silo's for Android TV. The cards in Firefox and in the apps of Home Assistant. That the details of a title stay clear of the clock of an iPhone was tried on a test page.
+- The stream details in that dialog for a converted stream, and the reasons for it. They have only been seen with made-up data.
+- Other apps than Silo's for Android TV.
+- The cards in Firefox and in Home Assistant's app for Android. In its app for the iPhone, somebody else has opened and closed the details of a title.
 
 If you try it, please [open an issue](https://github.com/vednolacni/home-assistant-silo/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.
 
