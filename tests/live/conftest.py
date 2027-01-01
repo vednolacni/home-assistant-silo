@@ -254,21 +254,24 @@ async def page(
     yield page
 
     name = request.node.name
-    await page.screenshot(path=artifacts / f"{name}.png")
-    failed = request.node.stash.get(_FAILED, False)
-    await context.tracing.stop(path=artifacts / f"{name}.zip" if failed else None)
-    await context.close()
-    with (artifacts / "console.txt").open("a", encoding="utf-8") as console:
-        console.write("\n".join([f"=== {name}", *said, ""]))
-
-    silo.clear_faults()
-    for session in list(silo.sessions.values()):
-        await lifecycle(silo, "stopped", session)
-    silo.commands.clear()
-    await home.wait_for_state(MARTA, "idle")
-    assert any("listening" in it for it in said)
-    bad = ("error", "warning", "uncaught")
-    ours = [it for it in said if it.startswith(bad) and ("ha-silo" in it or "ha_silo" in it)]
-    assert not ours
-    assert not home.complaints()
-    assert not await home.repairs()
+    wrong: list[Any] = ["It did not get as far as the checks."]
+    try:
+        await page.screenshot(path=artifacts / f"{name}.png")
+        silo.clear_faults()
+        for session in list(silo.sessions.values()):
+            await lifecycle(silo, "stopped", session)
+        silo.commands.clear()
+        await home.wait_for_state(MARTA, "idle")
+        bad = ("error", "warning", "uncaught")
+        wrong = [it for it in said if it.startswith(bad) and ("ha-silo" in it or "ha_silo" in it)]
+        wrong += [*home.complaints(), *await home.repairs()]
+        if not any("listening" in it for it in said):
+            wrong.append("The console was not heard.")
+    finally:
+        # The way there is of interest no matter whether the test or a check failed.
+        failed = bool(wrong) or request.node.stash.get(_FAILED, False)
+        await context.tracing.stop(path=artifacts / f"{name}.zip" if failed else None)
+        await context.close()
+        with (artifacts / "console.txt").open("a", encoding="utf-8") as console:
+            console.write("\n".join([f"=== {name}", *said, ""]))
+    assert not wrong
