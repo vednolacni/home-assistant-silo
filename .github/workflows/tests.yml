@@ -66,8 +66,8 @@ jobs:
         run: pytest tests/core
 
   homeassistant:
-    # The same tests run inside the newest Home Assistant and inside the
-    # oldest release the manifest claims to support.
+    # The same tests run inside the newest Home Assistant, inside the oldest
+    # release the manifest claims to support and inside the beta of the next one.
     name: Home Assistant (${{ matrix.name }})
     runs-on: ubuntu-latest
     permissions:
@@ -80,6 +80,8 @@ jobs:
             requirements: requirements_test.txt
           - name: oldest supported
             requirements: requirements_test_oldest.txt
+          - name: beta
+            requirements: requirements_test_beta.txt
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7

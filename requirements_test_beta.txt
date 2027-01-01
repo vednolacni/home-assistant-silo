@@ -1,0 +1,4 @@
+# The next Home Assistant before its release, to find out in time what it
+# changes. Delete this file and its job once requirements_test.txt is at 2027.1.
+pytest-homeassistant[bluetooth]==2027.1.0b0
+pytest-cov>=7.0.0
