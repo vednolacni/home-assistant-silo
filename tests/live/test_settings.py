@@ -26,8 +26,8 @@ async def test_the_tvs_to_play_on(page: Page) -> None:
     """The form offers the devices that Silo knows."""
     dialog = await open_options(page)
     await dialog.get_by_text("Play on a TV (experimental)").click()
-    await expect(dialog.get_by_text("Playback device").first).to_be_visible()
-    await expect(dialog.get_by_text("Living room TV").first).to_be_visible()
+    for text in ("Playback device", "Living room TV"):
+        await expect(dialog.get_by_text(text).filter(visible=True).first).to_be_visible()
 
 
 async def test_save_the_options(page: Page, home: Home, artifacts: Path) -> None:
