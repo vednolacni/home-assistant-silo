@@ -67,8 +67,8 @@ async def test_the_details_of_a_film(page: Page, silo: FakeSilo, home: Home) -> 
     await expect(dialog).not_to_be_visible()
 
 
-async def test_the_details_on_a_phone(page: Page) -> None:
-    """They fill the screen, and the way out stays in sight."""
+async def test_a_film_on_a_phone(page: Page) -> None:
+    """Its details fill the screen, and the way out stays in sight."""
     await page.set_viewport_size(PHONE)
     await page.goto("/silo-check/plain")
     await page.locator(TILE, has_text="Granite Tide").click()

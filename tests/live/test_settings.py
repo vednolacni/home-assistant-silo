@@ -26,15 +26,16 @@ async def test_the_tvs_to_play_on(page: Page) -> None:
     """The form offers the devices that Silo knows."""
     dialog = await open_options(page)
     await dialog.get_by_text("Play on a TV (experimental)").click()
-    await expect(dialog.get_by_text("Playback device", exact=True).first).to_be_visible()
+    await expect(dialog.get_by_text("Playback device").first).to_be_visible()
+    await expect(dialog.get_by_text("Living room TV").first).to_be_visible()
 
 
 async def test_save_the_options(page: Page, home: Home, artifacts: Path) -> None:
     """Afterwards ha-silo starts anew, and the cards carry on."""
     dialog = await open_options(page)
     await dialog.get_by_text("General", exact=True).click()
-    for label in ("Update interval", "Profile", "Profiles for the dashboard"):
-        await expect(dialog.get_by_text(label, exact=True).first).to_be_visible()
+    for label in ("Update interval", "Entities for profiles", "Profiles for the dashboard"):
+        await expect(dialog.get_by_text(label).first).to_be_visible()
     await page.screenshot(path=artifacts / "options.png")
     await dialog.locator('ha-button[slot="primaryAction"]').click()
     await expect(dialog.locator("step-flow-create-entry")).to_be_visible()
