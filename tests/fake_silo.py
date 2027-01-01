@@ -3145,6 +3145,33 @@ class FakeSilo:
         self._mark(call, self.favorites, add=False)
 
 
+async def lifecycle(
+    silo: FakeSilo, event: str, session: dict[str, Any], **data: Any
+) -> dict[str, Any]:
+    """Announce a change of a session on the socket, as the server does.
+
+    ``event`` is ``started``, ``paused``, ``resumed`` or ``stopped``. The row
+    follows, so a later read of the list says the same.
+    """
+    # The fake numbers its own changes from the same counter, so whichever comes
+    # later has the higher sequence.
+    sequence = next(silo._ids)
+    session["lifecycle_seq"] = sequence
+    session["is_paused"] = event == "paused"
+    if event == "stopped":
+        silo.end_session(session["session_id"])
+        body = {"session_id": session["session_id"], "seq": sequence, "state": "stopped", **data}
+    else:
+        body = {
+            "session_id": session["session_id"],
+            "seq": sequence,
+            "state": "paused" if event == "paused" else "playing",
+            "session": dict(session),
+            **data,
+        }
+    return await silo.emit("sessions", f"session.{event}", body)
+
+
 __all__ = [
     "ACCOUNT_SCOPES",
     "API_PREFIX",
@@ -3166,5 +3193,6 @@ __all__ = [
     "FakeSocket",
     "Fault",
     "RecordedRequest",
+    "lifecycle",
     "timestamp",
 ]

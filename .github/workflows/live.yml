@@ -1,0 +1,63 @@
+name: Live
+
+# The cards in Home Assistant's own app, in a real browser. That takes minutes and
+# depends on things that change without us, so it is no check of every change.
+
+on:
+  push:
+    branches: ["check/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: Home Assistant ${{ matrix.homeassistant }} (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        homeassistant: ["2026.6.4", "2026.12.4", "2027.1.0b0"]
+        browser: ["chromium"]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      # Home Assistant installs what its integrations need while it starts, and
+      # it does so beside itself only in a virtual environment.
+      - name: Create a virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Install Home Assistant and the test requirements
+        run: >-
+          python -m pip install
+          "homeassistant==${{ matrix.homeassistant }}"
+          -r requirements_live.txt
+
+      - name: Install the browser
+        run: python -m playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Look at the cards
+        run: pytest tests/live --browser=${{ matrix.browser }} --durations=10
+
+      - name: Keep the screenshots and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-${{ matrix.homeassistant }}-${{ matrix.browser }}
+          path: live-artifacts
+          retention-days: 14

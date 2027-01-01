@@ -10,6 +10,9 @@ venv/
 htmlcov/
 *.egg-info/
 
+# Screenshots and logs of tests/live
+/live-artifacts/
+
 # Local secrets and scratch files: never commit keys
 .env
 *.env

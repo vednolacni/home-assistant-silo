@@ -42,7 +42,7 @@ from homeassistant.util.async_ import get_scheduled_timer_handles
 import pytest
 
 import custom_components  # noqa: F401
-from tests.fake_silo import FakeSilo, RecordedRequest
+from tests.fake_silo import FakeSilo, RecordedRequest, lifecycle
 
 try:
     from pytest_homeassistant.common import (
@@ -326,36 +326,6 @@ def reauth_flows(hass: HomeAssistant) -> list[Any]:
         for flow in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
         if flow["context"].get("source") == SOURCE_REAUTH
     ]
-
-
-# -------------------------------------------------------------------- sessions
-
-
-async def lifecycle(
-    silo: FakeSilo, event: str, session: dict[str, Any], **data: Any
-) -> dict[str, Any]:
-    """Announce a change of a session on the socket, as the server does.
-
-    ``event`` is ``started``, ``paused``, ``resumed`` or ``stopped``. The row
-    follows, so a later read of the list says the same.
-    """
-    # The fake numbers its own changes from the same counter, so whichever comes
-    # later has the higher sequence.
-    sequence = next(silo._ids)
-    session["lifecycle_seq"] = sequence
-    session["is_paused"] = event == "paused"
-    if event == "stopped":
-        silo.end_session(session["session_id"])
-        body = {"session_id": session["session_id"], "seq": sequence, "state": "stopped", **data}
-    else:
-        body = {
-            "session_id": session["session_id"],
-            "seq": sequence,
-            "state": "paused" if event == "paused" else "playing",
-            "session": dict(session),
-            **data,
-        }
-    return await silo.emit("sessions", f"session.{event}", body)
 
 
 # -------------------------------------------------------------------- entities
