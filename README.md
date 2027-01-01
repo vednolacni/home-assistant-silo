@@ -332,7 +332,7 @@ ha-silo talks to your Silo server, at the address you entered and with the key o
 <details>
 <summary><b>What has been tested, and what has not</b></summary>
 
-Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.3. A simulation behaves as its authors understood the real thing, so ha-silo has also run in one real home: Home Assistant 2026.12.3, later 2026.12.4, and a Silo server, with an administrator's key and a monitoring key. What that showed is fixed and listed in the [changelog](CHANGELOG.md).
+Every part has automated tests. They run against a simulated Silo server, in two Home Assistant releases, 2026.6.4 and 2026.12.4, and in the beta of 2027.1. In all three the cards, their forms, the options and the stream details were also operated in Home Assistant's own app, in Chromium, Firefox and WebKit, the engine of Safari. A simulation behaves as its authors understood the real thing, so ha-silo has also run in one real home: Home Assistant 2026.12.3, later 2026.12.4, and a Silo server, with an administrator's key and a monitoring key. What that showed is fixed and listed in the [changelog](CHANGELOG.md).
 
 Seen working there:
 
@@ -353,7 +353,7 @@ Not seen working on anything real yet:
 - The key of an account that is not an administrator. The library card with such a key has run against the simulated server only.
 - The stream details in that dialog for a converted stream, and the reasons for it. They have only been seen with made-up data.
 - Other apps than Silo's for Android TV.
-- The cards in Firefox and in Home Assistant's app for Android. In its app for the iPhone, somebody else has opened and closed the details of a title.
+- The cards in Home Assistant's app for Android, and in Firefox with a real server. In the app for the iPhone, somebody else has opened and closed the details of a title.
 
 If you try it, please [open an issue](https://github.com/vednolacni/home-assistant-silo/issues). Reports about on-screen messages on different apps, large libraries and servers behind a reverse proxy help most. "It works with these versions" is a useful report, too.
 
@@ -388,6 +388,14 @@ The tests in `tests/ha` need Home Assistant itself and run in GitHub Actions:
 ```bash
 python -m pip install -r requirements_test.txt
 pytest tests/ha
+```
+
+Those in `tests/live` start a Home Assistant of their own and operate the cards in its app, in a real browser. GitHub Actions runs them once a week, also with the newest beta of Home Assistant:
+
+```bash
+python -m pip install homeassistant -r requirements_live.txt
+python -m playwright install chromium
+pytest tests/live
 ```
 
 The pictures of the feature grid are made by `dev/readme/tiles.py` from screenshots of the cards, all at one size, so one can be replaced without the others.

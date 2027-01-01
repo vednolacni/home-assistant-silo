@@ -59,7 +59,7 @@ export class StreamDetails extends HTMLElement {
     return this._hass;
   }
 
-  /** There is a new one for every change of a state in the house. */
+  /** Before Home Assistant 2027.1 there is a new one for every change of a state in the house. */
   set hass(hass) {
     const previous = this._hass;
     this._hass = hass;

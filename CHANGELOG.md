@@ -7,6 +7,15 @@ In version 0.1.0 it was called Silomatic. The entry of that version keeps the na
 
 ## [Unreleased]
 
+### Changed
+
+- **Ready for Home Assistant 2027.1.** In its beta ha-silo was set up with a simulated Silo server,
+  and its options, the three cards with their forms and the stream details in the dialog of a player
+  were operated in Chromium, Firefox and WebKit, the engine of Safari. Version 0.4.0 came through
+  the update as well, so it does not matter which of the two you update first.
+- Home Assistant 2027.1 makes room for more in a message than a text and a title. Silo shows those
+  two, so the message targets leave out the rest and still deliver the message.
+
 ### Fixed
 
 - A dialog that was already open when ha-silo arrived on the page now gets its stream details, too.
@@ -14,6 +23,7 @@ In version 0.1.0 it was called Silomatic. The entry of that version keeps the na
   you had to close it and open it again.
 - Text that you select in the stream details stays selected when only the bitrate or the number of
   streams changes.
+- The sound of a direct stream now counts as converted when Silo says nothing else about it.
 
 ## [0.4.0] - 2026-12-31
 
