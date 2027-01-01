@@ -7,6 +7,8 @@ unavailable target without telling anyone.
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.notify import (
     DOMAIN as NOTIFY_DOMAIN,
     NotifyEntity,
@@ -50,7 +52,11 @@ async def async_setup_entry(
 
 
 class SiloNotify(CoordinatorEntity[SiloSessionsCoordinator], NotifyEntity):
-    """A target for messages."""
+    """A target for messages.
+
+    Silo shows a text and a title. From 2027.1 on, Home Assistant may hand over
+    more than that. It is left out, and the message still gets there.
+    """
 
     _attr_has_entity_name = True
     _attr_supported_features = NotifyEntityFeature.TITLE
@@ -73,7 +79,9 @@ class SiloAllScreensNotify(SiloNotify):
         self._attr_device_info = server_device_info(entry)
         self.entity_id = f"{NOTIFY_DOMAIN}.{object_prefix(entry)}_{KEY_ALL_SCREENS}"
 
-    async def async_send_message(self, message: str, title: str | None = None) -> None:
+    async def async_send_message(
+        self, message: str, title: str | None = None, **kwargs: Any
+    ) -> None:
         """Show a message on every screen.
 
         No screen at all is fine: an automation that announces the doorbell
@@ -95,7 +103,9 @@ class SiloTargetNotify(SiloNotify):
         """Live sessions the message goes to."""
         raise NotImplementedError
 
-    async def async_send_message(self, message: str, title: str | None = None) -> None:
+    async def async_send_message(
+        self, message: str, title: str | None = None, **kwargs: Any
+    ) -> None:
         """Show a message in every live session of the target."""
         # Whether a session can be controlled is the server's call here: the
         # flag in the list may lag behind the player.

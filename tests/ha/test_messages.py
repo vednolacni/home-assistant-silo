@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.entity_platform import async_get_platforms
 import pytest
 
 from tests.fake_silo import MONITOR, FakeSilo
@@ -87,6 +88,24 @@ async def test_each_kind_of_target_shows_a_message(
     assert shown(silo) == [(row["session_id"], "Dinner is ready", "Kitchen")]
     # The time of the last message is the state of a notify entity.
     assert state_of(hass, target) != "unknown"
+
+
+@pytest.mark.parametrize("target", [ALL_SCREENS, PROFILE, DEVICE])
+async def test_a_target_ignores_what_silo_cannot_show(
+    hass: HomeAssistant, silo: FakeSilo, target: str
+) -> None:
+    """Home Assistant may hand over more than text and title from 2027.1 on."""
+    row = watch(silo)
+    await loaded(hass, silo)
+    (entity,) = (
+        platform.entities[target]
+        for platform in async_get_platforms(hass, DOMAIN)
+        if target in platform.entities
+    )
+
+    await entity.async_send_message("Dinner is ready", title="Kitchen", attachment="menu.jpg")
+
+    assert shown(silo) == [(row["session_id"], "Dinner is ready", "Kitchen")]
 
 
 async def test_a_message_needs_no_title(hass: HomeAssistant, silo: FakeSilo) -> None:
