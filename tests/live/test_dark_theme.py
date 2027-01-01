@@ -22,18 +22,22 @@ IS_DARK = "document.querySelector('home-assistant')?.hass?.themes?.darkMode"
 #: How much brighter a text is than what stands behind it, from -255 to 255.
 BRIGHTER = """
 (element) => {
-  const brightness = (colour) => {
-    const [red, green, blue] = colour.match(/[\\d.]+/g).map(Number);
+  const canvas = document.createElement("canvas").getContext("2d");
+  // Many of the colours let through what is behind them, so each goes on top of the last.
+  const paint = (colour) => {
+    canvas.fillStyle = colour;
+    canvas.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = canvas.getImageData(0, 0, 1, 1).data;
     return (red + green + blue) / 3;
   };
-  let behind = element;
-  let colour = "";
-  // Out through the shadow roots, to the first colour that lets nothing through.
-  while (!colour.startsWith("rgb(")) {
-    behind = behind.assignedSlot ?? behind.parentNode ?? behind.host;
-    colour = behind instanceof Element ? getComputedStyle(behind).backgroundColor : "";
+  const layers = [];
+  // From its own background out through the shadow roots to that of the page.
+  for (let part = element; part; part = part.assignedSlot ?? part.parentNode ?? part.host) {
+    if (part instanceof Element) layers.unshift(getComputedStyle(part).backgroundColor);
   }
-  return brightness(getComputedStyle(element).color) - brightness(colour);
+  let behind = paint("white");
+  for (const colour of layers) behind = paint(colour);
+  return paint(getComputedStyle(element).color) - behind;
 }
 """
 
