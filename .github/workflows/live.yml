@@ -1,11 +1,16 @@
 name: Live
 
 # The cards in Home Assistant's own app, in a real browser. That takes minutes and
-# depends on things that change without us, so it is no check of every change.
+# depends on things that change without us, so it is no check of every change. It
+# runs once a week, to find out in time what the next Home Assistant changes, and
+# for branches whose names start with "check/".
 
 on:
   push:
     branches: ["check/**"]
+  schedule:
+    # The first beta comes on a Wednesday evening, a week before the release.
+    - cron: "17 5 * * 4"
   workflow_dispatch:
 
 permissions: {}
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   live:
-    name: Home Assistant ${{ matrix.homeassistant }} (${{ matrix.browser }})
+    name: Home Assistant ${{ matrix.homeassistant.name }} (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -24,7 +29,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        homeassistant: ["2026.6.4", "2026.12.4", "2027.1.0b0"]
+        homeassistant:
+          - name: oldest supported
+            version: "==2026.6.4"
+          - name: latest
+            version: ">=2026.12.4"
+          # pip takes betas only for a version that is one, and then newer ones, too.
+          - name: beta
+            version: ">=2027.1.0b0"
         browser: ["chromium", "firefox", "webkit"]
     steps:
       - name: Check out the repository
@@ -45,8 +57,11 @@ jobs:
       - name: Install Home Assistant and the test requirements
         run: >-
           python -m pip install
-          "homeassistant==${{ matrix.homeassistant }}"
+          "homeassistant${{ matrix.homeassistant.version }}"
           -r requirements_live.txt
+
+      - name: Show the Home Assistant version
+        run: python -c "import homeassistant.const as c; print(c.__version__)"
 
       - name: Install the browser
         run: python -m playwright install --with-deps ${{ matrix.browser }}
@@ -58,6 +73,6 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: live-${{ matrix.homeassistant }}-${{ matrix.browser }}
+          name: live-${{ matrix.homeassistant.name }}-${{ matrix.browser }}
           path: live-artifacts
           retention-days: 14
