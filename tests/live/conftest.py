@@ -12,9 +12,9 @@ an empty configuration in a temporary folder. The Silo server it is connected to
 is ``tests/fake_silo.py``, in the process of the tests. So a test lets somebody
 watch a film, and looks at what the page makes of it.
 
-A screenshot of every test, the log of Home Assistant and the console of the
-browser are kept in the folder ``live-artifacts``, and a trace of every test that
-failed. ``playwright show-trace`` opens it.
+A screenshot of every test, the log and the repairs of Home Assistant and the
+console of the browser are kept in the folder ``live-artifacts``, and a trace of
+every test that failed. ``playwright show-trace`` opens it.
 """
 
 from __future__ import annotations
@@ -45,6 +45,8 @@ SHELF: Final = "ha-silo-library-card"
 
 #: Width in pixels of every poster here.
 POSTER_WIDTH: Final = 200
+#: Size of a phone held upright.
+PHONE: Final = {"width": 390, "height": 844}
 
 BOARD: Final = "silo-check"
 _NOW: Final = {
@@ -201,6 +203,8 @@ async def home(
         )
         await home.add_dashboard(BOARD, {"views": VIEWS})
         yield home
+        issues = await home.command("repairs/list_issues")
+        (artifacts / "repairs.json").write_text(json.dumps(issues, indent=2), "utf-8")
     finally:
         await home.stop()
         shutil.copy(home.log, artifacts / "home-assistant.log")
@@ -245,6 +249,8 @@ async def page(
     page.on(
         "console", lambda it: said.append(f"{it.type}: {it.text} ({it.location.get('url', '')})")
     )
+    # Whoever hears nothing at all finds nothing wrong either.
+    await page.evaluate("console.debug('listening')")
     yield page
 
     name = request.node.name
@@ -260,7 +266,9 @@ async def page(
         await lifecycle(silo, "stopped", session)
     silo.commands.clear()
     await home.wait_for_state(MARTA, "idle")
+    assert any("listening" in it for it in said)
     bad = ("error", "warning", "uncaught")
     ours = [it for it in said if it.startswith(bad) and ("ha-silo" in it or "ha_silo" in it)]
     assert not ours
     assert not home.complaints()
+    assert not await home.repairs()

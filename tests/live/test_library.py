@@ -7,7 +7,7 @@ import pytest
 
 from tests.core.library_samples import MOVIE
 from tests.fake_silo import FakeSilo
-from tests.live.conftest import POSTER_WIDTH, SHELF, add_pictures
+from tests.live.conftest import PHONE, POSTER_WIDTH, SHELF, add_pictures
 from tests.live.home import Home
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -64,6 +64,19 @@ async def test_the_details_of_a_film(page: Page, silo: FakeSilo, home: Home) -> 
     await dialog.locator(".action", has_text="Choose").click()
     await home.wait_for_state("input_text.chosen", "Granite Tide")
     await dialog.locator(".details-close").click()
+    await expect(dialog).not_to_be_visible()
+
+
+async def test_the_details_on_a_phone(page: Page) -> None:
+    """They fill the screen, and the way out stays in sight."""
+    await page.set_viewport_size(PHONE)
+    await page.goto("/silo-check/plain")
+    await page.locator(TILE, has_text="Granite Tide").click()
+    dialog, close = page.locator(DIALOG), page.locator(f"{DIALOG} .details-close")
+    await expect(close).to_be_in_viewport(ratio=1)
+    await dialog.get_by_text("Ada Quill").scroll_into_view_if_needed()
+    await expect(close).to_be_in_viewport(ratio=1)
+    await close.click()
     await expect(dialog).not_to_be_visible()
 
 

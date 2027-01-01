@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import json
 from pathlib import Path
 import re
 import secrets
@@ -232,7 +233,12 @@ class Home:
         await self.command("lovelace/dashboards/create", **fields)
         await self.command("lovelace/config/save", url_path=path, config=config)
 
-    # ------------------------------------------------------------------- log
+    # ------------------------------------------------------------ complaints
+
+    async def repairs(self) -> list[dict[str, Any]]:
+        """What the repairs page says about ha-silo."""
+        issues = (await self.command("repairs/list_issues"))["issues"]
+        return [issue for issue in issues if "silo" in json.dumps(issue).lower()]
 
     def complaints(self) -> list[str]:
         """What the log says against ha-silo since the last time somebody asked."""

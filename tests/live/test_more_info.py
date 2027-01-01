@@ -8,7 +8,7 @@ from playwright.async_api import Page, expect
 import pytest
 
 from tests.fake_silo import FakeSilo, lifecycle
-from tests.live.conftest import MARTA, NOW, start_film
+from tests.live.conftest import MARTA, NOW, PHONE, start_film
 from tests.live.home import Home
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -66,6 +66,23 @@ async def test_the_details_follow_the_stream(page: Page, silo: FakeSilo, artifac
     await lifecycle(silo, "stopped", session)
     await expect(page.locator(DETAILS)).to_have_count(0)
     await expect(page.locator(CONTROLS)).to_be_visible()
+
+
+async def test_the_details_on_a_phone(page: Page, silo: FakeSilo) -> None:
+    """Home Assistant's dialog is another one there, and has less room."""
+    await page.set_viewport_size(PHONE)
+    await start_film(silo, **CONVERTED)
+    await page.goto("/silo-check/plain")
+    await page.locator(f"{NOW} .details").click()
+    details = page.locator(DETAILS)
+    await expect(details).to_be_visible()
+    reason = details.get_by_text("The audio has too many channels for the device")
+    await reason.scroll_into_view_if_needed()
+    await expect(reason).to_be_in_viewport(ratio=1)
+    box = await details.bounding_box()
+    assert box
+    assert box["x"] >= 0
+    assert box["x"] + box["width"] <= PHONE["width"]
 
 
 async def test_one_dialog_after_the_other(page: Page, silo: FakeSilo) -> None:

@@ -7,6 +7,7 @@ import pytest
 
 from tests.fake_silo import FakeSilo, lifecycle
 from tests.live.conftest import MARTA, NOW, SHELF, start_film
+from tests.live.home import Home
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -45,7 +46,7 @@ async def test_pause_resume_and_stop(page: Page, silo: FakeSilo) -> None:
     await expect(page.locator(f"{NOW} .quiet-text")).to_have_text("Nothing is playing")
 
 
-async def test_why_a_title_did_not_start(page: Page) -> None:
+async def test_why_a_title_did_not_start(page: Page, home: Home) -> None:
     """The library card reads the reason in the language of the page.
 
     Starting a title takes a TV that is paired, and there is none. What matters
@@ -58,6 +59,8 @@ async def test_why_a_title_did_not_start(page: Page) -> None:
         "(card, [player, title]) => card._playOn(player, title)", [MARTA, title]
     )
     assert reason and MARTA in reason
+    # Home Assistant also writes down what it refuses.
+    assert home.complaints()
     text = await page.evaluate(
         """async () => {
             const { hass } = document.querySelector("home-assistant");
