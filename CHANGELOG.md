@@ -7,6 +7,8 @@ In version 0.1.0 it was called Silomatic. The entry of that version keeps the na
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-01
+
 ### Changed
 
 - **Ready for Home Assistant 2027.1.** In its beta ha-silo was set up with a simulated Silo server,
@@ -241,7 +243,8 @@ Found when Silomatic first controlled a real TV.
 - The position of what plays stays where it was when it is paused or resumed from Home Assistant.
   It used to jump back by up to 20 seconds, to the last report of the player.
 
-[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/vednolacni/home-assistant-silo/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/vednolacni/home-assistant-silo/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vednolacni/home-assistant-silo/compare/v0.1.0...v0.2.0
