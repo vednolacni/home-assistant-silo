@@ -2,6 +2,6 @@
 # release, pytest and pytest-asyncio; upgrade it together with Home Assistant.
 # The "bluetooth" extra is needed although ha-silo uses no Bluetooth: the
 # package patches the Bluetooth stack at the start of every test session.
-pytest-homeassistant[bluetooth]==2026.12.3
+pytest-homeassistant[bluetooth]==2026.12.4
 pytest-cov>=7.0.0
 ruff==0.17.8
